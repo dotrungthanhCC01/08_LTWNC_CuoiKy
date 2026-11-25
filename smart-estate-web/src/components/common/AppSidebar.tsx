@@ -114,7 +114,7 @@ export const AppSidebar = ({ onToggleCollapse }: AppSidebarProps) => {
       icon: Heart,
       badge: user && favoriteIds.length > 0 ? String(favoriteIds.length) : undefined,
     },
-    { label: "Chat & Tư vấn", href: "/dashboard/chat", icon: MessageCircle },
+    { label: "Chat & Tư vấn", href: "/chat", icon: MessageCircle },
     { label: "Thanh toán", href: "/dashboard/payment", icon: CreditCard },
   ];
 

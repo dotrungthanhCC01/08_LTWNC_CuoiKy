@@ -14,7 +14,7 @@ export const Sidebar = () => {
     { label: "Quản lý BĐS", path: "/properties", icon: Building },
     { label: "Lịch hẹn xem nhà", path: "/dashboard/appointments", icon: CalendarDays },
     { label: "Tiến độ Deal (Kanban)", path: "/dashboard/pipeline", icon: Kanban },
-    { label: "Nhắn tin Realtime", path: "/dashboard/chat", icon: MessageSquare },
+    { label: "Nhắn tin Realtime", path: "/chat", icon: MessageSquare },
   ];
 
   return (

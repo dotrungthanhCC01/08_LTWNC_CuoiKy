@@ -94,7 +94,7 @@ export const AppHeader = () => {
 
             {/* Chat Link */}
             <Link
-              href="/dashboard/chat"
+              href="/chat"
               className="relative w-8 h-8 rounded-full flex items-center justify-center text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-all"
               title="Tin nhắn"
             >

@@ -6,6 +6,10 @@ import { useParams, useRouter } from "next/navigation";
 import { useRequireAuth } from "@/features/auth/context/AuthPromptContext";
 import { useFavorites } from "@/features/favorites/context/FavoritesContext";
 import { DepositButton } from "@/features/deposits/components/DepositButton";
+import { useAuth } from "@/features/auth/context/AuthContext";
+import { useListing } from "@/features/listings/api/listings.api";
+import { useOpenConversation } from "@/features/chat/api/chat.api";
+import { getErrorMessage } from "@/lib/axios";
 import { canDeposit } from "@/features/deposits/utils";
 import {
   MapPin,
@@ -74,6 +78,31 @@ export const PropertyDetailPage = () => {
   const liked = isFavorite(id);
   const [showPhone, setShowPhone] = useState(false);
   const [scheduleSent, setScheduleSent] = useState(false);
+
+  // Chat với chủ trọ: chỉ tin thật của BE (id UUID) mới có chủ trọ thật (ownerId); tin mẫu thì báo chưa nhắn được
+  const { user } = useAuth();
+  const { data: realListing } = useListing(id);
+  const openChat = useOpenConversation();
+  const [chatNote, setChatNote] = useState<string | null>(null);
+  const chatPath = user?.role === "landlord" ? "/landlord/chat" : "/chat";
+  const startChat = () => {
+    setChatNote(null);
+    if (!realListing) {
+      setChatNote("Tin mẫu chưa có chủ trọ thật trên hệ thống nên chưa nhắn tin được.");
+      return;
+    }
+    if (realListing.ownerId === user?.id) {
+      router.push(chatPath);
+      return;
+    }
+    openChat.mutate(
+      { type: "TENANT_LANDLORD", participantId: realListing.ownerId, listingId: realListing.id },
+      {
+        onSuccess: (c) => router.push(`${chatPath}?c=${c.id}`),
+        onError: (err) => setChatNote(getErrorMessage(err)),
+      },
+    );
+  };
 
   // Lightbox modal state for room images
   const [lightboxOpen, setLightboxOpen] = useState(false);
@@ -513,7 +542,8 @@ export const PropertyDetailPage = () => {
 
                 <div className="flex gap-2">
                   <Button
-                    onClick={() => requireAuth(() => router.push("/dashboard/chat"), { reason: "chat" })}
+                    onClick={() => requireAuth(startChat, { reason: "chat" })}
+                    disabled={openChat.isPending}
                     variant="outline"
                     size="lg"
                     className="flex-1 rounded-2xl border-zinc-200 dark:border-zinc-700 font-bold text-[13px] py-5 gap-1.5"
@@ -532,6 +562,10 @@ export const PropertyDetailPage = () => {
                     Đặt lịch xem
                   </Button>
                 </div>
+
+                {chatNote && (
+                  <p className="text-[12px] text-amber-600 dark:text-amber-400 text-center">{chatNote}</p>
+                )}
 
                 {scheduleSent && (
                   <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-[12.5px] font-semibold text-center flex items-center justify-center gap-1.5">
