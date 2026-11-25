@@ -129,7 +129,7 @@ export const DashboardOverviewPage = () => {
         <div className="space-y-4">
           <h3 className="text-lg font-bold text-zinc-900 dark:text-white flex items-center gap-3">
             Recent messages
-            <Link href="/dashboard/chat" className="text-[12px] font-medium text-zinc-400 hover:text-zinc-900 dark:hover:text-white flex items-center gap-1 transition-colors">
+            <Link href="/chat" className="text-[12px] font-medium text-zinc-400 hover:text-zinc-900 dark:hover:text-white flex items-center gap-1 transition-colors">
               View all <ArrowUpRight size={12} />
             </Link>
           </h3>

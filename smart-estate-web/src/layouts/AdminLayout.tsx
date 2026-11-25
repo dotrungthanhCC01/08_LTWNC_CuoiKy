@@ -15,6 +15,7 @@ const NAV_ITEMS = [
   { label: "Properties", path: "/admin/properties", icon: Building2 },
   { label: "Listings", path: "/admin/listings", icon: FileText },
   { label: "Reports", path: "/admin/reports", icon: BarChart3 },
+  { label: "Support", path: "/admin/support", icon: Headphones },
 ];
 
 export const AdminLayout = ({ children }: { children: ReactNode }) => {
@@ -80,7 +81,10 @@ export const AdminLayout = ({ children }: { children: ReactNode }) => {
         </nav>
 
         <div className="space-y-1 mt-auto pb-4">
-          <button className="flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-[13.5px] font-medium text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200 transition-colors">
+          <button
+            onClick={() => router.push("/admin/support")}
+            className="flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-[13.5px] font-medium text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200 transition-colors"
+          >
             <Headphones className="w-4 h-4" />
             Support
           </button>
