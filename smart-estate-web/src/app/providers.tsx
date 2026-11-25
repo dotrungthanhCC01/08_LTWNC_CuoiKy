@@ -9,6 +9,7 @@ import { AuthProvider } from "@/features/auth/context/AuthContext";
 import { AuthPromptProvider } from "@/features/auth/context/AuthPromptContext";
 import { TicketProvider } from "@/features/tickets/context/TicketContext";
 import { FavoritesProvider } from "@/features/favorites/context/FavoritesContext";
+import { ChatSocketProvider } from "@/features/chat/context/ChatSocketProvider";
 
 const subscribe = () => () => {};
 
@@ -28,7 +29,7 @@ export function Providers({ children }: { children: ReactNode }) {
         <TicketProvider>
           <FavoritesProvider>
             <QueryClientProvider client={queryClient}>
-              {children}
+              <ChatSocketProvider>{children}</ChatSocketProvider>
               <ReactQueryDevtools initialIsOpen={false} />
             </QueryClientProvider>
           </FavoritesProvider>
