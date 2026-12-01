@@ -51,6 +51,9 @@ interface ErrorBody {
 const FIELD_LABEL: Record<string, string> = {
   email: "Email",
   password: "Mật khẩu",
+  newPassword: "Mật khẩu mới",
+  otp: "Mã OTP",
+  phone: "Số điện thoại",
   fullName: "Họ và tên",
   role: "Vai trò",
   bankName: "Ngân hàng",
@@ -58,16 +61,40 @@ const FIELD_LABEL: Record<string, string> = {
   accountHolder: "Chủ tài khoản",
 };
 
-/** Câu báo lỗi hiển thị cho người dùng, kèm tên trường khi backend báo VALIDATION_FAILED. */
-export const getErrorMessage = (err: unknown): string => {
+/**
+ * Dịch thông báo mặc định (tiếng Anh) của class-validator. Thông báo BE tự viết (tiếng Việt) giữ nguyên.
+ * "should not exist" = BE không nhận trường này — thường do BE đang chạy bản cũ chưa có trường đó.
+ */
+const translateFieldError = (msg: string): string => {
+  if (/should not exist/i.test(msg)) return "máy chủ chưa hỗ trợ trường này (backend cần cập nhật bản mới)";
+  if (/must be an email/i.test(msg)) return "không đúng định dạng email";
+  if (/should not be empty|must be a string/i.test(msg)) return "không được để trống";
+  const longer = msg.match(/must be longer than or equal to (\d+)/i);
+  if (longer) return `cần tối thiểu ${longer[1]} ký tự`;
+  const shorter = msg.match(/must be shorter than or equal to (\d+)/i);
+  if (shorter) return `tối đa ${shorter[1]} ký tự`;
+  if (/must be one of/i.test(msg)) return "giá trị không hợp lệ";
+  return msg;
+};
+
+/** Lỗi tách thành tiêu đề + chi tiết (dùng cho toast). Có lỗi theo trường thì liệt kê lý do từng trường. */
+export const getErrorParts = (err: unknown): { title: string; description?: string } => {
   if (err instanceof ApiError) {
     if (err.details?.length) {
-      const fields = err.details.map((d) => FIELD_LABEL[d.field] ?? d.field).join(", ");
-      return `${err.message}: ${fields}`;
+      const description = err.details
+        .map((d) => `${FIELD_LABEL[d.field] ?? d.field}: ${translateFieldError(d.errors[0] ?? "không hợp lệ")}`)
+        .join(" · ");
+      return { title: err.message, description };
     }
-    return err.message;
+    return { title: err.message };
   }
-  return err instanceof Error ? err.message : "Đã xảy ra lỗi";
+  return { title: err instanceof Error ? err.message : "Đã xảy ra lỗi" };
+};
+
+/** Câu báo lỗi một dòng, kèm lý do từng trường khi backend báo VALIDATION_FAILED. */
+export const getErrorMessage = (err: unknown): string => {
+  const { title, description } = getErrorParts(err);
+  return description ? `${title} — ${description}` : title;
 };
 
 const toApiError = (error: AxiosError<ErrorBody>): ApiError => {

@@ -1,5 +1,5 @@
 import { useState, useRef } from "react";
-import { Search, SlidersHorizontal, X, Sparkles, Bell } from "lucide-react";
+import { Search, SlidersHorizontal, X, Bell } from "lucide-react";
 import {
   NotificationModal,
   NOTIFICATION_UNREAD_COUNT,
@@ -9,8 +9,6 @@ interface PropertySearchHeaderProps {
   keyword: string;
   onKeywordChange: (val: string) => void;
   activeFilterCount: number;
-  activeFilterSummary: string[];
-  onRemoveTag?: (tagKey: string) => void;
   onOpenFilterModal: () => void;
 }
 
@@ -18,8 +16,6 @@ export const PropertySearchHeader = ({
   keyword,
   onKeywordChange,
   activeFilterCount,
-  activeFilterSummary,
-  onRemoveTag: _onRemoveTag,
   onOpenFilterModal,
 }: PropertySearchHeaderProps) => {
   const [notifOpen, setNotifOpen] = useState(false);
@@ -54,26 +50,6 @@ export const PropertySearchHeader = ({
             )}
           </div>
         </div>
-
-        {/* Active Filter Tags Quick Bar (if any) */}
-        {activeFilterSummary.length > 0 && (
-          <div className="hidden lg:flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-xs shrink-0">
-            {activeFilterSummary.slice(0, 2).map((tag, idx) => (
-              <span
-                key={idx}
-                className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-extrabold bg-zinc-100/80 dark:bg-zinc-800/80 text-zinc-800 dark:text-zinc-200 border border-zinc-200/80 dark:border-zinc-700/80 shrink-0 shadow-xs"
-              >
-                <Sparkles className="w-3 h-3 text-amber-500 shrink-0" />
-                {tag}
-              </span>
-            ))}
-            {activeFilterSummary.length > 2 && (
-              <span className="px-2 py-0.5 rounded-full text-[10.5px] font-extrabold bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">
-                +{activeFilterSummary.length - 2}
-              </span>
-            )}
-          </div>
-        )}
 
         {/* Right Action Buttons Group: Filter + Notification */}
         <div className="flex items-center gap-2 shrink-0">

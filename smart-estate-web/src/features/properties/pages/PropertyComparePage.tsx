@@ -1,6 +1,5 @@
 "use client";
 
-import { useMemo } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -16,11 +15,16 @@ import {
   Home,
   BarChart3,
   Sparkles,
+  Loader2,
 } from "lucide-react";
-import {
-  MOCK_PROPERTIES,
-  type Property,
-} from "@/features/properties/data/mockProperties";
+import { type Property } from "@/features/properties/data/mockProperties";
+import { imgFallback, usePropertiesByIds } from "@/features/properties/api/properties.api";
+import { formatVnd } from "@/features/deposits/utils";
+
+/** Loại BĐS: tin BE dùng nhãn BE (Phòng trọ / Căn hộ / Nhà nguyên căn) */
+const typeLabel = (p: Property) =>
+  p.propertyTypeLabel ??
+  (p.propertyType === "apartment" ? "Căn hộ" : p.propertyType === "student_room" ? "Phòng trọ" : p.propertyType === "villa" ? "Biệt thự" : "Nhà nguyên căn");
 
 // ─── Row definitions ─────────────────────────────────────────────────────────
 const COMPARE_ROWS: {
@@ -31,12 +35,7 @@ const COMPARE_ROWS: {
   {
     key: "type",
     label: "Loại BĐS",
-    render: (p) =>
-      p.propertyType === "apartment" ? "Căn hộ"
-      : p.propertyType === "villa" ? "Biệt thự"
-      : p.propertyType === "student_room" ? "Trọ / Studio"
-      : p.propertyType === "house" ? "Nhà phố"
-      : p.propertyType,
+    render: (p) => typeLabel(p),
   },
   {
     key: "listing",
@@ -75,7 +74,7 @@ const COMPARE_ROWS: {
       <span className="flex items-center gap-1.5 font-semibold">
         <Bed className="w-3.5 h-3.5 text-zinc-400" />
         <span className="text-zinc-800 dark:text-zinc-200">
-          {p.bedrooms > 0 ? `${p.bedrooms} phòng` : "Studio"}
+          {p.bedrooms == null ? "Chưa khai" : p.bedrooms > 0 ? `${p.bedrooms} phòng` : "Studio"}
         </span>
       </span>
     ),
@@ -86,7 +85,7 @@ const COMPARE_ROWS: {
     render: (p) => (
       <span className="flex items-center gap-1.5 font-semibold">
         <Bath className="w-3.5 h-3.5 text-zinc-400" />
-        <span className="text-zinc-800 dark:text-zinc-200">{p.bathrooms} phòng</span>
+        <span className="text-zinc-800 dark:text-zinc-200">{p.bathrooms == null ? "Chưa khai" : `${p.bathrooms} phòng`}</span>
       </span>
     ),
   },
@@ -96,27 +95,40 @@ const COMPARE_ROWS: {
     render: (p) => (
       <span className="flex items-start gap-1.5">
         <MapPin className="w-3.5 h-3.5 text-zinc-400 shrink-0 mt-0.5" />
-        <span className="text-[12.5px] text-zinc-600 dark:text-zinc-300 leading-relaxed">{p.district}, {p.city}</span>
+        <span className="text-[12.5px] text-zinc-600 dark:text-zinc-300 leading-relaxed">{p.fromBe ? p.address : `${p.district}, ${p.city}`}</span>
       </span>
     ),
   },
   {
-    key: "rating",
-    label: "Đánh giá",
+    key: "deposit",
+    label: "Tiền cọc",
     render: (p) => (
-      <span className="flex items-center gap-1.5">
-        <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
-        <span className="font-black text-zinc-900 dark:text-white text-[15px]">{p.rating.toFixed(1)}</span>
-        <span className="text-[11.5px] text-zinc-400">/5.0</span>
+      <span className="text-[13px] font-semibold text-zinc-700 dark:text-zinc-300">
+        {p.listingType === "buy" ? "Không áp dụng" : p.depositAmountVnd ? formatVnd(p.depositAmountVnd) : "—"}
       </span>
     ),
+  },
+  // Hai dòng dưới chỉ có ở dữ liệu mẫu; ẩn khi không BĐS nào có giá trị (tin BE)
+  {
+    key: "rating",
+    label: "Đánh giá",
+    render: (p) =>
+      p.rating == null ? (
+        <span className="text-zinc-400">—</span>
+      ) : (
+        <span className="flex items-center gap-1.5">
+          <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
+          <span className="font-black text-zinc-900 dark:text-white text-[15px]">{p.rating.toFixed(1)}</span>
+          <span className="text-[11.5px] text-zinc-400">/5.0</span>
+        </span>
+      ),
   },
   {
     key: "posterType",
     label: "Nguồn đăng",
     render: (p) => (
       <span className="text-[13px] font-semibold text-zinc-700 dark:text-zinc-300">
-        {p.posterType === "owner" ? "Chính chủ" : p.posterType === "broker" ? "Môi giới" : "Chủ đầu tư"}
+        {!p.posterType ? "—" : p.posterType === "owner" ? "Chính chủ" : p.posterType === "broker" ? "Môi giới" : "Chủ đầu tư"}
       </span>
     ),
   },
@@ -140,14 +152,24 @@ export const PropertyComparePage = () => {
   const searchParams = useSearchParams();
   const ids = (searchParams.get("ids") || "").split(",").filter(Boolean);
 
-  const properties = useMemo(
-    () =>
-      ids
-        .map((id) => MOCK_PROPERTIES.find((p) => p.id === id))
-        .filter(Boolean) as Property[],
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [ids.join(",")]
+  // Tin BE (id UUID) lấy từ GET /listings/:id; id cũ lấy dữ liệu mẫu
+  const query = usePropertiesByIds(ids);
+  const properties = query.data ?? [];
+
+  // Dòng chỉ dữ liệu mẫu mới có (đánh giá, nguồn đăng): ẩn khi không BĐS nào có giá trị
+  const rows = COMPARE_ROWS.filter((row) =>
+    row.key === "rating" ? properties.some((p) => p.rating != null)
+    : row.key === "posterType" ? properties.some((p) => p.posterType)
+    : true,
   );
+
+  if (ids.length >= 2 && query.isLoading) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center gap-2 text-[13px] text-zinc-400">
+        <Loader2 className="h-5 w-5 animate-spin" /> Đang tải BĐS để so sánh…
+      </div>
+    );
+  }
 
   // Empty state
   if (properties.length < 2) {
@@ -177,7 +199,7 @@ export const PropertyComparePage = () => {
 
   const bestPrice = Math.min(...properties.map((p) => p.price));
   const bestArea = Math.max(...properties.map((p) => p.area));
-  const bestRating = Math.max(...properties.map((p) => p.rating));
+  const bestRating = Math.max(...properties.map((p) => p.rating ?? 0));
 
   const colClass = properties.length === 2 ? "grid-cols-2" : "grid-cols-3";
 
@@ -213,6 +235,7 @@ export const PropertyComparePage = () => {
             {/* Image */}
             <div className="relative aspect-[16/10] overflow-hidden bg-zinc-100 dark:bg-zinc-800">
               <img
+                onError={imgFallback}
                 src={prop.thumbnailUrl}
                 alt={prop.title}
                 className="w-full h-full object-cover"
@@ -236,16 +259,16 @@ export const PropertyComparePage = () => {
 
               {/* Specs */}
               <div className="flex items-center gap-3 text-zinc-500 dark:text-zinc-400 text-[12px] font-medium py-2 border-y border-zinc-100 dark:border-zinc-800/80">
-                {prop.bedrooms > 0 && (
+                {(prop.bedrooms ?? 0) > 0 && (
                   <span className="flex items-center gap-1">
                     <Bed className="w-3.5 h-3.5" />
                     {prop.bedrooms} PN
                   </span>
                 )}
-                <span className="flex items-center gap-1">
+                {prop.bathrooms != null && (<span className="flex items-center gap-1">
                   <Bath className="w-3.5 h-3.5" />
                   {prop.bathrooms} WC
-                </span>
+                </span>)}
                 <span className="flex items-center gap-1 ml-auto">
                   <Maximize2 className="w-3.5 h-3.5" />
                   {prop.area} m²
@@ -254,10 +277,10 @@ export const PropertyComparePage = () => {
 
               <div className="flex items-center justify-between mt-auto">
                 <span className="text-[20px] font-black text-zinc-900 dark:text-white">{prop.priceDisplay}</span>
-                <div className="flex items-center gap-1 bg-zinc-50 dark:bg-zinc-800/60 px-2 py-1 rounded-md border border-zinc-100 dark:border-zinc-800">
+                {prop.rating != null && (<div className="flex items-center gap-1 bg-zinc-50 dark:bg-zinc-800/60 px-2 py-1 rounded-md border border-zinc-100 dark:border-zinc-800">
                   <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
                   <span className="text-[12px] font-bold text-zinc-800 dark:text-zinc-200">{prop.rating.toFixed(1)}</span>
-                </div>
+                </div>)}
               </div>
 
               <Link
@@ -299,7 +322,7 @@ export const PropertyComparePage = () => {
               </tr>
             </thead>
             <tbody>
-              {COMPARE_ROWS.map((row, idx) => (
+              {rows.map((row, idx) => (
                 <tr
                   key={row.key}
                   className={`border-b border-zinc-50 dark:border-zinc-800/60 ${

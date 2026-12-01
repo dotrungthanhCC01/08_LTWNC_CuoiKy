@@ -49,12 +49,12 @@ export const AuthLayout = ({ children }: { children: ReactNode }) => {
   }, []);
 
   return (
-    <div className="flex w-full min-h-dvh overflow-hidden bg-[#F9F8F6] dark:bg-[#0c0c0e] transition-colors duration-300">
+    <div className="flex w-full h-dvh overflow-hidden bg-[#F9F8F6] dark:bg-[#0c0c0e] transition-colors duration-300">
 
       {/* ════════════════════════════════════
           LEFT — Form Panel (45%)
       ════════════════════════════════════ */}
-      <div className="w-[45%] shrink-0 flex flex-col items-center justify-start pt-[12vh] pb-10 px-14 bg-white dark:bg-[#121215] rounded-r-3xl shadow-[16px_0_48px_rgba(0,0,0,0.06)] dark:shadow-[16px_0_48px_rgba(0,0,0,0.7)] border-r border-[#EFECE6] dark:border-zinc-800/80 overflow-y-auto min-h-dvh relative z-10 transition-colors duration-300">
+      <div className="w-[45%] shrink-0 flex flex-col items-center py-8 px-14 bg-white dark:bg-[#121215] rounded-r-3xl shadow-[16px_0_48px_rgba(0,0,0,0.06)] dark:shadow-[16px_0_48px_rgba(0,0,0,0.7)] border-r border-[#EFECE6] dark:border-zinc-800/80 overflow-y-auto h-dvh relative z-10 transition-colors duration-300">
 
         {/* Theme Toggle Button — Top Left */}
         <button
@@ -66,7 +66,8 @@ export const AuthLayout = ({ children }: { children: ReactNode }) => {
           {theme === "dark" ? <Sun size={18} className="text-amber-400 drop-shadow-[0_0_8px_rgba(251,191,36,0.5)]" /> : <Moon size={18} className="text-zinc-700" />}
         </button>
 
-        <div className="w-full max-w-[360px]">
+        {/* my-auto: căn giữa dọc khi vừa màn hình, nội dung dài thì cuộn từ trên xuống không bị cắt */}
+        <div className="w-full max-w-[360px] my-auto">
           {children}
         </div>
       </div>
@@ -74,7 +75,7 @@ export const AuthLayout = ({ children }: { children: ReactNode }) => {
       {/* ════════════════════════════════════
           RIGHT — Image Panel (55%)
       ════════════════════════════════════ */}
-      <div className="relative flex-1 overflow-hidden bg-[#F9F8F6] dark:bg-[#0c0c0e] min-h-dvh transition-colors duration-300">
+      <div className="relative flex-1 overflow-hidden bg-[#F9F8F6] dark:bg-[#0c0c0e] h-dvh transition-colors duration-300">
         
         {/* Ambient background glow */}
         <div className="absolute top-1/4 right-1/4 w-96 h-96 rounded-full bg-amber-500/10 dark:bg-indigo-500/15 blur-3xl pointer-events-none" />

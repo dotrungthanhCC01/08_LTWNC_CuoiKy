@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
+import { markDeleted, syncOwnerListings } from "@/features/admin/api/admin.api";
+import { useAuth } from "@/features/auth/context/AuthContext";
 import { api } from "@/lib/axios";
 /**
  * API BĐS (service listing của BE, qua gateway /api/v1/listings).
@@ -9,6 +11,7 @@ import { api } from "@/lib/axios";
 
 // ─── Kiểu dữ liệu BE ─────────────────────────────────────────────────────────
 export type BeListingType = "ROOM" | "APARTMENT" | "HOUSE";
+export type BeListingKind = "RENT" | "SALE";
 export type BeListingStatus = "AVAILABLE" | "HELD" | "DEPOSITED" | "RENTED" | "HIDDEN";
 export type BeApprovalStatus = "PENDING_REVIEW" | "APPROVED" | "REJECTED";
 
@@ -51,15 +54,24 @@ export const LISTING_TYPE_LABEL: Record<BeListingType, string> = {
 export interface BeListing {
   id: string;
   ownerId: string;
+  /** v2.0: RENT (cho thuê) | SALE (cần bán) */
+  listingType: BeListingKind;
   title: string;
   description?: string | null;
   propertyType: BeListingType;
+  /** RENT: giá thuê tháng; SALE: giá bán */
   priceVnd: number;
-  depositAmountVnd: number;
+  /** BE tự tính 10% giá thuê; null khi SALE */
+  depositAmountVnd: number | null;
   areaM2: number;
-  address: string;
-  district: string;
+  /** null = chưa khai */
+  bedrooms: number | null;
+  bathrooms: number | null;
+  address: string | null;
+  cityId: string;
   city: string;
+  districtId: string;
+  district: string;
   amenities: BeAmenity[];
   lat: number;
   lng: number;
@@ -69,26 +81,38 @@ export interface BeListing {
   /** Chi tiết, "của tôi" */
   approvalStatus?: BeApprovalStatus;
   rejectReason?: string | null;
-  images?: { id: string; url: string }[];
+  images?: { id: string; url: string; sortOrder?: number }[];
   /** Tìm kiếm */
   coverImageUrl?: string | null;
   distanceM?: number;
 }
 
+/**
+ * Body POST /listings (CreateListingDto). PATCH nhận một phần các trường này, trừ `listingType`.
+ * KHÔNG gửi tiền cọc (BE tự tính 10% giá thuê); tỉnh / quận gửi id (GET /cities, /districts).
+ */
 export interface ListingInput {
+  /** Chỉ đặt khi tạo, không sửa được */
+  listingType?: BeListingKind;
   title: string;
   description?: string;
   propertyType: BeListingType;
+  /** RENT: giá thuê tháng ≥ 500.000; SALE: giá bán */
   priceVnd: number;
-  depositAmountVnd: number;
   areaM2: number;
+  /** 0–50; null (khi sửa) = xóa giá trị */
+  bedrooms?: number | null;
+  bathrooms?: number | null;
   address: string;
-  district: string;
-  city: string;
+  cityId: string;
+  districtId: string;
   amenities?: BeAmenity[];
   lat: number;
   lng: number;
 }
+
+/** Giá thuê tối thiểu của BE (tin RENT) */
+export const MIN_RENT_PRICE_VND = 500_000;
 
 /**
  * Tin đăng đã đổi sang dạng giao diện chủ trọ dùng.
@@ -99,7 +123,10 @@ export interface ManagedProperty {
   ownerId: string;
   title: string;
   description: string;
+  /** RENT: cho thuê, SALE: cần bán */
+  listingType: BeListingKind;
   priceVnd: number;
+  /** BE tự tính 10% giá thuê; tin bán = 0 (BE trả null) */
   depositAmountVnd: number;
   propertyType: BeListingType;
   propertyTypeLabel: string;
@@ -107,7 +134,11 @@ export interface ManagedProperty {
   approvalStatus?: BeApprovalStatus;
   rejectReason?: string | null;
   area: number;
+  bedrooms: number | null;
+  bathrooms: number | null;
   address: string;
+  cityId: string;
+  districtId: string;
   district: string;
   city: string;
   lat: number;
@@ -130,21 +161,31 @@ export const LISTING_PLACEHOLDER = "/images/listing-placeholder.svg";
 const WEEK_MS = 7 * 24 * 3600 * 1000;
 
 export const toProperty = (l: BeListing): ManagedProperty => {
-  const images = l.images?.map((i) => i.url) ?? (l.coverImageUrl ? [l.coverImageUrl] : []);
+  const images = l.images?.length
+    ? [...l.images].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)).map((i) => i.url)
+    : l.coverImageUrl
+      ? [l.coverImageUrl]
+      : [];
   return {
     id: l.id,
     ownerId: l.ownerId,
     title: l.title,
     description: l.description ?? "",
+    listingType: l.listingType ?? "RENT",
     priceVnd: l.priceVnd,
-    depositAmountVnd: l.depositAmountVnd,
+    // Tin bán không có cọc (null); giao diện chủ trọ hiện 0
+    depositAmountVnd: l.depositAmountVnd ?? 0,
     propertyType: l.propertyType,
     propertyTypeLabel: LISTING_TYPE_LABEL[l.propertyType],
     beStatus: l.status,
     approvalStatus: l.approvalStatus,
     rejectReason: l.rejectReason,
     area: l.areaM2,
-    address: l.address,
+    bedrooms: l.bedrooms ?? null,
+    bathrooms: l.bathrooms ?? null,
+    address: l.address ?? "",
+    cityId: l.cityId,
+    districtId: l.districtId,
     district: l.district,
     city: l.city,
     lat: l.lat,
@@ -161,20 +202,51 @@ export const toProperty = (l: BeListing): ManagedProperty => {
 };
 
 // ─── Gọi API ─────────────────────────────────────────────────────────────────
+/** Tham số GET /listings mà BE nhận (SearchListingsQuery). Gửi trường lạ → 400. */
 export interface ListingSearchParams {
+  listingType?: BeListingKind;
   minPrice?: number;
   maxPrice?: number;
   minArea?: number;
   maxArea?: number;
-  /** So khớp đúng chuỗi, có dấu (vd. "Hai Bà Trưng") */
-  district?: string;
+  minBedrooms?: number;
+  minBathrooms?: number;
+  cityId?: string;
+  districtId?: string;
   amenities?: BeAmenity[];
+  /** true: chỉ tin còn trống (AVAILABLE) */
   available?: boolean;
   lat?: number;
   lng?: number;
   radiusKm?: number;
   sort?: "newest" | "price_asc" | "price_desc" | "distance";
 }
+
+// ─── Danh mục tỉnh / quận (GET /cities, GET /districts?cityId=) ─────────────
+export interface City {
+  id: string;
+  name: string;
+}
+export interface District {
+  id: string;
+  cityId: string;
+  name: string;
+}
+
+export const useCities = () =>
+  useQuery({
+    queryKey: ["locations", "cities"],
+    queryFn: async () => (await api.get<City[]>("/cities", { params: { pageSize: 50 } })).data,
+    staleTime: 3_600_000,
+  });
+
+export const useDistricts = (cityId: string | undefined) =>
+  useQuery({
+    queryKey: ["locations", "districts", cityId],
+    queryFn: async () => (await api.get<District[]>("/districts", { params: { cityId, pageSize: 50 } })).data,
+    enabled: !!cityId,
+    staleTime: 3_600_000,
+  });
 
 const toQuery = (p: ListingSearchParams, page: number, pageSize: number) => ({
   ...p,
@@ -228,8 +300,9 @@ export const useListingsByIds = (ids: string[]) => {
 // ─── Hook: chủ trọ ───────────────────────────────────────────────────────────
 const MINE_KEY = ["listings", "mine"] as const;
 
-export const useMyListings = () =>
-  useQuery({
+export const useMyListings = () => {
+  const { user } = useAuth();
+  return useQuery({
     queryKey: MINE_KEY,
     queryFn: async () => {
       const all: ManagedProperty[] = [];
@@ -238,9 +311,12 @@ export const useMyListings = () =>
         all.push(...res.data.map(toProperty));
         if (page >= (res.meta.totalPages ?? 1)) break;
       }
+      // Hàng đợi duyệt của admin (lưu ở trình duyệt) lấy ảnh mới + biết tin nào đã bị xóa
+      if (user) syncOwnerListings({ id: user.id, fullName: user.name, email: user.email }, all);
       return all;
     },
   });
+};
 
 const useInvalidateListings = () => {
   const qc = useQueryClient();
@@ -253,7 +329,10 @@ export const useListingAction = () => {
   return useMutation({
     mutationFn: ({ id, action }: { id: string; action: "hide" | "unhide" | "delete" }) =>
       action === "delete" ? api.delete(`/listings/${id}`) : api.post(`/listings/${id}/${action}`),
-    onSuccess: invalidate,
+    onSuccess: (_res, { id, action }) => {
+      if (action === "delete") markDeleted(id);
+      return invalidate();
+    },
   });
 };
 
@@ -265,7 +344,8 @@ export const uploadListingImage = async (listingId: string, file: File) => {
     })
   ).data;
   await axios.put(uploadUrl, file, { headers: { "Content-Type": file.type } });
-  await api.post(`/listings/${listingId}/images`, { key });
+  // BE trả ảnh vừa xác nhận { id, url, sortOrder } (url là presigned GET)
+  return (await api.post<{ id: string; url: string; sortOrder: number }>(`/listings/${listingId}/images`, { key })).data;
 };
 
 /**
@@ -278,7 +358,8 @@ export const useUpdateListing = () => {
   return useMutation({
     mutationFn: async ({ id, changes, files }: { id: string; changes: Partial<ListingInput>; files: File[] }) => {
       const failed: string[] = [];
-      if (Object.keys(changes).length) await api.patch<BeListing>(`/listings/${id}`, changes);
+      let latest: BeListing | undefined;
+      if (Object.keys(changes).length) latest = (await api.patch<BeListing>(`/listings/${id}`, changes)).data;
       for (const f of files) {
         try {
           await uploadListingImage(id, f);
@@ -286,8 +367,20 @@ export const useUpdateListing = () => {
           failed.push(f.name);
         }
       }
-      const latest = toProperty((await api.get<BeListing[]>("/listings/mine", { params: { page: 1, pageSize: 50 } })).data.find((l) => l.id === id)!);
-      return { listing: latest, failedImages: failed };
+      // Có ảnh mới (hoặc không đổi gì) → đọc lại tin từ danh sách "của tôi" để có ảnh / trạng thái duyệt mới nhất
+      if (files.length || !latest) {
+        for (let page = 1; page <= 10; page++) {
+          const res = await api.get<BeListing[]>("/listings/mine", { params: { page, pageSize: 50 } });
+          const found = res.data.find((l) => l.id === id);
+          if (found) {
+            latest = found;
+            break;
+          }
+          if (page >= (res.meta.totalPages ?? 1)) break;
+        }
+      }
+      if (!latest) throw new Error("Không đọc lại được tin vừa sửa");
+      return { listing: toProperty(latest), failedImages: failed };
     },
     onSuccess: invalidate,
   });
@@ -300,14 +393,18 @@ export const useCreateListing = () => {
     mutationFn: async ({ input, files }: { input: ListingInput; files: File[] }) => {
       const created = (await api.post<BeListing>("/listings", input)).data;
       const failed: string[] = [];
+      const uploaded: { id: string; url: string; sortOrder: number }[] = [];
       for (const f of files) {
         try {
-          await uploadListingImage(created.id, f);
+          uploaded.push(await uploadListingImage(created.id, f));
         } catch {
           failed.push(f.name);
         }
       }
-      return { listing: toProperty(created), failedImages: failed };
+      // POST /listings trả về lúc chưa có ảnh → gắn ảnh vừa tải để bản ghi trả ra (hàng đợi duyệt của admin) có ảnh
+      const images = [...(created.images ?? []), ...uploaded].sort((a, b) => a.sortOrder - b.sortOrder);
+      const withImages: BeListing = { ...created, images, coverImageUrl: created.coverImageUrl ?? images[0]?.url ?? null };
+      return { listing: toProperty(withImages), failedImages: failed };
     },
     onSuccess: invalidate,
   });

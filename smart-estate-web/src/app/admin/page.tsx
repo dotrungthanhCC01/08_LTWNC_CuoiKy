@@ -1,5 +1,5 @@
-import { AdminOverviewPage } from "@/features/admin/pages/AdminOverviewPage";
+import { AdminDashboardPage } from "@/features/admin/pages/AdminDashboardPage";
 
 export default function Page() {
-  return <AdminOverviewPage />;
+  return <AdminDashboardPage />;
 }

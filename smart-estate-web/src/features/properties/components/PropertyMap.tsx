@@ -5,7 +5,13 @@ import L from "leaflet";
 import Link from "next/link";
 import { Star, MapPin, Bed, Bath, Maximize2, ExternalLink, Heart, X } from "lucide-react";
 import type { Property } from "@/features/properties/data/mockProperties";
-import { VIETNAM_CITIES } from "@/features/properties/data/vietnamLocations";
+import { imgFallback } from "@/features/properties/api/properties.api";
+import {
+  findCityGeometry,
+  findDistrictGeometry,
+  outerRingsLatLng,
+  useAdminBoundaries,
+} from "@/features/properties/lib/adminBoundaries";
 
 // Fix Leaflet default marker icons for Vite
 delete (L.Icon.Default.prototype as unknown as { _getIconUrl?: unknown })._getIconUrl;
@@ -23,14 +29,13 @@ const MapController = ({
 }: {
   center: [number, number];
   zoom: number;
-  bounds?: [number, number][];
+  bounds?: L.LatLngBounds;
 }) => {
   const map = useMap();
 
   useEffect(() => {
-    if (bounds && bounds.length > 0) {
-      const leafletBounds = L.latLngBounds(bounds.map(([lat, lng]) => [lat, lng]));
-      map.flyToBounds(leafletBounds, { padding: [40, 40], duration: 1.2 });
+    if (bounds && bounds.isValid()) {
+      map.flyToBounds(bounds, { padding: [40, 40], duration: 1.2 });
     } else {
       map.flyTo(center, zoom, { duration: 1.2 });
     }
@@ -87,6 +92,14 @@ const createPricePillIcon = (priceDisplay: string, isSelected: boolean) => {
   });
 };
 
+/** Vòng bao cả bản đồ — dùng làm nền cho lớp làm mờ bên ngoài vùng đang lọc */
+const WORLD_RING: [number, number][] = [
+  [-85, -180],
+  [-85, 180],
+  [85, 180],
+  [85, -180],
+];
+
 interface PropertyMapProps {
   properties: Property[];
   selectedCity?: string;
@@ -121,45 +134,28 @@ export const PropertyMap = ({
   hoveredPropertyId,
   onSelectProperty,
 }: PropertyMapProps) => {
-  // Determine map center and active boundary polygon
-  const { center, zoom, boundsPolygon, activeLocationName } = useMemo(() => {
-    // Default View: Full Vietnam Map (Image 2)
-    let targetCenter: [number, number] = [16.037, 107.965];
-    let targetZoom = 6;
-    let polygon: [number, number][] | undefined = undefined;
-    let locationLabel = "Bản đồ bất động sản Việt Nam (Toàn Quốc)";
+  // Ranh giới thật (GADM, khớp tỉnh/quận của BE): chọn tỉnh → khoanh cả tỉnh; chọn thêm quận → khoanh đúng quận
+  const boundaries = useAdminBoundaries();
+  const { center, zoom, regionRings, cityRings, bounds, activeLocationName } = useMemo(() => {
+    const cityGeom = findCityGeometry(boundaries.data, selectedCity);
+    const districtGeom = findDistrictGeometry(boundaries.data, selectedCity, selectedDistrict);
+    const region = districtGeom ?? cityGeom;
+    const rings = region ? outerRingsLatLng(region) : undefined;
 
-    if (selectedCity) {
-      const cityObj = VIETNAM_CITIES.find(
-        (c) => c.name.toLowerCase() === selectedCity.toLowerCase()
-      );
-      if (cityObj) {
-        targetCenter = cityObj.center;
-        targetZoom = cityObj.zoom;
-        polygon = cityObj.bounds;
-        locationLabel = `Thành phố ${cityObj.name}`;
-
-        if (selectedDistrict) {
-          const distObj = cityObj.districts.find(
-            (d) => d.name.toLowerCase() === selectedDistrict.toLowerCase()
-          );
-          if (distObj) {
-            targetCenter = distObj.center;
-            targetZoom = 14;
-            polygon = distObj.bounds;
-            locationLabel = `${distObj.name}, ${cityObj.name}`;
-          }
-        }
-      }
-    }
+    let label = "Bản đồ bất động sản Việt Nam (Toàn Quốc)";
+    if (selectedCity && selectedDistrict) label = `${selectedDistrict}, ${selectedCity}`;
+    else if (selectedCity) label = selectedCity;
 
     return {
-      center: targetCenter,
-      zoom: targetZoom,
-      boundsPolygon: polygon,
-      activeLocationName: locationLabel,
+      center: [16.037, 107.965] as [number, number],
+      zoom: 6,
+      regionRings: rings,
+      // Đang khoanh quận → vẽ mờ thêm viền tỉnh để thấy quận nằm ở đâu
+      cityRings: districtGeom && cityGeom ? outerRingsLatLng(cityGeom) : undefined,
+      bounds: rings ? L.latLngBounds(rings.flat()) : undefined,
+      activeLocationName: label,
     };
-  }, [selectedCity, selectedDistrict]);
+  }, [boundaries.data, selectedCity, selectedDistrict]);
 
   return (
     <div className="relative w-full h-full rounded-3xl overflow-hidden border border-zinc-200/80 dark:border-zinc-800/80 shadow-md bg-[#e8e0d5] dark:bg-zinc-900">
@@ -234,19 +230,33 @@ export const PropertyMap = ({
           maxZoom={19}
         />
 
-        <MapController center={center} zoom={zoom} bounds={boundsPolygon} />
+        <MapController center={center} zoom={zoom} bounds={bounds} />
 
-        {/* Highlight Boundary Polygon when city or district is selected (Image 3) */}
-        {boundsPolygon && (
+        {/* Làm mờ phần ngoài vùng đang lọc (đa giác cả thế giới, khoét lỗ đúng hình vùng) */}
+        {regionRings && (
           <Polygon
-            positions={boundsPolygon}
-            pathOptions={{
-              fillColor: "#18181b",
-              fillOpacity: 0.06,
-              color: "#18181b",
-              weight: 2.5,
-              dashArray: "5, 5",
-            }}
+            key={`mask-${activeLocationName}`}
+            positions={[WORLD_RING, ...regionRings]}
+            interactive={false}
+            pathOptions={{ stroke: false, fillColor: "#18181b", fillOpacity: 0.16 }}
+          />
+        )}
+        {/* Viền tỉnh (mờ) khi đang xem một quận */}
+        {cityRings && (
+          <Polygon
+            key={`city-${activeLocationName}`}
+            positions={cityRings}
+            interactive={false}
+            pathOptions={{ color: "#18181b", weight: 1.2, opacity: 0.45, dashArray: "4, 6", fill: false }}
+          />
+        )}
+        {/* Viền vùng đang lọc */}
+        {regionRings && (
+          <Polygon
+            key={`region-${activeLocationName}`}
+            positions={regionRings}
+            interactive={false}
+            pathOptions={{ color: "#18181b", weight: 2.5, opacity: 0.9, fill: false, lineJoin: "round" }}
           />
         )}
 
@@ -274,6 +284,7 @@ export const PropertyMap = ({
                   {/* Image Banner */}
                   <div className="relative aspect-[16/9] overflow-hidden bg-zinc-100 dark:bg-zinc-800">
                     <img
+                      onError={imgFallback}
                       src={prop.thumbnailUrl}
                       alt={prop.title}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
@@ -306,13 +317,13 @@ export const PropertyMap = ({
                   <div className="flex flex-col p-2 gap-1.5">
                     {/* Specs bar (Top of content) */}
                     <div className="flex items-center gap-1.5 text-zinc-500 dark:text-zinc-400 text-[10px] font-medium border-b border-zinc-100 dark:border-zinc-800/80 pb-1">
-                      {prop.bedrooms > 0 && (
+                      {(prop.bedrooms ?? 0) > 0 && (
                         <span className="flex items-center gap-0.5">
                           <Bed className="w-3 h-3 text-zinc-600 dark:text-zinc-300" />
                           {prop.bedrooms} PN
                         </span>
                       )}
-                      {prop.bathrooms > 0 && (
+                      {(prop.bathrooms ?? 0) > 0 && (
                         <span className="flex items-center gap-0.5">
                           <Bath className="w-3 h-3 text-zinc-600 dark:text-zinc-300" />
                           {prop.bathrooms} WC
@@ -344,10 +355,10 @@ export const PropertyMap = ({
                         {prop.priceDisplay}
                       </span>
 
-                      <div className="flex items-center gap-0.5 bg-zinc-50 dark:bg-zinc-800/60 px-1 py-0.5 rounded border border-zinc-100 dark:border-zinc-800 text-[10px] font-bold text-zinc-800 dark:text-zinc-200">
+                      {prop.rating != null && (<div className="flex items-center gap-0.5 bg-zinc-50 dark:bg-zinc-800/60 px-1 py-0.5 rounded border border-zinc-100 dark:border-zinc-800 text-[10px] font-bold text-zinc-800 dark:text-zinc-200">
                         <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />
                         <span>{prop.rating.toFixed(1)}</span>
-                      </div>
+                      </div>)}
                     </div>
 
                     {/* Action Button */}

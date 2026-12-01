@@ -3,17 +3,20 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Building2, Bell, Sun, Moon, Plus, LogOut, Home } from "lucide-react";
+import { Building2, Sun, Moon, Plus, LogOut, Home } from "lucide-react";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { useTheme } from "@/store/theme.context";
 import { PostListingProvider, usePostListing } from "@/features/landlord/context/PostListingContext";
 import { cn } from "@/lib/utils";
+import { LandlordNotifications } from "@/features/landlord/components/LandlordNotifications";
 
 // Các khu quản lý của chủ trọ
 const NAV_ITEMS = [
   { label: "Tổng quan", href: "/landlord", exact: true },
   { label: "Sản phẩm", href: "/landlord/rooms" },
   { label: "Quản lý đăng tin", href: "/landlord/listings" },
+  { label: "Lịch xem", href: "/landlord/viewings" },
+  { label: "Đặt cọc & rút tiền", href: "/landlord/deposits" },
   { label: "Bảo trì", href: "/landlord/maintenance" },
   { label: "Tin nhắn", href: "/landlord/chat" },
 ];
@@ -103,9 +106,7 @@ const LandlordShell = ({ children }: { children: ReactNode }) => {
               <Plus className="w-4 h-4" /> <span className="hidden md:inline">Đăng tin</span>
             </button>
             <div className="hidden lg:flex items-center gap-2">
-              <IconButton label="Thông báo">
-                <Bell className="w-[18px] h-[18px]" />
-              </IconButton>
+              <LandlordNotifications />
             </div>
             <IconButton label={theme === "dark" ? "Giao diện sáng" : "Giao diện tối"} onClick={toggleTheme}>
               {theme === "dark" ? <Sun className="w-[18px] h-[18px]" /> : <Moon className="w-[18px] h-[18px]" />}
