@@ -15,7 +15,6 @@ const NAV_ITEMS = [
   { label: "Properties", path: "/admin/properties", icon: Building2 },
   { label: "Listings", path: "/admin/listings", icon: FileText },
   { label: "Reports", path: "/admin/reports", icon: BarChart3 },
-  { label: "Support", path: "/admin/support", icon: Headphones },
 ];
 
 export const AdminLayout = ({ children }: { children: ReactNode }) => {

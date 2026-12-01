@@ -1,32 +1,39 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Headphones, Loader2, MessageSquare, Send, Building2 } from "lucide-react";
+import { ArrowLeft, ArrowUp, Building2, Headphones, Loader2, MessageSquare, Search } from "lucide-react";
 import { useAuth } from "@/features/auth/context/AuthContext";
-import { useChatSocket } from "@/features/chat/context/ChatSocketProvider";
+import { useChatSocket, useTypingSender } from "@/features/chat/context/ChatSocketProvider";
 import {
   useConversations,
   useMessages,
   useOpenConversation,
   useSendMessage,
 } from "@/features/chat/api/chat.api";
-import { MESSAGE_MAX_LENGTH, type Conversation } from "@/features/chat/types/chat.types";
+import { MESSAGE_MAX_LENGTH, type ChatMessage, type Conversation } from "@/features/chat/types/chat.types";
 import { getErrorMessage } from "@/lib/axios";
 import { cn } from "@/lib/utils";
 
 type ChatVariant = "user" | "landlord" | "admin";
+type Filter = "all" | "TENANT_LANDLORD" | "SUPPORT";
 
-const TITLE: Record<ChatVariant, string> = {
-  user: "Tin nhắn",
-  landlord: "Tin nhắn",
-  admin: "Hỗ trợ người dùng",
+const HEADER: Record<ChatVariant, { title: string; subtitle: string }> = {
+  user: { title: "Tin nhắn", subtitle: "Trao đổi trực tiếp với chủ trọ và bộ phận hỗ trợ" },
+  landlord: { title: "Tin nhắn", subtitle: "Trả lời người thuê quan tâm tới tin đăng của bạn" },
+  admin: { title: "Hỗ trợ người dùng", subtitle: "Yêu cầu hỗ trợ từ người thuê và chủ trọ" },
 };
 
 const EMPTY_HINT: Record<ChatVariant, string> = {
   user: "Mở một tin đăng và bấm \"Chat trực tiếp\" để nhắn chủ trọ, hoặc liên hệ bộ phận hỗ trợ.",
   landlord: "Người thuê nhắn từ trang tin đăng của bạn sẽ hiện ở đây.",
   admin: "Chưa có yêu cầu hỗ trợ nào.",
+};
+
+/** Nhãn loại hội thoại — cùng bảng màu ấm với nhãn trạng thái tin (landlordStats) */
+const TYPE_PILL: Record<Conversation["type"], string> = {
+  TENANT_LANDLORD: "bg-[#E2EADD] text-[#3E5638] dark:bg-[#263022] dark:text-[#B7CCAD]",
+  SUPPORT: "bg-[#E4E6E8] text-[#4B545E] dark:bg-[#24282C] dark:text-[#B4BCC4]",
 };
 
 const initials = (name: string) =>
@@ -37,13 +44,23 @@ const initials = (name: string) =>
     .map((w) => w[0]?.toUpperCase())
     .join("") || "?";
 
+const isToday = (d: Date) => d.toDateString() === new Date().toDateString();
+
 const formatTime = (iso: string | null) => {
   if (!iso) return "";
   const d = new Date(iso);
-  const sameDay = d.toDateString() === new Date().toDateString();
-  return sameDay
+  return isToday(d)
     ? d.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })
     : d.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" });
+};
+
+const dayLabel = (iso: string) => {
+  const d = new Date(iso);
+  if (isToday(d)) return "Hôm nay";
+  const y = new Date();
+  y.setDate(y.getDate() - 1);
+  if (d.toDateString() === y.toDateString()) return "Hôm qua";
+  return d.toLocaleDateString("vi-VN", { weekday: "long", day: "2-digit", month: "2-digit" });
 };
 
 /** Tên hiển thị của hội thoại theo góc nhìn người đang xem. */
@@ -54,6 +71,18 @@ const titleOf = (c: Conversation, meId: string | undefined, isAdmin: boolean) =>
   return others.map((p) => p.fullName).join(", ");
 };
 
+const Avatar = ({ name, support, size = "md" }: { name: string; support?: boolean; size?: "md" | "sm" }) => (
+  <span
+    className={cn(
+      "shrink-0 rounded-full flex items-center justify-center font-medium",
+      size === "md" ? "w-11 h-11 text-[13px]" : "w-9 h-9 text-[12px]",
+      support ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground",
+    )}
+  >
+    {support ? <Headphones className="w-4 h-4" /> : initials(name)}
+  </span>
+);
+
 /**
  * Khung chat dùng chung cho người thuê (/chat), chủ trọ (/landlord/chat) và quản trị viên (/admin/support).
  * Hội thoại đang mở nằm trên URL (?c=<id>) để nút "Chat trực tiếp" ở trang tin mở thẳng vào hội thoại.
@@ -61,129 +90,177 @@ const titleOf = (c: Conversation, meId: string | undefined, isAdmin: boolean) =>
 export const ChatPage = ({ variant }: { variant: ChatVariant }) => {
   const { user } = useAuth();
   const isAdmin = variant === "admin";
-  const { connected } = useChatSocket();
+  const { connected, typingIn } = useChatSocket();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const selectedId = searchParams.get("c");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [q, setQ] = useState("");
 
   const { data: conversations = [], isLoading, error: listError } = useConversations();
   const openSupport = useOpenConversation();
   const select = (id: string) => router.replace(`${pathname}?c=${id}`);
 
-  // Quản trị viên: chỉ hiện hội thoại hỗ trợ
-  const visible = useMemo(
+  // Quản trị viên: chỉ hội thoại hỗ trợ
+  const scoped = useMemo(
     () => (isAdmin ? conversations.filter((c) => c.type === "SUPPORT") : conversations),
     [conversations, isAdmin],
   );
-  const selected = visible.find((c) => c.id === selectedId) ?? null;
+  const visible = useMemo(() => {
+    const term = q.trim().toLowerCase();
+    return scoped.filter(
+      (c) =>
+        (filter === "all" || c.type === filter) &&
+        (!term || titleOf(c, user?.id, isAdmin).toLowerCase().includes(term)),
+    );
+  }, [scoped, filter, q, user?.id, isAdmin]);
+  const selected = scoped.find((c) => c.id === selectedId) ?? null;
 
-  const startSupport = () =>
-    openSupport.mutate({ type: "SUPPORT" }, { onSuccess: (c) => select(c.id) });
+  const filters: { key: Filter; label: string }[] = [
+    { key: "all", label: "Tất cả" },
+    { key: "TENANT_LANDLORD", label: variant === "landlord" ? "Người thuê" : "Chủ trọ" },
+    { key: "SUPPORT", label: "Hỗ trợ" },
+  ];
+
+  const startSupport = () => openSupport.mutate({ type: "SUPPORT" }, { onSuccess: (c) => select(c.id) });
 
   return (
-    <div className="h-[calc(100vh-8rem)] min-h-[520px] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl overflow-hidden grid grid-cols-1 md:grid-cols-[320px_1fr]">
-      {/* ── Danh sách hội thoại ── */}
-      <aside
-        className={cn(
-          "border-r border-zinc-200 dark:border-zinc-800 flex flex-col min-h-0",
-          selected && "hidden md:flex",
-        )}
-      >
-        <div className="p-4 border-b border-zinc-100 dark:border-zinc-800 space-y-3">
-          <div className="flex items-center gap-2">
-            <MessageSquare className="w-5 h-5 text-emerald-500" />
-            <h3 className="font-bold text-base text-zinc-900 dark:text-zinc-100">{TITLE[variant]}</h3>
-            <span
-              className={cn(
-                "ml-auto flex items-center gap-1 text-[10.5px] font-semibold",
-                connected ? "text-emerald-500" : "text-zinc-400",
-              )}
-              title={connected ? "Đang nhận tin trực tiếp" : "Mất kết nối trực tiếp, tin vẫn được lưu"}
-            >
-              <span className={cn("w-1.5 h-1.5 rounded-full", connected ? "bg-emerald-500" : "bg-zinc-300")} />
-              {connected ? "Trực tuyến" : "Ngoại tuyến"}
-            </span>
-          </div>
+    // translate="no": web khai lang="en" nên Chrome tự dịch nhầm ("chủ trọ" → "chủ tịch") và làm vỡ DOM của React
+    <div className="space-y-5" translate="no">
+      {/* ── Tiêu đề ── */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-[28px] font-medium tracking-tight leading-none">{HEADER[variant].title}</h1>
+          <p className="mt-2 text-[13px] text-muted-foreground">{HEADER[variant].subtitle}</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <span
+            className="flex items-center gap-2 h-10 px-4 rounded-full bg-card text-[13px]"
+            title={connected ? "Tin mới hiện ngay" : "Mất kết nối trực tiếp — tin vẫn được lưu, sẽ tải bù khi nối lại"}
+          >
+            <span className={cn("w-2 h-2 rounded-full", connected ? "bg-[#6B8A60]" : "bg-[#B4B0A8]")} />
+            <span>{connected ? "Trực tuyến" : "Ngoại tuyến"}</span>
+          </span>
           {!isAdmin && (
             <button
               type="button"
               onClick={startSupport}
               disabled={openSupport.isPending}
-              className="w-full flex items-center justify-center gap-2 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 text-[12.5px] font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition disabled:opacity-60"
+              className="flex items-center gap-2 px-4 h-10 rounded-full bg-primary text-primary-foreground text-[13px] font-medium transition-opacity hover:opacity-90 disabled:opacity-60 cursor-pointer"
             >
-              <Headphones className="w-4 h-4" />
-              Liên hệ bộ phận hỗ trợ
+              {openSupport.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Headphones className="w-4 h-4" />}
+              <span>Liên hệ hỗ trợ</span>
             </button>
           )}
-          {openSupport.error && <p className="text-[11.5px] text-rose-500">{getErrorMessage(openSupport.error)}</p>}
         </div>
+      </div>
+      {openSupport.error && <p className="text-[12.5px] text-[#86402F]">{getErrorMessage(openSupport.error)}</p>}
 
-        <div className="flex-1 overflow-y-auto p-2 space-y-1">
-          {isLoading && (
-            <div className="flex justify-center py-8 text-zinc-400">
-              <Loader2 className="w-5 h-5 animate-spin" />
-            </div>
-          )}
-          {listError && <p className="p-3 text-[12px] text-rose-500">{getErrorMessage(listError)}</p>}
-          {!isLoading && !listError && visible.length === 0 && (
-            <p className="p-4 text-[12.5px] text-zinc-500 leading-relaxed">{EMPTY_HINT[variant]}</p>
-          )}
-          {visible.map((c) => {
-            const name = titleOf(c, user?.id, isAdmin);
-            const active = c.id === selectedId;
+      {/* ── Lọc ── */}
+      {!isAdmin && (
+        <div className="flex flex-wrap gap-2">
+          {filters.map((f) => {
+            const n = f.key === "all" ? scoped.length : scoped.filter((c) => c.type === f.key).length;
             return (
               <button
-                key={c.id}
+                key={f.key}
                 type="button"
-                onClick={() => select(c.id)}
+                onClick={() => setFilter(f.key)}
                 className={cn(
-                  "w-full text-left p-3 rounded-xl flex items-center gap-3 transition border",
-                  active
-                    ? "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500/30"
-                    : "border-transparent hover:bg-zinc-50 dark:hover:bg-zinc-800/60",
+                  "px-4 h-10 rounded-full text-[13px] font-medium transition-colors cursor-pointer",
+                  filter === f.key ? "bg-primary text-primary-foreground" : "bg-card hover:bg-secondary",
                 )}
               >
-                <div className="w-10 h-10 shrink-0 bg-emerald-600 text-white rounded-full flex items-center justify-center font-bold text-xs">
-                  {c.type === "SUPPORT" && !isAdmin ? <Headphones className="w-4 h-4" /> : initials(name)}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <p className="font-semibold text-[13px] text-zinc-900 dark:text-zinc-100 truncate">{name}</p>
-                    <span className="ml-auto text-[10.5px] text-zinc-400 shrink-0">
-                      {formatTime(c.lastMessageAt ?? c.createdAt)}
-                    </span>
-                  </div>
-                  <p className="text-[11.5px] text-zinc-500 truncate">
-                    {c.lastMessagePreview ?? "Chưa có tin nhắn"}
-                  </p>
-                  {c.listingId && (
-                    <p className="text-[10.5px] text-zinc-400 flex items-center gap-1 mt-0.5">
-                      <Building2 className="w-3 h-3" /> Về một tin đăng
-                    </p>
-                  )}
-                </div>
+                {f.label} <span className="ml-1 opacity-60 tabular-nums">{n}</span>
               </button>
             );
           })}
         </div>
-      </aside>
-
-      {/* ── Khung tin nhắn ── */}
-      {selected ? (
-        <ChatWindow
-          key={selected.id}
-          conversation={selected}
-          title={titleOf(selected, user?.id, isAdmin)}
-          meId={user?.id}
-          onBack={() => router.replace(pathname)}
-        />
-      ) : (
-        <div className="hidden md:flex flex-col items-center justify-center gap-2 bg-zinc-50 dark:bg-zinc-950 text-zinc-400 text-[13px]">
-          <MessageSquare className="w-8 h-8" />
-          Chọn một hội thoại để bắt đầu
-        </div>
       )}
+
+      <div className="grid grid-cols-1 md:grid-cols-[340px_1fr] gap-3 h-[calc(100vh-17rem)] min-h-[520px]">
+        {/* ── Danh sách hội thoại ── */}
+        <aside className={cn("rounded-[28px] bg-card p-2 flex flex-col min-h-0", selected && "hidden md:flex")}>
+          <label className="flex items-center gap-2 h-10 px-3.5 m-2 rounded-full bg-background">
+            <Search className="w-4 h-4 text-muted-foreground" />
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Tìm theo tên"
+              className="flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground"
+            />
+          </label>
+
+          <div className="flex-1 overflow-y-auto px-1 pb-1 space-y-1">
+            {isLoading && (
+              <div className="flex justify-center py-10 text-muted-foreground">
+                <Loader2 className="w-5 h-5 animate-spin" />
+              </div>
+            )}
+            {listError && <p className="p-3 text-[12.5px] text-[#86402F]">{getErrorMessage(listError)}</p>}
+            {!isLoading && !listError && visible.length === 0 && (
+              <p className="px-3 py-6 text-[13px] text-muted-foreground leading-relaxed">
+                {scoped.length === 0 ? EMPTY_HINT[variant] : "Không có hội thoại nào khớp."}
+              </p>
+            )}
+            {visible.map((c) => {
+              const name = titleOf(c, user?.id, isAdmin);
+              const active = c.id === selectedId;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => select(c.id)}
+                  className={cn(
+                    "w-full text-left p-2.5 rounded-[20px] flex items-center gap-3 transition-colors cursor-pointer",
+                    active ? "bg-secondary" : "hover:bg-background",
+                  )}
+                >
+                  <Avatar name={name} support={c.type === "SUPPORT" && !isAdmin} />
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <p className="font-medium text-[13.5px] truncate">{name}</p>
+                      <span className="ml-auto text-[11px] text-muted-foreground tabular-nums shrink-0">
+                        {formatTime(c.lastMessageAt ?? c.createdAt)}
+                      </span>
+                    </div>
+                    {typingIn(c.id).length > 0 ? (
+                      <p className="text-[12.5px] font-medium text-[#3E5638] dark:text-[#B7CCAD] truncate">đang nhập…</p>
+                    ) : (
+                      <p className="text-[12.5px] text-muted-foreground truncate">
+                        {c.lastMessagePreview ?? "Chưa có tin nhắn"}
+                      </p>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </aside>
+
+        {/* ── Khung tin nhắn ── */}
+        {selected ? (
+          <ChatWindow
+            key={selected.id}
+            conversation={selected}
+            title={titleOf(selected, user?.id, isAdmin)}
+            supportAvatar={selected.type === "SUPPORT" && !isAdmin}
+            meId={user?.id}
+            onBack={() => router.replace(pathname)}
+          />
+        ) : (
+          <div className="hidden md:flex rounded-[28px] bg-card flex-col items-center justify-center gap-3 text-center px-6">
+            <span className="w-14 h-14 rounded-full bg-secondary flex items-center justify-center">
+              <MessageSquare className="w-6 h-6 text-muted-foreground" />
+            </span>
+            <p className="text-[15px] font-medium">Chọn một hội thoại</p>
+            <p className="text-[13px] text-muted-foreground max-w-xs">
+              Tin nhắn mới hiện ngay khi bạn đang trực tuyến.
+            </p>
+          </div>
+        )}
+      </div>
     </div>
   );
 };
@@ -191,11 +268,13 @@ export const ChatPage = ({ variant }: { variant: ChatVariant }) => {
 const ChatWindow = ({
   conversation,
   title,
+  supportAvatar,
   meId,
   onBack,
 }: {
   conversation: Conversation;
   title: string;
+  supportAvatar: boolean;
   meId: string | undefined;
   onBack: () => void;
 }) => {
@@ -207,10 +286,18 @@ const ChatWindow = ({
   const bottomRef = useRef<HTMLDivElement>(null);
   const lastId = messages.at(-1)?.id;
 
-  // Tin mới (gửi hoặc nhận qua socket) → cuộn xuống cuối
+  // "Đang nhập": bên mình báo đi khi gõ; bên kia hiện bong bóng ba chấm
+  const { typingIn } = useChatSocket();
+  const typist = useTypingSender(conversation.id);
+  const typingNames = typingIn(conversation.id).map(
+    (id) => conversation.participants.find((p) => p.userId === id)?.fullName ?? "Ai đó",
+  );
+  const someoneTyping = typingNames.length > 0;
+
+  // Tin mới (gửi hoặc nhận qua socket) hoặc bên kia bắt đầu gõ → cuộn xuống cuối
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: "end" });
-  }, [lastId]);
+  }, [lastId, someoneTyping]);
 
   const trimmed = text.trim();
   const tooLong = trimmed.length > MESSAGE_MAX_LENGTH;
@@ -218,10 +305,8 @@ const ChatWindow = ({
 
   const submit = () => {
     if (!canSend) return;
-    send.mutate(
-      { conversationId: conversation.id, text: trimmed },
-      { onSuccess: () => setText("") },
-    );
+    typist.stop();
+    send.mutate({ conversationId: conversation.id, text: trimmed }, { onSuccess: () => setText("") });
   };
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -231,94 +316,132 @@ const ChatWindow = ({
   };
 
   return (
-    <section className="flex flex-col min-h-0 bg-zinc-50 dark:bg-zinc-950">
-      <header className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex items-center gap-3">
-        <button type="button" onClick={onBack} className="md:hidden text-[12px] font-semibold text-zinc-500">
-          ← Quay lại
+    <section className="rounded-[28px] bg-card flex flex-col min-h-0 overflow-hidden">
+      <header className="flex items-center gap-3 px-5 py-4">
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label="Quay lại danh sách"
+          className="md:hidden w-9 h-9 rounded-full bg-background flex items-center justify-center cursor-pointer"
+        >
+          <ArrowLeft className="w-4 h-4" />
         </button>
-        <div className="w-9 h-9 bg-emerald-600 text-white rounded-full flex items-center justify-center font-bold text-xs">
-          {initials(title)}
-        </div>
-        <div className="min-w-0">
-          <h4 className="font-bold text-sm text-zinc-900 dark:text-zinc-100 truncate">{title}</h4>
-          <span className="text-[10.5px] text-zinc-400">
-            {conversation.type === "SUPPORT" ? "Kênh hỗ trợ" : "Người thuê – chủ trọ"}
-          </span>
+        <Avatar name={title} support={supportAvatar} size="sm" />
+        <div className="min-w-0 flex-1">
+          <p className="font-medium text-[14.5px] truncate">{title}</p>
+          <div className="mt-0.5 flex items-center gap-2">
+            <span className={cn("px-2 py-0.5 rounded-full text-[11px] font-medium", TYPE_PILL[conversation.type])}>
+              {conversation.type === "SUPPORT" ? "Kênh hỗ trợ" : "Người thuê – chủ trọ"}
+            </span>
+            {conversation.listingId && (
+              <span className="flex items-center gap-1 text-[11.5px] text-muted-foreground">
+                <Building2 className="w-3 h-3" /> Về một tin đăng
+              </span>
+            )}
+          </div>
         </div>
       </header>
 
-      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-2">
+      <div className="flex-1 overflow-y-auto mx-2 rounded-[22px] bg-background px-4 py-4 space-y-1.5">
         {hasNextPage && (
-          <div className="flex justify-center">
+          <div className="flex justify-center pb-2">
             <button
               type="button"
               onClick={() => fetchNextPage()}
               disabled={isFetchingNextPage}
-              className="text-[11.5px] font-semibold text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+              className="px-3 h-8 rounded-full bg-card text-[12px] font-medium hover:bg-secondary transition-colors cursor-pointer"
             >
               {isFetchingNextPage ? "Đang tải…" : "Xem tin cũ hơn"}
             </button>
           </div>
         )}
         {isLoading && (
-          <div className="flex justify-center py-8 text-zinc-400">
+          <div className="flex justify-center py-10 text-muted-foreground">
             <Loader2 className="w-5 h-5 animate-spin" />
           </div>
         )}
-        {error && <p className="text-[12px] text-rose-500 text-center">{getErrorMessage(error)}</p>}
+        {error && <p className="text-[12.5px] text-[#86402F] text-center">{getErrorMessage(error)}</p>}
         {!isLoading && !error && messages.length === 0 && (
-          <p className="text-center text-[12.5px] text-zinc-400 py-8">Hãy gửi tin nhắn đầu tiên.</p>
+          <p className="text-center text-[13px] text-muted-foreground py-10">Hãy gửi tin nhắn đầu tiên.</p>
         )}
-        {messages.map((m) => {
-          const mine = m.senderId === meId;
-          return (
-            <div key={m.id} className={cn("flex", mine ? "justify-end" : "justify-start")}>
-              <div
-                className={cn(
-                  "max-w-[75%] rounded-2xl px-3.5 py-2 text-[13px] leading-relaxed whitespace-pre-wrap break-words shadow-xs",
-                  mine
-                    ? "bg-emerald-600 text-white rounded-br-md"
-                    : "bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700 rounded-bl-md",
-                )}
-              >
-                {m.text}
-                <div className={cn("text-[10px] mt-1 text-right", mine ? "text-emerald-100" : "text-zinc-400")}>
-                  {formatTime(m.createdAt)}
-                </div>
+        {messages.map((m, i) => (
+          <Fragment key={m.id}>
+            {(i === 0 || dayLabel(messages[i - 1].createdAt) !== dayLabel(m.createdAt)) && (
+              <div className="flex justify-center py-2">
+                <span className="px-3 py-1 rounded-full bg-card text-[11px] text-muted-foreground">
+                  {dayLabel(m.createdAt)}
+                </span>
               </div>
-            </div>
-          );
-        })}
+            )}
+            <Bubble message={m} mine={m.senderId === meId} />
+          </Fragment>
+        ))}
+        {someoneTyping && <TypingBubble names={typingNames} />}
         <div ref={bottomRef} />
       </div>
 
-      <footer className="p-3 border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 space-y-1.5">
-        {send.error && <p className="text-[11.5px] text-rose-500">{getErrorMessage(send.error)}</p>}
+      <footer className="p-3 space-y-1.5">
+        {send.error && <p className="px-2 text-[12px] text-[#86402F]">{getErrorMessage(send.error)}</p>}
         <div className="flex gap-2 items-end">
           <textarea
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              setText(e.target.value);
+              typist.onInput(e.target.value);
+            }}
             onKeyDown={onKeyDown}
             rows={1}
-            placeholder="Nhập tin nhắn… (Enter để gửi, Shift+Enter xuống dòng)"
-            className="flex-1 resize-none max-h-32 px-4 py-2.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-700 rounded-xl text-sm outline-none focus:border-emerald-500"
+            placeholder="Nhập tin nhắn…"
+            className="flex-1 resize-none max-h-32 min-h-11 px-4 py-3 rounded-[22px] bg-background text-[13.5px] outline-none placeholder:text-muted-foreground"
           />
           <button
             type="button"
             onClick={submit}
             disabled={!canSend}
-            title="Gửi"
-            className="p-2.5 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 transition disabled:opacity-50 disabled:cursor-not-allowed"
+            aria-label="Gửi"
+            className="w-11 h-11 shrink-0 rounded-full bg-primary text-primary-foreground flex items-center justify-center transition-opacity hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
           >
-            {send.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+            {send.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowUp className="w-4 h-4" />}
           </button>
         </div>
-        {tooLong && (
-          <p className="text-[11px] text-rose-500">
-            Tin nhắn dài {trimmed.length}/{MESSAGE_MAX_LENGTH} ký tự
-          </p>
-        )}
+        <p className={cn("px-2 text-[11px]", tooLong ? "text-[#86402F]" : "text-muted-foreground")}>
+          {tooLong
+            ? `Tin nhắn dài ${trimmed.length}/${MESSAGE_MAX_LENGTH} ký tự`
+            : "Enter để gửi · Shift + Enter xuống dòng"}
+        </p>
       </footer>
     </section>
   );
 };
+
+/** Bong bóng ba chấm nhảy kiểu Messenger/Zalo khi bên kia đang gõ */
+const TypingBubble = ({ names }: { names: string[] }) => (
+  <div className="flex flex-col items-start gap-1 pt-1" aria-live="polite">
+    <div className="flex items-center gap-1 rounded-[18px] rounded-bl-md bg-card px-4 py-3">
+      {[0, 150, 300].map((delay) => (
+        <span
+          key={delay}
+          className="w-1.5 h-1.5 rounded-full bg-muted-foreground animate-bounce"
+          style={{ animationDelay: `${delay}ms` }}
+        />
+      ))}
+    </div>
+    <span className="pl-1 text-[11px] text-muted-foreground">{names.join(", ")} đang nhập…</span>
+  </div>
+);
+
+const Bubble = ({ message, mine }: { message: ChatMessage; mine: boolean }) => (
+  <div className={cn("flex", mine ? "justify-end" : "justify-start")}>
+    <div
+      className={cn(
+        "max-w-[75%] rounded-[18px] px-3.5 py-2 text-[13.5px] leading-relaxed whitespace-pre-wrap wrap-break-word",
+        mine ? "bg-primary text-primary-foreground rounded-br-md" : "bg-card text-foreground rounded-bl-md",
+      )}
+    >
+      {message.text}
+      <span className={cn("block text-[10.5px] mt-0.5 text-right tabular-nums", mine ? "opacity-60" : "text-muted-foreground")}>
+        {new Date(message.createdAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}
+      </span>
+    </div>
+  </div>
+);
