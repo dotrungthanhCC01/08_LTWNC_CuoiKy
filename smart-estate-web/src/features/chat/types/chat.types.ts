@@ -28,6 +28,13 @@ export interface ChatMessage {
   createdAt: string;
 }
 
+/** Sự kiện socket `typing` từ BE (RE.CHAT v1.2): người khác trong hội thoại đang/ngừng nhập */
+export interface TypingEvent {
+  conversationId: string;
+  userId: string;
+  isTyping: boolean;
+}
+
 /** Body POST /conversations */
 export type OpenConversationInput =
   | { type: "TENANT_LANDLORD"; participantId: string; listingId?: string }
