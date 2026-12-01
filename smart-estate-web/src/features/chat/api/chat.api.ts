@@ -153,3 +153,15 @@ export const useMarkRead = (meId: string | undefined) => {
     onSuccess: (e) => applyRead(qc, e, meId),
   });
 };
+
+/**
+ * Tổng tin chat chưa đọc để hiện trên menu. Dùng chung danh sách hội thoại (cache React Query, socket tự cập nhật);
+ * chưa đăng nhập → 0. Quản trị viên chỉ đếm hội thoại hỗ trợ (giống trang /admin/support).
+ */
+export const useChatUnreadTotal = (meId: string | undefined, supportOnly = false) => {
+  const { data } = useConversations(!!meId);
+  if (!meId || !data) return 0;
+  return data
+    .filter((c) => !supportOnly || c.type === "SUPPORT")
+    .reduce((sum, c) => sum + c.unreadCount, 0);
+};

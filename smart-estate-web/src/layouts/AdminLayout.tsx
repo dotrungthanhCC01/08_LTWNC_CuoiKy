@@ -8,6 +8,7 @@ import {
   Bell, FileText, Plus, Headphones,
 } from "lucide-react";
 import { useAuth } from "@/features/auth/context/AuthContext";
+import { useChatUnreadTotal } from "@/features/chat/api/chat.api";
 
 const NAV_ITEMS = [
   { label: "Dashboard", path: "/admin", icon: LayoutDashboard, end: true },
@@ -20,6 +21,8 @@ const NAV_ITEMS = [
 export const AdminLayout = ({ children }: { children: ReactNode }) => {
   const { user, logout } = useAuth();
   const router = useRouter();
+  // Số tin chưa đọc trong các hội thoại hỗ trợ (RE.CHAT v1.3)
+  const supportUnread = useChatUnreadTotal(user?.id, true);
 
   const handleLogout = () => {
     logout();
@@ -85,7 +88,12 @@ export const AdminLayout = ({ children }: { children: ReactNode }) => {
             className="flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-[13.5px] font-medium text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200 transition-colors"
           >
             <Headphones className="w-4 h-4" />
-            Support
+            <span className="flex-1 text-left">Support</span>
+            {supportUnread > 0 && (
+              <span className="min-w-5 h-5 px-1.5 rounded-full bg-rose-600 text-white text-[11px] font-bold flex items-center justify-center tabular-nums">
+                {supportUnread > 99 ? "99+" : supportUnread}
+              </span>
+            )}
           </button>
           <button
             onClick={handleLogout}
