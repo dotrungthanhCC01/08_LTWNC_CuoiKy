@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Building2, Bell, Sun, Moon, Plus, LogOut, Home } from "lucide-react";
 import { useAuth } from "@/features/auth/context/AuthContext";
+import { useChatUnreadTotal } from "@/features/chat/api/chat.api";
 import { useTheme } from "@/store/theme.context";
 import { PostListingProvider, usePostListing } from "@/features/landlord/context/PostListingContext";
 import { cn } from "@/lib/utils";
@@ -51,6 +52,8 @@ export const LandlordLayout = ({ children }: { children: ReactNode }) => (
 const LandlordShell = ({ children }: { children: ReactNode }) => {
   const { openPostListing } = usePostListing();
   const { user, logout } = useAuth();
+  // Số tin chat chưa đọc (RE.CHAT v1.3), hiện ở mục "Tin nhắn"
+  const chatUnread = useChatUnreadTotal(user?.id);
   const { theme, toggleTheme } = useTheme();
   const pathname = usePathname();
   const router = useRouter();
@@ -88,6 +91,11 @@ const LandlordShell = ({ children }: { children: ReactNode }) => {
                   )}
                 >
                   {item.label}
+                  {item.href === "/landlord/chat" && chatUnread > 0 && (
+                    <span className="ml-2 min-w-5 h-5 px-1.5 rounded-full bg-rose-600 text-white text-[11px] font-bold flex items-center justify-center tabular-nums">
+                      {chatUnread > 99 ? "99+" : chatUnread}
+                    </span>
+                  )}
                 </Link>
               ))}
             </div>

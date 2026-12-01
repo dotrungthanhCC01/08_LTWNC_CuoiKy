@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { useTheme } from "@/store/theme.context";
 import { useAuth } from "@/features/auth/context/AuthContext";
+import { useChatUnreadTotal } from "@/features/chat/api/chat.api";
 import { authHref, useRequireAuth } from "@/features/auth/context/AuthPromptContext";
 import { useFavorites } from "@/features/favorites/context/FavoritesContext";
 import type { UserRole } from "@/features/auth/types/auth.types";
@@ -53,6 +54,8 @@ export const AppSidebar = ({ onToggleCollapse }: AppSidebarProps) => {
   const { theme, toggleTheme } = useTheme();
   const pathname = usePathname();
   const { user } = useAuth();
+  // Số tin chat chưa đọc (RE.CHAT v1.3), hiện đỏ ở mục "Chat & Tư vấn"
+  const chatUnread = useChatUnreadTotal(user?.id);
   const { favoriteIds } = useFavorites();
   const { openAuthPrompt } = useRequireAuth();
   const currentSearch = useSearchParams().toString();
@@ -114,7 +117,13 @@ export const AppSidebar = ({ onToggleCollapse }: AppSidebarProps) => {
       icon: Heart,
       badge: user && favoriteIds.length > 0 ? String(favoriteIds.length) : undefined,
     },
-    { label: "Chat & Tư vấn", href: "/chat", icon: MessageCircle },
+    {
+      label: "Chat & Tư vấn",
+      href: "/chat",
+      icon: MessageCircle,
+      badge: chatUnread > 0 ? (chatUnread > 99 ? "99+" : String(chatUnread)) : undefined,
+      alert: true,
+    },
     { label: "Thanh toán", href: "/dashboard/payment", icon: CreditCard },
   ];
 
@@ -144,7 +153,7 @@ export const AppSidebar = ({ onToggleCollapse }: AppSidebarProps) => {
     );
   };
 
-  const renderNavLink = (item: { label: string; href: string; icon: React.ComponentType<{ className?: string }>; badge?: string }) => {
+  const renderNavLink = (item: { label: string; href: string; icon: React.ComponentType<{ className?: string }>; badge?: string; alert?: boolean }) => {
     const Icon = item.icon;
     const active = isActive(item.href);
     return (
@@ -167,7 +176,12 @@ export const AppSidebar = ({ onToggleCollapse }: AppSidebarProps) => {
         )}
 
         {!collapsed && item.badge && (
-          <span className="w-5 h-5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 text-[10px] font-bold flex items-center justify-center shrink-0">
+          <span
+            className={cn(
+              "min-w-5 h-5 px-1 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0",
+              item.alert ? "bg-rose-600 text-white" : "bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200",
+            )}
+          >
             {item.badge}
           </span>
         )}
