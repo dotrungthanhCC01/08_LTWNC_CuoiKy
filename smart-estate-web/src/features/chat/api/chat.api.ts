@@ -74,7 +74,10 @@ export const bumpUnread = (qc: QueryClient, conversationId: string) => {
   );
 };
 
-/** Sự kiện `read`: ghi mốc đã đọc của người đó; nếu là mình thì hết tin chưa đọc. */
+/**
+ * Sự kiện `read`: ghi mốc đã đọc của người đó; nếu là mình thì hết tin chưa đọc. `lastReadAt = null` (admin chưa
+ * tham gia hội thoại hỗ trợ: BE không lưu) thì không đổi gì, để số chưa đọc khớp với BE sau khi tải lại.
+ */
 export const applyRead = (qc: QueryClient, e: ReadEvent, meId: string | undefined) => {
   qc.setQueryData<Conversation[]>(chatKeys.conversations, (old) =>
     old?.map((c) =>
@@ -82,7 +85,7 @@ export const applyRead = (qc: QueryClient, e: ReadEvent, meId: string | undefine
         ? c
         : {
             ...c,
-            unreadCount: e.userId === meId ? 0 : c.unreadCount,
+            unreadCount: e.userId === meId && e.lastReadAt ? 0 : c.unreadCount,
             participants: c.participants.map((p) =>
               p.userId === e.userId && e.lastReadAt ? { ...p, lastReadAt: e.lastReadAt } : p,
             ),
@@ -164,4 +167,16 @@ export const useChatUnreadTotal = (meId: string | undefined, supportOnly = false
   return data
     .filter((c) => !supportOnly || c.type === "SUPPORT")
     .reduce((sum, c) => sum + c.unreadCount, 0);
+};
+
+/**
+ * Đánh dấu đã đọc mọi hội thoại còn tin chưa đọc (BE không có route "đọc tất cả": gọi route 5 cho từng hội thoại).
+ * Hội thoại hỗ trợ admin chưa trả lời: BE không lưu, số giữ nguyên (đến khi admin trả lời).
+ */
+export const useMarkAllRead = (meId: string | undefined) => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (ids: string[]) => Promise.all(ids.map((id) => chatApi.markRead(id))),
+    onSuccess: (events) => events.forEach((e) => applyRead(qc, e, meId)),
+  });
 };

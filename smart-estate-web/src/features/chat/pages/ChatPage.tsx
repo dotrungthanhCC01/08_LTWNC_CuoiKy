@@ -2,13 +2,14 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, ArrowUp, Building2, Headphones, Loader2, MessageSquare, Search } from "lucide-react";
+import { ArrowLeft, ArrowUp, Building2, CheckCheck, Headphones, Loader2, MessageSquare, Search } from "lucide-react";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { useChatSocket, useTypingSender } from "@/features/chat/context/ChatSocketProvider";
 import {
   useConversations,
   useMessages,
   useOpenConversation,
+  useMarkAllRead,
   useMarkRead,
   useSendMessage,
 } from "@/features/chat/api/chat.api";
@@ -137,6 +138,13 @@ export const ChatPage = ({ variant }: { variant: ChatVariant }) => {
     );
   }, [scoped, filter, q, user?.id, isAdmin]);
   const selected = scoped.find((c) => c.id === selectedId) ?? null;
+  // Đánh dấu đã đọc tất cả: chỉ hội thoại mình ĐÃ tham gia. Hội thoại hỗ trợ admin chưa trả lời: BE không lưu
+  // "đã đọc" (admin thành người tham gia khi trả lời lần đầu), nên đếm riêng là "chờ trả lời".
+  const joined = (c: Conversation) => c.participants.some((p) => p.userId === user?.id);
+  const unreadIds = scoped.filter((c) => c.unreadCount > 0 && joined(c)).map((c) => c.id);
+  const unreadTotal = scoped.filter(joined).reduce((sum, c) => sum + c.unreadCount, 0);
+  const awaitingReply = scoped.filter((c) => !joined(c) && c.unreadCount > 0).length;
+  const markAll = useMarkAllRead(user?.id);
 
   const filters: { key: Filter; label: string }[] = [
     { key: "all", label: "Tất cả" },
@@ -212,6 +220,26 @@ export const ChatPage = ({ variant }: { variant: ChatVariant }) => {
               className="flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground"
             />
           </label>
+          {awaitingReply > 0 && (
+            <p className="px-3.5 pb-1 text-[12px] text-muted-foreground">
+              {awaitingReply} yêu cầu hỗ trợ chờ trả lời (trả lời để đánh dấu đã đọc)
+            </p>
+          )}
+          {unreadTotal > 0 && (
+            <div className="flex items-center justify-between gap-2 px-3.5 pb-2 text-[12px]">
+              <span className="text-muted-foreground tabular-nums">{unreadTotal} tin chưa đọc</span>
+              <button
+                type="button"
+                onClick={() => markAll.mutate(unreadIds)}
+                disabled={markAll.isPending}
+                className="flex items-center gap-1.5 font-medium text-foreground hover:underline disabled:opacity-60 cursor-pointer"
+              >
+                {markAll.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCheck className="w-3.5 h-3.5" />}
+                Đánh dấu đã đọc tất cả
+              </button>
+            </div>
+          )}
+          {markAll.error && <p className="px-3.5 pb-2 text-[12px] text-[#86402F]">{getErrorMessage(markAll.error)}</p>}
 
           <div className="flex-1 overflow-y-auto px-1 pb-1 space-y-1">
             {isLoading && (
