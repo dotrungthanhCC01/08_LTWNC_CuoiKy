@@ -4,8 +4,8 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { authApi } from "@/features/auth/api/auth.api";
-import { addMessageToCache, chatKeys } from "@/features/chat/api/chat.api";
-import type { ChatMessage, TypingEvent } from "@/features/chat/types/chat.types";
+import { addMessageToCache, applyPresence, applyRead, bumpUnread, chatKeys } from "@/features/chat/api/chat.api";
+import type { ChatMessage, PresenceEvent, ReadEvent, TypingEvent } from "@/features/chat/types/chat.types";
 import { disconnectSocket, getSocket } from "@/lib/socket";
 
 /** conversationId → (userId → hết hạn lúc nào, ms) */
@@ -25,11 +25,8 @@ const ChatSocketContext = createContext<ChatSocketValue>({
   sendTyping: () => undefined,
 });
 
-/**
- * Tắt "đang nhập": BE T4.4b không nhận sự kiện từ client qua socket (gửi tin chỉ qua REST, RE.CHAT §3).
- * Bật lại khi RE.CHAT có sự kiện `typing`.
- */
-const TYPING_ENABLED = false;
+/** "Đang nhập" qua socket (RE.CHAT v1.3: client gửi `typing`, BE chỉ chuyển tiếp). Tắt thì web thôi gửi và thôi nghe. */
+const TYPING_ENABLED = true;
 
 /** Thử làm mới token khi socket bị từ chối, tối đa 1 lần / phút (tránh vòng lặp khi phiên đã hết hẳn). */
 const RETRY_AUTH_MS = 60_000;
@@ -44,6 +41,8 @@ const TYPING_EXPIRE_MS = 5_000;
  * - `message`: ghép tin vào cache React Query (khung chat và danh sách hội thoại tự cập nhật); tắt "đang nhập"
  *   của người gửi.
  * - `typing`: lưu ai đang nhập ở hội thoại nào.
+ * - `read`: ghi mốc đã đọc (hiện "Đã xem"); `presence`: chấm online của người cùng hội thoại (RE.CHAT v1.3).
+ * - Tin của người khác: tăng số tin chưa đọc của hội thoại.
  * - Nối lại sau khi rớt: làm mới mọi dữ liệu chat để tải bù tin đã lỡ (BE không gửi lại tin qua socket).
  * - Bị từ chối vì token hết hạn: gọi /auth/me để axios tự làm mới token rồi nối lại.
  */
@@ -80,6 +79,7 @@ export const ChatSocketProvider = ({ children }: { children: ReactNode }) => {
     };
     const onMessage = (msg: ChatMessage) => {
       addMessageToCache(qc, msg);
+      if (msg.senderId !== userId) bumpUnread(qc, msg.conversationId);
       clearTyping(msg.conversationId, msg.senderId);
     };
     const onTyping = (e: TypingEvent) => {
@@ -90,6 +90,8 @@ export const ChatSocketProvider = ({ children }: { children: ReactNode }) => {
         [e.conversationId]: { ...prev[e.conversationId], [e.userId]: Date.now() + TYPING_EXPIRE_MS },
       }));
     };
+    const onRead = (e: ReadEvent) => applyRead(qc, e, userId);
+    const onPresence = (e: PresenceEvent) => applyPresence(qc, e);
     const onConnectError = (err: Error) => {
       setConnected(false);
       if (err.message !== "UNAUTHORIZED") return; // lỗi mạng: Socket.IO tự thử lại
@@ -107,6 +109,8 @@ export const ChatSocketProvider = ({ children }: { children: ReactNode }) => {
     socket.on("connect_error", onConnectError);
     socket.on("message", onMessage);
     if (TYPING_ENABLED) socket.on("typing", onTyping);
+    socket.on("read", onRead);
+    socket.on("presence", onPresence);
     socket.connect();
 
     return () => {
@@ -115,6 +119,8 @@ export const ChatSocketProvider = ({ children }: { children: ReactNode }) => {
       socket.off("connect_error", onConnectError);
       socket.off("message", onMessage);
       socket.off("typing", onTyping);
+      socket.off("read", onRead);
+      socket.off("presence", onPresence);
       disconnectSocket();
       setConnected(false);
       setTyping({});

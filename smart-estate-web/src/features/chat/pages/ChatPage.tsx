@@ -9,6 +9,7 @@ import {
   useConversations,
   useMessages,
   useOpenConversation,
+  useMarkRead,
   useSendMessage,
 } from "@/features/chat/api/chat.api";
 import { MESSAGE_MAX_LENGTH, type ChatMessage, type Conversation } from "@/features/chat/types/chat.types";
@@ -71,17 +72,37 @@ const titleOf = (c: Conversation, meId: string | undefined, isAdmin: boolean) =>
   return others.map((p) => p.fullName).join(", ");
 };
 
-const Avatar = ({ name, support, size = "md" }: { name: string; support?: boolean; size?: "md" | "sm" }) => (
+const Avatar = ({
+  name,
+  support,
+  online,
+  size = "md",
+}: {
+  name: string;
+  support?: boolean;
+  online?: boolean;
+  size?: "md" | "sm";
+}) => (
   <span
     className={cn(
-      "shrink-0 rounded-full flex items-center justify-center font-medium",
+      "relative shrink-0 rounded-full flex items-center justify-center font-medium",
       size === "md" ? "w-11 h-11 text-[13px]" : "w-9 h-9 text-[12px]",
       support ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground",
     )}
   >
     {support ? <Headphones className="w-4 h-4" /> : initials(name)}
+    {online && (
+      <span
+        aria-label="Đang hoạt động"
+        className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-[#4C9A52] ring-2 ring-card"
+      />
+    )}
   </span>
 );
+
+/** Người khác trong hội thoại có ai đang online không (RE.CHAT v1.3). */
+const othersOnline = (c: Conversation, meId: string | undefined) =>
+  c.participants.some((p) => p.userId !== meId && p.online);
 
 /**
  * Khung chat dùng chung cho người thuê (/chat), chủ trọ (/landlord/chat) và quản trị viên (/admin/support).
@@ -207,6 +228,7 @@ export const ChatPage = ({ variant }: { variant: ChatVariant }) => {
             {visible.map((c) => {
               const name = titleOf(c, user?.id, isAdmin);
               const active = c.id === selectedId;
+              const unread = !active && c.unreadCount > 0;
               return (
                 <button
                   key={c.id}
@@ -217,10 +239,16 @@ export const ChatPage = ({ variant }: { variant: ChatVariant }) => {
                     active ? "bg-secondary" : "hover:bg-background",
                   )}
                 >
-                  <Avatar name={name} support={c.type === "SUPPORT" && !isAdmin} />
+                  <Avatar
+                    name={name}
+                    support={c.type === "SUPPORT" && !isAdmin}
+                    online={!(c.type === "SUPPORT" && !isAdmin) && othersOnline(c, user?.id)}
+                  />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
-                      <p className="font-medium text-[13.5px] truncate">{name}</p>
+                      <p className={cn("text-[13.5px] truncate", unread ? "font-semibold" : "font-medium")}>
+                        {name}
+                      </p>
                       <span className="ml-auto text-[11px] text-muted-foreground tabular-nums shrink-0">
                         {formatTime(c.lastMessageAt ?? c.createdAt)}
                       </span>
@@ -228,9 +256,21 @@ export const ChatPage = ({ variant }: { variant: ChatVariant }) => {
                     {typingIn(c.id).length > 0 ? (
                       <p className="text-[12.5px] font-medium text-[#3E5638] dark:text-[#B7CCAD] truncate">đang nhập…</p>
                     ) : (
-                      <p className="text-[12.5px] text-muted-foreground truncate">
-                        {c.lastMessagePreview ?? "Chưa có tin nhắn"}
-                      </p>
+                      <div className="flex items-center gap-2">
+                        <p
+                          className={cn(
+                            "flex-1 text-[12.5px] truncate",
+                            unread ? "text-foreground font-medium" : "text-muted-foreground",
+                          )}
+                        >
+                          {c.lastMessagePreview ?? "Chưa có tin nhắn"}
+                        </p>
+                        {unread && (
+                          <span className="shrink-0 min-w-5 h-5 px-1.5 rounded-full bg-primary text-primary-foreground text-[11px] font-medium flex items-center justify-center tabular-nums">
+                            {c.unreadCount > 99 ? "99+" : c.unreadCount}
+                          </span>
+                        )}
+                      </div>
                     )}
                   </div>
                 </button>
@@ -282,6 +322,7 @@ const ChatWindow = ({
     conversation.id,
   );
   const send = useSendMessage();
+  const markRead = useMarkRead(meId);
   const [text, setText] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
   const lastId = messages.at(-1)?.id;
@@ -293,6 +334,22 @@ const ChatWindow = ({
     (id) => conversation.participants.find((p) => p.userId === id)?.fullName ?? "Ai đó",
   );
   const someoneTyping = typingNames.length > 0;
+
+  // Đã xem (RE.CHAT v1.3): đang mở hội thoại thì đánh dấu đã đọc lúc mở và mỗi khi có tin mới của người khác
+  const lastOtherId = [...messages].reverse().find((m) => m.senderId !== meId)?.id;
+  const { mutate: markReadMutate } = markRead;
+  useEffect(() => {
+    if (document.visibilityState === "visible") markReadMutate(conversation.id);
+  }, [conversation.id, lastOtherId, markReadMutate]);
+
+  // "Đã xem" dưới tin cuối của mình: có người khác đọc tới thời điểm tin đó chưa
+  const myLast = [...messages].reverse().find((m) => m.senderId === meId);
+  const seenBy = myLast
+    ? conversation.participants.filter(
+        (p) => p.userId !== meId && p.lastReadAt && p.lastReadAt >= myLast.createdAt,
+      )
+    : [];
+  const partnerOnline = othersOnline(conversation, meId);
 
   // Tin mới (gửi hoặc nhận qua socket) hoặc bên kia bắt đầu gõ → cuộn xuống cuối
   useEffect(() => {
@@ -326,9 +383,12 @@ const ChatWindow = ({
         >
           <ArrowLeft className="w-4 h-4" />
         </button>
-        <Avatar name={title} support={supportAvatar} size="sm" />
+        <Avatar name={title} support={supportAvatar} online={!supportAvatar && partnerOnline} size="sm" />
         <div className="min-w-0 flex-1">
           <p className="font-medium text-[14.5px] truncate">{title}</p>
+          {!supportAvatar && partnerOnline && (
+            <p className="text-[11.5px] text-[#4C9A52]">Đang hoạt động</p>
+          )}
           <div className="mt-0.5 flex items-center gap-2">
             <span className={cn("px-2 py-0.5 rounded-full text-[11px] font-medium", TYPE_PILL[conversation.type])}>
               {conversation.type === "SUPPORT" ? "Kênh hỗ trợ" : "Người thuê – chủ trọ"}
@@ -374,6 +434,11 @@ const ChatWindow = ({
               </div>
             )}
             <Bubble message={m} mine={m.senderId === meId} />
+            {m.id === myLast?.id && (
+              <p className="text-right pr-1 text-[11px] text-muted-foreground">
+                {seenBy.length > 0 ? "Đã xem" : "Đã gửi"}
+              </p>
+            )}
           </Fragment>
         ))}
         {someoneTyping && <TypingBubble names={typingNames} />}

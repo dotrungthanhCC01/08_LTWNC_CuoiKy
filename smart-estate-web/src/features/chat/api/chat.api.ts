@@ -1,6 +1,12 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 import { api, type ApiEnvelope } from "@/lib/axios";
-import type { ChatMessage, Conversation, OpenConversationInput } from "@/features/chat/types/chat.types";
+import type {
+  ChatMessage,
+  Conversation,
+  OpenConversationInput,
+  PresenceEvent,
+  ReadEvent,
+} from "@/features/chat/types/chat.types";
 
 /**
  * Chat qua API Gateway: /api/v1/conversations (service notification).
@@ -30,6 +36,10 @@ export const chatApi = {
 
   send: (conversationId: string, text: string) =>
     api.post<ChatMessage>(`/conversations/${conversationId}/messages`, { text }).then((r) => r.data),
+
+  /** Đánh dấu đã đọc tới hiện tại; BE đẩy `read` cho người còn lại (RE.CHAT v1.3) */
+  markRead: (conversationId: string) =>
+    api.post<ReadEvent>(`/conversations/${conversationId}/read`).then((r) => r.data),
 };
 
 // ─── Ghép tin vào cache (dùng chung cho gửi và nhận qua socket) ──────────────
@@ -55,6 +65,41 @@ export const addMessageToCache = (qc: QueryClient, msg: ChatMessage) => {
     const updated = { ...old[idx], lastMessageAt: msg.createdAt, lastMessagePreview: msg.text.slice(0, 200) };
     return [updated, ...old.slice(0, idx), ...old.slice(idx + 1)];
   });
+};
+
+/** Tin của người khác tới hội thoại: tăng số chưa đọc (mở hội thoại sẽ gọi markRead đưa về 0). */
+export const bumpUnread = (qc: QueryClient, conversationId: string) => {
+  qc.setQueryData<Conversation[]>(chatKeys.conversations, (old) =>
+    old?.map((c) => (c.id === conversationId ? { ...c, unreadCount: c.unreadCount + 1 } : c)),
+  );
+};
+
+/** Sự kiện `read`: ghi mốc đã đọc của người đó; nếu là mình thì hết tin chưa đọc. */
+export const applyRead = (qc: QueryClient, e: ReadEvent, meId: string | undefined) => {
+  qc.setQueryData<Conversation[]>(chatKeys.conversations, (old) =>
+    old?.map((c) =>
+      c.id !== e.conversationId
+        ? c
+        : {
+            ...c,
+            unreadCount: e.userId === meId ? 0 : c.unreadCount,
+            participants: c.participants.map((p) =>
+              p.userId === e.userId && e.lastReadAt ? { ...p, lastReadAt: e.lastReadAt } : p,
+            ),
+          },
+    ),
+  );
+};
+
+/** Sự kiện `presence`: cập nhật online của người đó ở mọi hội thoại. */
+export const applyPresence = (qc: QueryClient, e: PresenceEvent) => {
+  qc.setQueryData<Conversation[]>(chatKeys.conversations, (old) =>
+    old?.map((c) =>
+      c.participants.some((p) => p.userId === e.userId)
+        ? { ...c, participants: c.participants.map((p) => (p.userId === e.userId ? { ...p, online: e.online } : p)) }
+        : c,
+    ),
+  );
 };
 
 // ─── Hook ────────────────────────────────────────────────────────────────────
@@ -97,5 +142,14 @@ export const useOpenConversation = () => {
   return useMutation({
     mutationFn: chatApi.open,
     onSuccess: () => qc.invalidateQueries({ queryKey: chatKeys.conversations }),
+  });
+};
+
+/** Đánh dấu đã đọc; kết quả (của chính mình) đưa số chưa đọc về 0 ngay, không chờ socket. */
+export const useMarkRead = (meId: string | undefined) => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: chatApi.markRead,
+    onSuccess: (e) => applyRead(qc, e, meId),
   });
 };
