@@ -25,6 +25,12 @@ const ChatSocketContext = createContext<ChatSocketValue>({
   sendTyping: () => undefined,
 });
 
+/**
+ * Tắt "đang nhập": BE T4.4b không nhận sự kiện từ client qua socket (gửi tin chỉ qua REST, RE.CHAT §3).
+ * Bật lại khi RE.CHAT có sự kiện `typing`.
+ */
+const TYPING_ENABLED = false;
+
 /** Thử làm mới token khi socket bị từ chối, tối đa 1 lần / phút (tránh vòng lặp khi phiên đã hết hẳn). */
 const RETRY_AUTH_MS = 60_000;
 /**
@@ -100,7 +106,7 @@ export const ChatSocketProvider = ({ children }: { children: ReactNode }) => {
     socket.on("disconnect", onDisconnect);
     socket.on("connect_error", onConnectError);
     socket.on("message", onMessage);
-    socket.on("typing", onTyping);
+    if (TYPING_ENABLED) socket.on("typing", onTyping);
     socket.connect();
 
     return () => {
@@ -137,6 +143,7 @@ export const ChatSocketProvider = ({ children }: { children: ReactNode }) => {
 
   const typingIn = useCallback((conversationId: string) => Object.keys(typing[conversationId] ?? {}), [typing]);
   const sendTyping = useCallback((conversationId: string, isTyping: boolean) => {
+    if (!TYPING_ENABLED) return;
     const socket = getSocket();
     if (socket.connected) socket.emit("typing", { conversationId, isTyping });
   }, []);
