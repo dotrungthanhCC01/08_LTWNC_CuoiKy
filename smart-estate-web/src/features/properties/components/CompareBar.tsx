@@ -1,3 +1,4 @@
+import { imgFallback } from "@/features/properties/api/properties.api";
 import { X, ArrowRight, GitCompare } from "lucide-react";
 import Link from "next/link";
 import type { Property } from "@/features/properties/data/mockProperties";
@@ -44,6 +45,7 @@ export const CompareBar = ({
               className="relative flex items-center gap-2 bg-zinc-50 dark:bg-zinc-800/70 border border-zinc-200/80 dark:border-zinc-700/60 rounded-xl px-2.5 py-1.5 min-w-0 flex-1 h-[44px] overflow-hidden group hover:border-zinc-400 transition-colors"
             >
               <img
+                onError={imgFallback}
                 src={prop.thumbnailUrl}
                 alt={prop.title}
                 className="w-7 h-7 rounded-lg object-cover shrink-0 shadow-xs"

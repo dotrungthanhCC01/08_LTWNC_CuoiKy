@@ -6,8 +6,9 @@ import type {
   AuthUser,
   EditableProfile,
   RegisterInput,
+  UserRole,
 } from "@/features/auth/types/auth.types";
-import { authApi } from "@/features/auth/api/auth.api";
+import { authApi, type AuthTokens } from "@/features/auth/api/auth.api";
 import { ApiError, SESSION_EXPIRED_EVENT, tokenStorage } from "@/lib/axios";
 import { queryClient } from "@/lib/react-query";
 
@@ -45,8 +46,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     if (!tokenStorage.getAccess()) return;
     authApi
       .me()
-      // Giữ phone/address người dùng tự nhập (backend chưa lưu các trường này)
-      .then((fresh) => setUser((prev) => ({ ...prev, ...fresh })))
+      // Giữ khu vực người dùng tự nhập (backend chưa lưu trường này)
+      .then((fresh) => setUser((prev) => ({ ...fresh, address: prev?.address })))
       .catch((err) => {
         if (err instanceof ApiError && (err.status === 401 || err.status === 403)) clearSession();
       });
@@ -58,8 +59,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return () => window.removeEventListener(SESSION_EXPIRED_EVENT, clearSession);
   }, [clearSession]);
 
-  const login = async (email: string, password: string) => {
-    const tokens = await authApi.login(email, password);
+  /** Lưu cặp token rồi lấy thông tin người dùng */
+  const startSession = async (tokens: AuthTokens) => {
     tokenStorage.set(tokens.accessToken, tokens.refreshToken);
     queryClient.clear();
     try {
@@ -72,10 +73,16 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }
   };
 
+  const login = async (email: string, password: string) => startSession(await authApi.login(email, password));
+
   const register = async (input: RegisterInput) => {
     await authApi.register(input);
-    return login(input.email, input.password);
   };
+
+  const verifyOtp = async (email: string, otp: string) => startSession(await authApi.verifyOtp(email, otp));
+
+  const loginWithGoogle = async (idToken: string, role?: Exclude<UserRole, "admin">) =>
+    startSession(await authApi.google(idToken, role));
 
   const logout = () => {
     const refreshToken = tokenStorage.getRefresh();
@@ -83,13 +90,20 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     clearSession();
   };
 
-  const updateProfile = (data: Partial<EditableProfile>) => {
-    setUser((prev) => (prev ? { ...prev, ...data } : prev));
+  const updateProfile = async (data: Partial<EditableProfile>) => {
+    if (!user) return;
+    const body: { fullName?: string; phone?: string | null } = {};
+    if (data.name !== undefined && data.name !== user.name) body.fullName = data.name;
+    if (data.phone !== undefined && (data.phone || undefined) !== user.phone) body.phone = data.phone || null;
+    const fresh = Object.keys(body).length ? await authApi.updateMe(body) : null;
+    setUser((prev) =>
+      prev ? { ...prev, ...fresh, address: data.address !== undefined ? data.address : prev.address } : prev,
+    );
   };
 
   return (
     <AuthContext.Provider
-      value={{ user, isAuthenticated: !!user, login, register, logout, updateProfile }}
+      value={{ user, isAuthenticated: !!user, login, register, verifyOtp, loginWithGoogle, logout, updateProfile }}
     >
       {children}
     </AuthContext.Provider>

@@ -1,5 +1,5 @@
-import { AdminPropertiesPage } from "@/features/admin/pages/AdminPropertiesPage";
+import { AdminListingsPage } from "@/features/admin/pages/AdminListingsPage";
 
 export default function Page() {
-  return <AdminPropertiesPage />;
+  return <AdminListingsPage />;
 }

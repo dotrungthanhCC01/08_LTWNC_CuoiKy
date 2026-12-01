@@ -2,13 +2,18 @@
 
 export type UserRole = 'user' | 'landlord' | 'admin';
 
+/** Trạng thái tài khoản ở identity-service */
+export type AccountStatus = 'PENDING_VERIFICATION' | 'ACTIVE' | 'LOCKED';
+
 export interface AuthUser {
   id: string;
   name: string;
   email: string;
   role: UserRole;
+  status?: AccountStatus;
   avatar?: string;
   phone?: string;
+  /** Backend chưa lưu: chỉ giữ ở trình duyệt */
   address?: string;
   createdAt?: string; // ISO date – ngày tạo tài khoản
 }
@@ -26,14 +31,20 @@ export interface RegisterInput {
   email: string;
   password: string;
   role: Exclude<UserRole, "admin">;
+  /** Số di động VN 10 số, bắt đầu bằng 0 (không bắt buộc) */
+  phone?: string;
 }
 
 export interface AuthContextValue extends AuthState {
   /** Đăng nhập qua API; vai trò do backend quyết định. Trả về user để điều hướng. */
   login: (email: string, password: string) => Promise<AuthUser>;
-  /** Đăng ký rồi tự đăng nhập. */
-  register: (input: RegisterInput) => Promise<AuthUser>;
+  /** Đăng ký. Tài khoản mới ở trạng thái chờ xác minh, backend gửi OTP về email (chưa đăng nhập). */
+  register: (input: RegisterInput) => Promise<void>;
+  /** Nhập OTP đúng → tài khoản ACTIVE và đăng nhập luôn. */
+  verifyOtp: (email: string, otp: string) => Promise<AuthUser>;
+  /** Đăng nhập bằng ID token Google; lần đầu cần `role`. */
+  loginWithGoogle: (idToken: string, role?: Exclude<UserRole, "admin">) => Promise<AuthUser>;
   logout: () => void;
-  /** Backend chưa có API sửa hồ sơ: chỉ cập nhật ở trình duyệt. */
-  updateProfile: (data: Partial<EditableProfile>) => void;
+  /** Họ tên, số điện thoại lưu qua PATCH /users/me; khu vực chỉ lưu ở trình duyệt. Email không đổi được. */
+  updateProfile: (data: Partial<EditableProfile>) => Promise<void>;
 }

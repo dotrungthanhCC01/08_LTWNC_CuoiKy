@@ -1,0 +1,203 @@
+[
+  {
+    "listing": {
+      "id": "c4cabbd7-6ba8-4693-8312-859fb576356c",
+      "ownerId": "a0000000-0000-4000-8000-000000000001",
+      "title": "Phòng gác xép Kim Liên",
+      "description": "Phòng mới sửa, sạch sẽ, gần chợ và trạm xe buýt.",
+      "propertyType": "ROOM",
+      "priceVnd": 2900001,
+      "depositAmountVnd": 2900001,
+      "areaM2": 20,
+      "address": "Ngõ 12 Phố Vọng",
+      "district": "Đống Đa",
+      "city": "Hà Nội",
+      "amenities": [
+        "WIFI",
+        "WATER_HEATER"
+      ],
+      "lat": 21.006,
+      "lng": 105.836,
+      "status": "AVAILABLE",
+      "approvalStatus": "PENDING_REVIEW",
+      "rejectReason": null,
+      "createdAt": "2026-11-23T14:11:05.213Z",
+      "updatedAt": "2026-11-23T15:13:41.659Z",
+      "images": [
+        {
+          "id": "0d2d29a3-10de-4b02-b7fd-7f07365c3743",
+          "url": "http://localhost:9000/listing-images/listings/c4cabbd7-6ba8-4693-8312-859fb576356c/2e226fee-2008-4604-812e-40afb03e5529.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Content-Sha256=UNSIGNED-PAYLOAD&X-Amz-Credential=minio_admin%2F20261123%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20261123T160923Z&X-Amz-Expires=900&X-Amz-Signature=c251b5043b839f2cd161f856c2a1b1599f0d65035feda9ce4b6a71c33b936109&X-Amz-SignedHeaders=host&x-amz-checksum-mode=ENABLED&x-id=GetObject",
+          "sortOrder": 0
+        }
+      ]
+    },
+    "owner": {
+      "id": "a0000000-0000-4000-8000-000000000001",
+      "fullName": "Nguyễn Văn Hùng",
+      "email": "landlord1@seed.realestate.local"
+    }
+  },
+  {
+    "listing": {
+      "id": "bfc0f54a-1825-4c05-9926-b974bf0f2b76",
+      "ownerId": "a0000000-0000-4000-8000-000000000001",
+      "title": "Phòng trọ mới Phố Vọng",
+      "description": "Phòng mới sửa, sạch sẽ, gần chợ và trạm xe buýt.",
+      "propertyType": "ROOM",
+      "priceVnd": 3300000,
+      "depositAmountVnd": 3300000,
+      "areaM2": 20,
+      "address": "Ngõ 12 Phố Vọng",
+      "district": "Hai Bà Trưng",
+      "city": "Hà Nội",
+      "amenities": [
+        "WIFI",
+        "WATER_HEATER"
+      ],
+      "lat": 20.997,
+      "lng": 105.843,
+      "status": "AVAILABLE",
+      "approvalStatus": "PENDING_REVIEW",
+      "rejectReason": null,
+      "createdAt": "2026-11-23T14:11:05.197Z",
+      "updatedAt": "2026-11-23T14:53:11.445Z",
+      "images": [
+        {
+          "id": "bbfb0639-a2dd-4249-bca8-42002aa60809",
+          "url": "http://localhost:9000/listing-images/listings/bfc0f54a-1825-4c05-9926-b974bf0f2b76/c6194dac-db71-44ca-8b27-73518a62a126.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Content-Sha256=UNSIGNED-PAYLOAD&X-Amz-Credential=minio_admin%2F20261123%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20261123T160923Z&X-Amz-Expires=900&X-Amz-Signature=85fc0bd4b70e36004af7a1d251c42896695e30ece08e07c22e61e44c8ddfd1a9&X-Amz-SignedHeaders=host&x-amz-checksum-mode=ENABLED&x-id=GetObject",
+          "sortOrder": 0
+        }
+      ]
+    },
+    "owner": {
+      "id": "a0000000-0000-4000-8000-000000000001",
+      "fullName": "Nguyễn Văn Hùng",
+      "email": "landlord1@seed.realestate.local"
+    }
+  },
+  {
+    "listing": {
+      "id": "c0000000-0000-4000-8000-000000000008",
+      "ownerId": "a0000000-0000-4000-8000-000000000002",
+      "title": "Phòng phố Lê Thanh Nghị",
+      "description": "Phòng 23 m² gần ĐH Bách Khoa và ĐH Xây dựng, có chỗ để xe máy.",
+      "propertyType": "ROOM",
+      "priceVnd": 3300000,
+      "depositAmountVnd": 3300000,
+      "areaM2": 23,
+      "address": "Ngõ 12 Lê Thanh Nghị",
+      "district": "Hai Bà Trưng",
+      "city": "Hà Nội",
+      "amenities": [
+        "WIFI",
+        "PARKING"
+      ],
+      "lat": 21,
+      "lng": 105.848,
+      "status": "AVAILABLE",
+      "approvalStatus": "PENDING_REVIEW",
+      "rejectReason": null,
+      "createdAt": "2026-11-21T00:55:12.064Z",
+      "updatedAt": "2026-11-21T00:55:12.064Z",
+      "images": []
+    },
+    "owner": {
+      "id": "a0000000-0000-4000-8000-000000000002",
+      "fullName": "Trần Thị Lan",
+      "email": "landlord2@seed.realestate.local"
+    }
+  },
+  {
+    "listing": {
+      "id": "c0000000-0000-4000-8000-000000000029",
+      "ownerId": "a0000000-0000-4000-8000-000000000002",
+      "title": "Phòng trọ khu Mỹ Đình",
+      "description": "Phòng 15 m² gần sân vận động Mỹ Đình.",
+      "propertyType": "ROOM",
+      "priceVnd": 2200000,
+      "depositAmountVnd": 2200000,
+      "areaM2": 15,
+      "address": "Ngõ 20 Lương Thế Vinh",
+      "district": "Nam Từ Liêm",
+      "city": "Hà Nội",
+      "amenities": [],
+      "lat": 21.0286,
+      "lng": 105.7646,
+      "status": "AVAILABLE",
+      "approvalStatus": "REJECTED",
+      "rejectReason": "Thiếu ảnh thực tế và mô tả địa chỉ chưa rõ ràng. Vui lòng bổ sung rồi gửi lại.",
+      "createdAt": "2026-11-20T03:55:12.064Z",
+      "updatedAt": "2026-11-20T03:55:12.064Z",
+      "images": []
+    },
+    "owner": {
+      "id": "a0000000-0000-4000-8000-000000000002",
+      "fullName": "Trần Thị Lan",
+      "email": "landlord2@seed.realestate.local"
+    }
+  },
+  {
+    "listing": {
+      "id": "c0000000-0000-4000-8000-000000000006",
+      "ownerId": "a0000000-0000-4000-8000-000000000003",
+      "title": "Phòng mới xây ngõ Phương Mai",
+      "description": "Phòng 26 m² mới xây, nội thất cơ bản, gần ngã tư Phương Mai.",
+      "propertyType": "ROOM",
+      "priceVnd": 4200000,
+      "depositAmountVnd": 4200000,
+      "areaM2": 26,
+      "address": "Ngõ 8 Phương Mai",
+      "district": "Đống Đa",
+      "city": "Hà Nội",
+      "amenities": [
+        "AIR_CONDITIONER",
+        "WATER_HEATER",
+        "FURNISHED"
+      ],
+      "lat": 21.006,
+      "lng": 105.837,
+      "status": "AVAILABLE",
+      "approvalStatus": "PENDING_REVIEW",
+      "rejectReason": null,
+      "createdAt": "2026-11-21T02:55:12.064Z",
+      "updatedAt": "2026-11-21T02:55:12.064Z",
+      "images": []
+    },
+    "owner": {
+      "id": "a0000000-0000-4000-8000-000000000003",
+      "fullName": "Lê Quang Minh",
+      "email": "landlord3@seed.realestate.local"
+    }
+  },
+  {
+    "listing": {
+      "id": "c0000000-0000-4000-8000-000000000021",
+      "ownerId": "a0000000-0000-4000-8000-000000000003",
+      "title": "Phòng trọ phố Khương Đình",
+      "description": "Phòng 18 m² mới sơn sửa, gần chợ Khương Đình.",
+      "propertyType": "ROOM",
+      "priceVnd": 2500000,
+      "depositAmountVnd": 2500000,
+      "areaM2": 18,
+      "address": "Ngõ 56 Khương Đình",
+      "district": "Thanh Xuân",
+      "city": "Hà Nội",
+      "amenities": [
+        "WIFI"
+      ],
+      "lat": 20.984,
+      "lng": 105.811,
+      "status": "AVAILABLE",
+      "approvalStatus": "PENDING_REVIEW",
+      "rejectReason": null,
+      "createdAt": "2026-11-20T11:55:12.064Z",
+      "updatedAt": "2026-11-20T11:55:12.064Z",
+      "images": []
+    },
+    "owner": {
+      "id": "a0000000-0000-4000-8000-000000000003",
+      "fullName": "Lê Quang Minh",
+      "email": "landlord3@seed.realestate.local"
+    }
+  }
+]

@@ -46,6 +46,9 @@ import {
   type LandlordStats,
 } from "@/features/landlord/lib/landlordStats";
 import { getErrorMessage } from "@/lib/axios";
+import { useMyDeposits } from "@/features/rental/api/rental.api";
+import { useMyWithdrawals } from "@/features/payments/api/payments.api";
+import { landlordMoney } from "@/features/landlord/lib/landlordMoney";
 import { cn } from "@/lib/utils";
 import { usePostListing } from "@/features/landlord/context/PostListingContext";
 
@@ -94,9 +97,9 @@ const MoneyHeadline = ({ s }: { s: LandlordStats }) => {
     {
       label: "Tiền cọc đã nhận",
       value: s.depositReceivedVnd,
-      note: `Tin đã cọc + đã cho thuê`,
-      solid: { title: "Đã nhận (đã cọc + đã cho thuê)", value: s.depositReceivedVnd, cls: "bg-[var(--chart-1)]", legend: "Đã nhận" },
-      rest: { title: "Chờ người thuê thanh toán (đang giữ chỗ)", value: s.depositPendingVnd, legend: "Chờ thanh toán" },
+      note: `Đã về tài khoản — bạn đã xác nhận nhận tiền`,
+      solid: { title: "Đã nhận về tài khoản", value: s.depositReceivedVnd, cls: "bg-[var(--chart-1)]", legend: "Đã nhận" },
+      rest: { title: "Chưa về tài khoản (chờ giải ngân, chờ admin chuyển, chờ bạn xác nhận)", value: s.depositPendingVnd, legend: "Chưa về" },
       whole: depositWhole,
     },
     {
@@ -666,7 +669,14 @@ const ProvinceChart = ({ s }: { s: LandlordStats }) => {
 export const LandlordOverviewPage = () => {
   const { data, isLoading, isError, error, refetch } = useMyListings();
   const items = useMemo(() => data ?? [], [data]);
-  const s = useMemo(() => computeLandlordStats(items), [items]);
+  const deposits = useMyDeposits();
+  const withdrawals = useMyWithdrawals();
+  const money = landlordMoney(deposits.data ?? [], withdrawals.data ?? []);
+  // Tiền cọc tính theo luồng rút tiền thật: chỉ "đã nhận" khi chủ trọ xác nhận đã nhận được tiền
+  const s = useMemo(
+    () => ({ ...computeLandlordStats(items), depositReceivedVnd: money.received, depositPendingVnd: money.notYet }),
+    [items, money.received, money.notYet],
+  );
 
   if (isLoading) {
     return (

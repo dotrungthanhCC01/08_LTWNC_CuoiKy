@@ -1,6 +1,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
+import { useLastListUrl } from "@/features/properties/lib/listReturn";
+import { useMyDeposits } from "@/features/rental/api/rental.api";
 import {
   Building2,
   Home,
@@ -54,6 +56,9 @@ export const AppSidebar = ({ onToggleCollapse }: AppSidebarProps) => {
   const pathname = usePathname();
   const { user } = useAuth();
   const { favoriteIds } = useFavorites();
+  // Số đơn cọc cần thao tác (thanh toán tiếp, nhận phòng, yêu cầu hoàn, xác nhận đơn) — admin không có API này
+  const myDeposits = useMyDeposits(!!user && user.role !== "admin");
+  const depositTodo = (myDeposits.data ?? []).filter((d) => d.allowedActions.length > 0 || d.status === "PENDING_PAYMENT").length;
   const { openAuthPrompt } = useRequireAuth();
   const currentSearch = useSearchParams().toString();
   const currentPath = `${pathname}${currentSearch ? `?${currentSearch}` : ""}`;
@@ -64,19 +69,26 @@ export const AppSidebar = ({ onToggleCollapse }: AppSidebarProps) => {
     onToggleCollapse?.(next);
   };
 
+  // Ở trang chi tiết BĐS → coi như đang ở trang danh sách vừa xem (để mục "Mua BĐS"/"Thuê BĐS" vẫn sáng)
+  const lastListUrl = useLastListUrl();
+  const onPropertyDetail = /^\/properties\/[^/]+$/.test(pathname) && pathname !== "/properties/compare";
+  const [navPath, navSearch] =
+    onPropertyDetail && lastListUrl
+      ? [lastListUrl.split("?")[0], lastListUrl.split("?")[1] ?? ""]
+      : [pathname, currentSearch];
   /**
    * Strictly compare path and search parameters so that:
    * /properties?type=rent doesn't trigger when /properties?category=student_room&type=rent is active!
    */
   const isActive = (href: string) => {
     const [targetPath, targetQuery] = href.split("?");
-    if (pathname !== targetPath) return false;
+    if (navPath !== targetPath) return false;
 
     if (!targetQuery) {
-      return !currentSearch;
+      return !navSearch;
     }
 
-    const currentParams = new URLSearchParams(currentSearch);
+    const currentParams = new URLSearchParams(navSearch);
     const targetParams = new URLSearchParams(targetQuery);
 
     let isMatch = true;
@@ -115,7 +127,7 @@ export const AppSidebar = ({ onToggleCollapse }: AppSidebarProps) => {
       badge: user && favoriteIds.length > 0 ? String(favoriteIds.length) : undefined,
     },
     { label: "Chat & Tư vấn", href: "/dashboard/chat", icon: MessageCircle },
-    { label: "Thanh toán", href: "/dashboard/payment", icon: CreditCard },
+    { label: "Thanh toán", href: "/payment", icon: CreditCard, badge: depositTodo > 0 ? String(depositTodo) : undefined },
   ];
 
   // Khách bấm mục Cá nhân → modal mời đăng nhập (đăng nhập xong tới đúng mục đó)
