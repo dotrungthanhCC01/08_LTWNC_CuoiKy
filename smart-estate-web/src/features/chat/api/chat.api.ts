@@ -171,7 +171,7 @@ export const useChatUnreadTotal = (meId: string | undefined, supportOnly = false
 
 /**
  * Đánh dấu đã đọc mọi hội thoại còn tin chưa đọc (BE không có route "đọc tất cả": gọi route 5 cho từng hội thoại).
- * Hội thoại hỗ trợ admin chưa trả lời: BE không lưu, số giữ nguyên (đến khi admin trả lời).
+ * Admin mở hội thoại hỗ trợ chưa trả lời: BE thêm admin vào hội thoại (RE.CHAT v1.4), nên cũng hết chưa đọc.
  */
 export const useMarkAllRead = (meId: string | undefined) => {
   const qc = useQueryClient();

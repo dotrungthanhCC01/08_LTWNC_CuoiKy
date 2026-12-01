@@ -138,12 +138,9 @@ export const ChatPage = ({ variant }: { variant: ChatVariant }) => {
     );
   }, [scoped, filter, q, user?.id, isAdmin]);
   const selected = scoped.find((c) => c.id === selectedId) ?? null;
-  // Đánh dấu đã đọc tất cả: chỉ hội thoại mình ĐÃ tham gia. Hội thoại hỗ trợ admin chưa trả lời: BE không lưu
-  // "đã đọc" (admin thành người tham gia khi trả lời lần đầu), nên đếm riêng là "chờ trả lời".
-  const joined = (c: Conversation) => c.participants.some((p) => p.userId === user?.id);
-  const unreadIds = scoped.filter((c) => c.unreadCount > 0 && joined(c)).map((c) => c.id);
-  const unreadTotal = scoped.filter(joined).reduce((sum, c) => sum + c.unreadCount, 0);
-  const awaitingReply = scoped.filter((c) => !joined(c) && c.unreadCount > 0).length;
+  // Đánh dấu đã đọc tất cả (RE.CHAT v1.4: admin đánh dấu hội thoại hỗ trợ chưa trả lời cũng được, BE thêm vào hội thoại)
+  const unreadIds = scoped.filter((c) => c.unreadCount > 0).map((c) => c.id);
+  const unreadTotal = scoped.reduce((sum, c) => sum + c.unreadCount, 0);
   const markAll = useMarkAllRead(user?.id);
 
   const filters: { key: Filter; label: string }[] = [
@@ -220,11 +217,6 @@ export const ChatPage = ({ variant }: { variant: ChatVariant }) => {
               className="flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground"
             />
           </label>
-          {awaitingReply > 0 && (
-            <p className="px-3.5 pb-1 text-[12px] text-muted-foreground">
-              {awaitingReply} yêu cầu hỗ trợ chờ trả lời (trả lời để đánh dấu đã đọc)
-            </p>
-          )}
           {unreadTotal > 0 && (
             <div className="flex items-center justify-between gap-2 px-3.5 pb-2 text-[12px]">
               <span className="text-muted-foreground tabular-nums">{unreadTotal} tin chưa đọc</span>
