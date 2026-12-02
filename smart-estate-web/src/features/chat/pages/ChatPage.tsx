@@ -124,10 +124,15 @@ export const ChatPage = ({ variant }: { variant: ChatVariant }) => {
   const openSupport = useOpenConversation();
   const select = (id: string) => router.replace(`${pathname}?c=${id}`);
 
-  // Quản trị viên: chỉ hội thoại hỗ trợ
+  // Quản trị viên: chỉ hội thoại hỗ trợ.
+  // Ẩn hội thoại chưa có tin nào (bấm "Chat trực tiếp" rồi không nhắn), trừ hội thoại đang mở: như Zalo/Messenger,
+  // tin đầu tiên gửi đi thì hội thoại mới hiện ở danh sách của cả hai bên.
   const scoped = useMemo(
-    () => (isAdmin ? conversations.filter((c) => c.type === "SUPPORT") : conversations),
-    [conversations, isAdmin],
+    () =>
+      conversations.filter(
+        (c) => (!isAdmin || c.type === "SUPPORT") && (c.lastMessageAt !== null || c.id === selectedId),
+      ),
+    [conversations, isAdmin, selectedId],
   );
   const visible = useMemo(() => {
     const term = q.trim().toLowerCase();
