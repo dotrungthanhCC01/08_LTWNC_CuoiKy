@@ -259,7 +259,7 @@ const toQuery = (p: ListingSearchParams, page: number, pageSize: number) => ({
 export const fetchAllListings = async (params: ListingSearchParams = {}) => {
   const all: ManagedProperty[] = [];
   for (let page = 1; page <= 10; page++) {
-    const res = await api.get<BeListing[]>("/listings", { params: toQuery(params, page, 50) });
+    const res = await api.get<BeListing[]>("/listings", { params: { ...toQuery(params, page, 50), available: true } });
     all.push(...res.data.map(toProperty));
     if (page >= (res.meta.totalPages ?? 1)) break;
   }

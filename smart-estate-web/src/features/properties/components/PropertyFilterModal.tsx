@@ -92,7 +92,6 @@ export const PropertyFilterModal = ({
     });
   if (draft.minBedrooms) activeTags.push({ label: `≥ ${draft.minBedrooms} PN`, clear: () => set("minBedrooms", "") });
   if (draft.minBathrooms) activeTags.push({ label: `≥ ${draft.minBathrooms} WC`, clear: () => set("minBathrooms", "") });
-  if (draft.available) activeTags.push({ label: "Còn trống", clear: () => set("available", false) });
   draft.amenities.forEach((a) => activeTags.push({ label: AMENITY_LABEL[a], clear: () => toggleAmenity(a) }));
 
   return (
@@ -298,17 +297,6 @@ export const PropertyFilterModal = ({
               );
             })}
           </div>
-
-          <label className="flex items-center gap-2.5 cursor-pointer select-none pt-1">
-            <input
-              type="checkbox"
-              checked={draft.available}
-              onChange={(e) => set("available", e.target.checked)}
-              className="w-4 h-4 accent-zinc-900 dark:accent-white"
-            />
-            <span className="text-[13px] font-semibold text-zinc-800 dark:text-zinc-200">Chỉ hiện tin còn trống</span>
-            <span className="text-[11.5px] text-zinc-400">(bỏ tin đang giữ chỗ, đã đặt cọc, đã cho thuê)</span>
-          </label>
         </div>
       </DialogContent>
 

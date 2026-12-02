@@ -141,13 +141,14 @@ export const beToProperty = (l: BeListing): Property => {
 const fetchPublicProperties = async (): Promise<Property[]> => {
   const all: Property[] = [];
   for (let page = 1; page <= 10; page++) {
-    const res = await api.get<BeListing[]>("/listings", { params: { page, pageSize: 50, sort: "newest" } });
+    const res = await api.get<BeListing[]>("/listings", { params: { page, pageSize: 50, sort: "newest", available: true } });
     all.push(...res.data.map(beToProperty));
     if (page >= (res.meta.totalPages ?? 1)) break;
   }
   return all;
 };
 
+/** Trang công khai chỉ hiện tin còn trống (BE `available=true`): giữ chỗ / đã cọc / đã cho thuê không hiện */
 export const usePublicProperties = () =>
   useQuery({ queryKey: ["properties", "public"], queryFn: fetchPublicProperties, staleTime: 60_000 });
 
@@ -171,6 +172,7 @@ export const useSimilarProperties = (p: Property | undefined) =>
           districtId: p!.districtId,
           listingType: p!.listingType === "buy" ? "SALE" : "RENT",
           pageSize: 4,
+          available: true,
         },
       });
       return res.data.map(beToProperty).filter((x) => x.id !== p!.id).slice(0, 3);
@@ -214,7 +216,7 @@ export const useListingSection = ({ listingType, propertyTypes, limit = 6 }: Lis
     queryFn: async () => {
       const needClientFilter = !!propertyTypes?.length;
       const res = await api.get<BeListing[]>("/listings", {
-        params: { sort: "newest", pageSize: needClientFilter ? 50 : limit, ...(listingType ? { listingType } : {}) },
+        params: { sort: "newest", available: true, pageSize: needClientFilter ? 50 : limit, ...(listingType ? { listingType } : {}) },
       });
       const rows = needClientFilter ? res.data.filter((l) => propertyTypes!.includes(l.propertyType)) : res.data;
       return {
@@ -264,7 +266,7 @@ export const useSearchProperties = (params: ListingSearchParams) =>
       const all: Property[] = [];
       for (let page = 1; page <= 10; page++) {
         const res = await api.get<BeListing[]>("/listings", {
-          params: { ...rest, ...(amenities?.length ? { amenities: amenities.join(",") } : {}), page, pageSize: 50 },
+          params: { ...rest, ...(amenities?.length ? { amenities: amenities.join(",") } : {}), available: true, page, pageSize: 50 },
         });
         all.push(...res.data.map(beToProperty));
         if (page >= (res.meta.totalPages ?? 1)) break;
