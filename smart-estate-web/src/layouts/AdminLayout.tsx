@@ -3,14 +3,14 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LayoutDashboard, Users, ShieldCheck, FileCheck2, Wallet, LogOut, Sun, Moon, Menu, X, Building2, Home } from "lucide-react";
+import { LayoutDashboard, Users, ShieldCheck, FileCheck2, Wallet, MessageCircle, UserRound, LogOut, Sun, Moon, Menu, X, Building2 } from "lucide-react";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { useTheme } from "@/store/theme.context";
 import { useReviewQueue } from "@/features/admin/api/admin.api";
-import { useAdminDeposits } from "@/features/rental/api/rental.api";
-import { useAdminRefunds, useAdminWithdrawals } from "@/features/payments/api/payments.api";
 import { initials } from "@/features/admin/components/AdminUi";
 import { cn } from "@/lib/utils";
+import { NotificationBell } from "@/features/notifications/components/NotificationBell";
+import { useChatUnread } from "@/features/chat/lib/chatStore";
 
 type NavItem = { label: string; href: string; icon: typeof Users; exact?: boolean; badge?: number };
 
@@ -26,15 +26,8 @@ export const AdminLayout = ({ children }: { children: ReactNode }) => {
   const [open, setOpen] = useState(false);
 
   const queue = useReviewQueue();
-  // Số việc đặt cọc cần admin xử lý (API thật): chờ xác nhận tiền + hoàn cọc chờ + rút tiền chờ
-  const deposits = useAdminDeposits();
-  const refunds = useAdminRefunds();
-  const withdrawals = useAdminWithdrawals();
+  const chatUnread = useChatUnread("admin");
   const pendingReview = Object.values(queue).filter((q) => q.listing.approvalStatus === "PENDING_REVIEW").length;
-  const depositTodo =
-    (deposits.data ?? []).filter((d) => d.allowedActions.includes("HAND_OVER")).length +
-    (refunds.data ?? []).filter((r) => r.status === "PENDING_ADMIN").length +
-    (withdrawals.data ?? []).filter((w) => w.status === "PENDING").length;
 
   const groups: { title?: string; items: NavItem[] }[] = [
     { items: [{ label: "Tổng quan", href: "/admin", icon: LayoutDashboard, exact: true }] },
@@ -43,13 +36,15 @@ export const AdminLayout = ({ children }: { children: ReactNode }) => {
       items: [
         { label: "Quản lý người dùng", href: "/admin/users", icon: Users },
         { label: "Quản lý nhân viên", href: "/admin/staff", icon: ShieldCheck },
+        { label: "Tài khoản của tôi", href: "/admin/account", icon: UserRound },
       ],
     },
     {
       title: "Vận hành",
       items: [
         { label: "Quản lý tin đăng", href: "/admin/listings", icon: FileCheck2, badge: pendingReview },
-        { label: "Quản lý đặt cọc", href: "/admin/deposits", icon: Wallet, badge: depositTodo },
+        { label: "Quản lý đặt cọc", href: "/admin/deposits", icon: Wallet },
+        { label: "Tin nhắn", href: "/admin/chat", icon: MessageCircle, badge: chatUnread },
       ],
     },
   ];
@@ -109,17 +104,14 @@ export const AdminLayout = ({ children }: { children: ReactNode }) => {
       </nav>
 
       <div className="space-y-1">
-        <Link href="/home" className="flex h-10 items-center gap-3 rounded-2xl px-3 text-[13px] text-muted-foreground no-underline hover:bg-secondary hover:text-foreground">
-          <Home className="h-4 w-4" /> Về trang người thuê
-        </Link>
         <div className="mt-2 flex items-center gap-3 rounded-2xl bg-secondary p-2.5">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-[12px] font-bold text-primary-foreground">
             {initials(user?.name)}
           </span>
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-[13px] font-semibold">{user?.name}</span>
+          <Link href="/admin/account" onClick={() => setOpen(false)} title="Tài khoản của tôi" className="min-w-0 flex-1 no-underline">
+            <span className="block truncate text-[13px] font-semibold text-foreground">{user?.name}</span>
             <span className="block truncate text-[11px] text-muted-foreground">{user?.email}</span>
-          </span>
+          </Link>
           <button
             type="button"
             title="Đăng xuất"
@@ -163,6 +155,7 @@ export const AdminLayout = ({ children }: { children: ReactNode }) => {
             <p className="truncate text-[17px] font-semibold">{current?.label ?? "Quản trị"}</p>
             <p className="truncate text-[12px] capitalize text-muted-foreground">{today}</p>
           </div>
+          <NotificationBell variant="console" />
           <button
             type="button"
             onClick={toggleTheme}

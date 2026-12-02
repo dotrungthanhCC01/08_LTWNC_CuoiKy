@@ -746,7 +746,7 @@ export const PropertyDetailPage = () => {
 
                 <div className="flex gap-2">
                   <Button
-                    onClick={() => requireAuth(() => router.push("/dashboard/chat"), { reason: "chat" })}
+                    onClick={() => requireAuth(() => router.push("/messages"), { reason: "chat" })}
                     variant="outline"
                     size="lg"
                     className="flex-1 rounded-2xl border-zinc-200 dark:border-zinc-700 font-bold text-[13px] py-5 gap-1.5"
@@ -755,21 +755,29 @@ export const PropertyDetailPage = () => {
                     Chat trực tiếp
                   </Button>
 
-                  <Button
-                    onClick={() =>
-                      requireAuth(
-                        () => (fromBe ? createViewing.mutate(property.id) : setScheduleSent(true)),
-                        { reason: "viewing" },
-                      )
-                    }
-                    disabled={createViewing.isPending || scheduleSent}
-                    variant="outline"
-                    size="lg"
-                    className="flex-1 rounded-2xl border-zinc-200 dark:border-zinc-700 font-bold text-[13px] py-5 gap-1.5"
-                  >
-                    {createViewing.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <CalendarDays className="w-4 h-4" />}
-                    Đặt lịch xem
-                  </Button>
+                  {/* Chỉ tin còn trống mới đặt lịch xem: đang giữ chỗ / đã cọc / đã cho thuê / đang ẩn thì ẩn nút */}
+                  {property.status === "active" ? (
+                    <Button
+                      onClick={() =>
+                        requireAuth(
+                          () => (fromBe ? createViewing.mutate(property.id) : setScheduleSent(true)),
+                          { reason: "viewing" },
+                        )
+                      }
+                      disabled={createViewing.isPending || scheduleSent}
+                      variant="outline"
+                      size="lg"
+                      className="flex-1 rounded-2xl border-zinc-200 dark:border-zinc-700 font-bold text-[13px] py-5 gap-1.5"
+                    >
+                      {createViewing.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <CalendarDays className="w-4 h-4" />}
+                      Đặt lịch xem
+                    </Button>
+                  ) : (
+                    <span className="flex flex-1 items-center justify-center gap-1.5 rounded-2xl border border-dashed border-zinc-200 px-3 py-2.5 text-center text-[12.5px] font-semibold text-zinc-400 dark:border-zinc-700">
+                      <CalendarDays className="h-4 w-4 shrink-0" />
+                      {property.status === "rented" ? "Đã cho thuê — không nhận lịch xem" : property.status === "sold" ? "Đã bán — không nhận lịch xem" : "Đã có người đặt cọc — tạm ngừng nhận lịch xem"}
+                    </span>
+                  )}
                 </div>
                 {fromBe && (
                   <BeMissing

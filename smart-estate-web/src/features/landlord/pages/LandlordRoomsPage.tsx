@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Search,
@@ -368,7 +367,7 @@ const Hero = ({ p }: { p: ManagedProperty }) => {
         </div>
         {/* Trạng thái duyệt — tách riêng khỏi trạng thái BĐS */}
         {p.approvalStatus && (
-          <span className={cn("shrink-0 mt-2 px-3 py-1 rounded-full text-[12px] font-semibold shadow-sm", APPROVAL_PILL[p.approvalStatus])}>
+          <span className={cn("shrink-0 mt-2 px-3 py-1 rounded-md text-[12px] font-semibold shadow-sm", APPROVAL_PILL[p.approvalStatus])}>
             {APPROVAL_LABEL[p.approvalStatus]}
           </span>
         )}
@@ -383,7 +382,7 @@ const Hero = ({ p }: { p: ManagedProperty }) => {
       <div className="absolute left-5 bottom-5 flex items-center gap-3 rounded-2xl bg-black/35 backdrop-blur-md px-3 py-2.5 text-white">
         <div className="flex flex-col gap-1">
           <div className="flex gap-1.5">
-            <span className={cn("px-2.5 py-0.5 rounded-full text-[11px] font-semibold", STATUS_PILL[p.beStatus])}>{STATUS_LABEL[p.beStatus]}</span>
+            <span className={cn("px-2.5 py-0.5 rounded-md text-[11px] font-semibold", STATUS_PILL[p.beStatus])}>{STATUS_LABEL[p.beStatus]}</span>
           </div>
           <p className="text-[15px] font-semibold tabular-nums">
             {formatShortVnd(p.priceVnd ?? 0)} <span className="text-[12px] font-normal text-white/75">/ tháng · {p.propertyTypeLabel}</span>
@@ -395,11 +394,6 @@ const Hero = ({ p }: { p: ManagedProperty }) => {
         <button type="button" title="Sửa tin" onClick={() => openEditListing(p)} className={btn}>
           <Pencil className="w-[18px] h-[18px]" />
         </button>
-        {p.approvalStatus === "APPROVED" && (
-          <Link href={`/properties/${p.id}`} title="Xem tin công khai" className={btn}>
-            <Eye className="w-[18px] h-[18px]" />
-          </Link>
-        )}
         {(canHide || canUnhide) && (
           <button type="button" disabled={busy} title={canHide ? "Ẩn tin" : "Hiện lại tin"} onClick={() => action.mutate({ id: p.id, action: canHide ? "hide" : "unhide" })} className={btn}>
             {busy ? <Loader2 className="w-[18px] h-[18px] animate-spin" /> : canHide ? <EyeOff className="w-[18px] h-[18px]" /> : <Eye className="w-[18px] h-[18px]" />}
@@ -597,7 +591,7 @@ export const LandlordRoomsPage = () => {
                             <span className="text-[13px] font-medium truncate">{p.title}</span>
                             {/* Trạng thái duyệt — nhãn riêng, chỉ hiện khi chưa được duyệt */}
                             {p.approvalStatus && p.approvalStatus !== "APPROVED" && (
-                              <span className={cn("shrink-0 px-1.5 py-px rounded-full text-[9.5px] font-semibold", APPROVAL_PILL[p.approvalStatus])}>
+                              <span className={cn("shrink-0 px-1.5 py-px rounded-md text-[9.5px] font-semibold", APPROVAL_PILL[p.approvalStatus])}>
                                 {APPROVAL_LABEL[p.approvalStatus]}
                               </span>
                             )}

@@ -2,7 +2,21 @@ import type { DepositStatus, ViewingStatus } from "@/features/rental/api/rental.
 import type { RefundStatus, WalletTxType, WithdrawalStatus } from "@/features/payments/api/payments.api";
 
 /** Nhãn + màu trạng thái dùng chung (người thuê, chủ trọ, admin) */
-type Tone = "neutral" | "info" | "success" | "warning" | "danger";
+/**
+ * Bộ màu trạng thái DÙNG CHUNG cho cả người thuê, chủ trọ, quản trị viên:
+ * neutral = đã đóng/không còn việc · info = đang chờ bên khác · warning = cần ai đó làm gì · success = xong · danger = bị từ chối
+ */
+export type Tone = "neutral" | "info" | "success" | "warning" | "danger";
+
+/** Màu số tiền giao dịch dùng chung: tiền vào (+) xanh lá · tiền ra (−) màu chữ thường · không đổi số dư: xám */
+export const MONEY_CLS = {
+  in: "text-emerald-600 dark:text-emerald-400",
+  out: "text-zinc-900 dark:text-white",
+  none: "text-zinc-400",
+  /** Ô icon mũi tên cạnh dòng giao dịch */
+  inIcon: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300",
+  outIcon: "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200",
+} as const;
 
 export const TONE_CLS: Record<Tone, string> = {
   neutral: "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300",
@@ -33,7 +47,7 @@ export const DEPOSIT_STATUS: Record<DepositStatus, { label: string; tone: Tone }
 export const WITHDRAWAL_STATUS: Record<WithdrawalStatus, { label: string; tone: Tone }> = {
   PENDING: { label: "Chờ admin chuyển", tone: "warning" },
   COMPLETED: { label: "Đã chuyển", tone: "success" },
-  FAILED: { label: "Thất bại", tone: "danger" },
+  FAILED: { label: "Bị từ chối", tone: "danger" },
 };
 
 export const REFUND_STATUS: Record<RefundStatus, { label: string; tone: Tone }> = {
@@ -64,6 +78,10 @@ export const shortId = (id: string) => id.slice(0, 8).toUpperCase();
  * Loại không có trong bảng của vai trò thì ẩn (vd. người thuê không cần thấy lệnh rút của chủ trọ).
  */
 export type TxView = { label: string; desc: string; sign: 1 | -1 | 0 };
+
+/** Hoàn cọc: người thuê nhận 70% (làm tròn xuống như BE), chủ trọ rút phần còn lại (~30%) */
+export const refundShare = (amountVnd: number) => Math.floor((amountVnd * 70) / 100); // giống BE refundAmountVnd
+export const ownerShareAfterRefund = (amountVnd: number) => amountVnd - refundShare(amountVnd);
 
 export const TX_VIEW: Record<"tenant" | "landlord", Partial<Record<WalletTxType, TxView>>> = {
   tenant: {

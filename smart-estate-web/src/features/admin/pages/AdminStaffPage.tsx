@@ -16,8 +16,9 @@ import {
   type Staff,
   type StaffPosition,
 } from "@/features/admin/lib/staffMock";
-import { Avatar, Empty, Notice, PageHeader, SampleBadge, btnDanger, btnGhost, btnPrimary, fmtDate, inputCls, labelCls, panel } from "@/features/admin/components/AdminUi";
+import { Avatar, Empty, PageHeader, btnDanger, btnGhost, btnPrimary, fmtDate, inputCls, labelCls, panel } from "@/features/admin/components/AdminUi";
 import { cn } from "@/lib/utils";
+import { StatusPill as TonePill } from "@/features/rental/components/RentalUi";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_RE = /^0\d{9}$/;
@@ -157,7 +158,6 @@ export const AdminStaffPage = () => {
         desc="Tài khoản có quyền truy cập trang quản trị"
         actions={
           <>
-            <SampleBadge title="Danh sách ADMIN đọc thật từ BE; thêm / sửa / xóa đang lưu tạm" />
             <button type="button" onClick={() => setMode({ kind: "add" })} className={btnPrimary}>
               <Plus className="h-4 w-4" /> Thêm nhân viên
             </button>
@@ -165,10 +165,6 @@ export const AdminStaffPage = () => {
         }
       />
 
-      <Notice>
-        Danh sách lấy từ <b>GET /admin/users?role=ADMIN</b>. BE <b>chưa có API tạo, sửa, xóa tài khoản ADMIN</b> (tài khoản admin hiện tạo bằng script seed), nên
-        thao tác thêm / sửa / xóa đang <b>lưu tạm trên trình duyệt</b>. Nhân viên thêm mới chưa đăng nhập được cho tới khi BE có API.
-      </Notice>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {(Object.keys(POSITION_LABEL) as StaffPosition[]).map((p) => (
@@ -227,14 +223,7 @@ export const AdminStaffPage = () => {
                       </td>
                       <td className="px-5 py-3 tabular-nums text-muted-foreground">{x.phone ?? "—"}</td>
                       <td className="px-5 py-3">
-                        <span
-                          className={cn(
-                            "rounded-full px-2.5 py-1 text-[11px] font-semibold",
-                            x.active ? "bg-[#DFE8DA] text-[#3E5638] dark:bg-[#1F2A1C] dark:text-[#B7CCAD]" : "bg-[#ECEAE6] text-[#8A8780] dark:bg-[#2A2927]",
-                          )}
-                        >
-                          {x.active ? "Đang hoạt động" : "Tạm khóa"}
-                        </span>
+                        <TonePill label={x.active ? "Đang hoạt động" : "Tạm khóa"} tone={x.active ? "success" : "neutral"} />
                         {x.source === "local" && <span className="ml-1.5 text-[10.5px] text-[#C9A253]" title="Lưu tạm trên trình duyệt">✦ tạm</span>}
                       </td>
                       <td className="px-5 py-3 tabular-nums">{fmtDate(x.createdAt)}</td>

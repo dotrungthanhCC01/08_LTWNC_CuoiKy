@@ -4,14 +4,14 @@ import Link from "next/link";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, XAxis, YAxis } from "recharts";
 import { ArrowRight, ArrowDownLeft, ArrowUpRight, FileCheck2, Send, Undo2, Wallet, Users, Building2, Hourglass, Handshake } from "lucide-react";
 import { buildLedger } from "@/features/payments/lib/ledger";
-import { dt, vnd } from "@/features/rental/lib/labels";
+import { MONEY_CLS, dt, vnd } from "@/features/rental/lib/labels";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 import { useAllUsers, usePublicListingStats, useReviewQueue } from "@/features/admin/api/admin.api";
 import { useAdminDeposits } from "@/features/rental/api/rental.api";
 import { useAdminRefunds, useAdminWallet, useAdminWithdrawals } from "@/features/payments/api/payments.api";
 import { DEPOSIT_STATUS } from "@/features/rental/lib/labels";
 import { formatShortVnd, formatVnd } from "@/features/landlord/lib/landlordStats";
-import { LiveBadge, panel } from "@/features/admin/components/AdminUi";
+import { panel } from "@/features/admin/components/AdminUi";
 import { cn } from "@/lib/utils";
 
 const MONTHS = 6;
@@ -41,14 +41,11 @@ const Card = ({ title, desc, badge, children, className }: { title: string; desc
   </section>
 );
 
-const Kpi = ({ icon: Icon, label, value, sub, dark, live }: { icon: typeof Users; label: string; value: string; sub: string; dark?: boolean; live?: boolean }) => (
+const Kpi = ({ icon: Icon, label, value, sub, dark }: { icon: typeof Users; label: string; value: string; sub: string; dark?: boolean }) => (
   <div className={cn(panel, "px-5 py-4", dark && "bg-primary text-primary-foreground")}>
-    <div className="flex items-center justify-between">
-      <p className={cn("flex items-center gap-1.5 text-[12px]", dark ? "opacity-70" : "text-muted-foreground")}>
-        <Icon className="h-4 w-4" /> {label}
-      </p>
-      <span className={cn("h-1.5 w-1.5 rounded-full", live ? "bg-[#7FA36F]" : "bg-[#C9A253]")} title={live ? "API thật" : "Dữ liệu mẫu"} />
-    </div>
+    <p className={cn("flex items-center gap-1.5 text-[12px]", dark ? "opacity-70" : "text-muted-foreground")}>
+      <Icon className="h-4 w-4" /> {label}
+    </p>
     <p className="mt-3 text-[26px] leading-none tracking-tight tabular-nums">{value}</p>
     <p className={cn("mt-2 text-[11.5px]", dark ? "opacity-60" : "text-muted-foreground")}>{sub}</p>
   </div>
@@ -70,7 +67,7 @@ const listingConfig = {
   REJECTED: { label: "Bị từ chối", color: "var(--chart-3)" },
 } satisfies ChartConfig;
 
-/** Tổng quan quản trị: người dùng, tin đăng, đặt cọc và ví trung gian (đều là API thật) */
+/** Tổng quan quản trị: người dùng, tin đăng, đặt cọc và ví trung gian */
 export const AdminDashboardPage = () => {
   const users = useAllUsers();
   const listings = usePublicListingStats();
@@ -153,29 +150,22 @@ export const AdminDashboardPage = () => {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-[26px] font-medium leading-none tracking-tight">Tổng quan hệ thống</h1>
-          <p className="mt-2 flex items-center gap-3 text-[12px] text-muted-foreground">
-            <span className="flex items-center gap-1.5">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#7FA36F]" /> API thật
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#C9A253]" /> Dữ liệu mẫu (chờ BE)
-            </span>
-          </p>
+          <p className="mt-2 text-[12px] text-muted-foreground">Người dùng, tin đăng, đặt cọc và dòng tiền ví trung gian</p>
         </div>
       </div>
 
       {/* KPI */}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        <Kpi icon={Wallet} label="Tổng cọc đã nhận" value={depositsQ.isLoading ? "…" : formatShortVnd(w.depositsReceived)} sub={depositChange == null ? "Tháng này" : `${depositChange >= 0 ? "↑" : "↓"} ${Math.abs(depositChange)}% so với tháng trước`} dark live />
-        <Kpi icon={Users} label="Tổng người dùng" value={users.isLoading ? "…" : String(allUsers.length)} sub={`${byRole("TENANT")} khách · ${byRole("LANDLORD")} chủ trọ · ${byRole("ADMIN")} nhân viên`} live />
-        <Kpi icon={Building2} label="Tin đang hiển thị" value={listings.isLoading ? "…" : String(publicTotal)} sub="Đã duyệt, đang công khai" live />
+        <Kpi icon={Wallet} label="Tổng cọc đã nhận" value={depositsQ.isLoading ? "…" : formatShortVnd(w.depositsReceived)} sub={depositChange == null ? "Tháng này" : `${depositChange >= 0 ? "↑" : "↓"} ${Math.abs(depositChange)}% so với tháng trước`} dark />
+        <Kpi icon={Users} label="Tổng người dùng" value={users.isLoading ? "…" : String(allUsers.length)} sub={`${byRole("TENANT")} khách · ${byRole("LANDLORD")} chủ trọ · ${byRole("ADMIN")} nhân viên`} />
+        <Kpi icon={Building2} label="Tin đang hiển thị" value={listings.isLoading ? "…" : String(publicTotal)} sub="Đã duyệt, đang công khai" />
         <Kpi icon={FileCheck2} label="Tin chờ duyệt" value={String(pendingReview)} sub={`${rejected} tin bị từ chối`} />
-        <Kpi icon={Hourglass} label="Số dư ví trung gian" value={walletQ.isLoading ? "…" : formatShortVnd(w.balance)} sub={`Chờ chi ${formatShortVnd(w.pendingOut)}`} live />
+        <Kpi icon={Hourglass} label="Số dư ví trung gian" value={walletQ.isLoading ? "…" : formatShortVnd(w.balance)} sub={`Chờ chi ${formatShortVnd(w.pendingOut)}`} />
       </div>
 
       {/* Hàng 1 */}
       <div className="grid gap-4 xl:grid-cols-3">
-        <Card title="Tiền cọc đã nhận theo tháng" desc={`6 tháng gần nhất · tháng này ${formatVnd(thisMonth)}`} badge={<LiveBadge />} className="xl:col-span-2">
+        <Card title="Tiền cọc đã nhận theo tháng" desc={`6 tháng gần nhất · tháng này ${formatVnd(thisMonth)}`} className="xl:col-span-2">
           <ChartContainer config={depositConfig} className="aspect-auto h-[260px] w-full">
             <AreaChart data={depositSeries} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
               <defs>
@@ -193,7 +183,7 @@ export const AdminDashboardPage = () => {
           </ChartContainer>
         </Card>
 
-        <Card title="Cơ cấu người dùng" desc="Theo vai trò tài khoản" badge={<LiveBadge />}>
+        <Card title="Cơ cấu người dùng" desc="Theo vai trò tài khoản">
           <ChartContainer config={roleConfig} className="mx-auto aspect-square h-[180px]">
             <PieChart>
               <ChartTooltip content={<ChartTooltipContent hideLabel nameKey="role" valueFormatter={(v) => `${v} tài khoản`} />} />
@@ -225,7 +215,7 @@ export const AdminDashboardPage = () => {
 
       {/* Hàng 2 */}
       <div className="grid gap-4 xl:grid-cols-3">
-        <Card title="Người dùng mới theo tháng" desc="Khách thuê và chủ trọ đăng ký" badge={<LiveBadge />}>
+        <Card title="Người dùng mới theo tháng" desc="Khách thuê và chủ trọ đăng ký">
           <ChartContainer config={usersConfig} className="aspect-auto h-[220px] w-full">
             <BarChart data={userSeries} margin={{ top: 8, right: 4, bottom: 0, left: -20 }}>
               <CartesianGrid vertical={false} strokeDasharray="3 4" />
@@ -238,7 +228,7 @@ export const AdminDashboardPage = () => {
           </ChartContainer>
         </Card>
 
-        <Card title="Dòng tiền ví trung gian" desc="Tiền vào (cọc) và tiền ra (hoàn, rút)" badge={<LiveBadge />}>
+        <Card title="Dòng tiền ví trung gian" desc="Tiền vào (cọc) và tiền ra (hoàn, rút)">
           <ChartContainer config={flowConfig} className="aspect-auto h-[220px] w-full">
             <BarChart data={flowSeries} margin={{ top: 8, right: 4, bottom: 0, left: 0 }} barGap={3}>
               <CartesianGrid vertical={false} strokeDasharray="3 4" />
@@ -251,7 +241,7 @@ export const AdminDashboardPage = () => {
           </ChartContainer>
         </Card>
 
-        <Card title="Đơn đặt cọc theo trạng thái" desc={`${deposits.length} đơn`} badge={<LiveBadge />}>
+        <Card title="Đơn đặt cọc theo trạng thái" desc={`${deposits.length} đơn`}>
           <ChartContainer config={statusConfig} className="aspect-auto w-full" style={{ height: statusData.length * 32 + 10 }}>
             <BarChart data={statusData} layout="vertical" margin={{ top: 0, right: 24, bottom: 0, left: 0 }} barCategoryGap={7}>
               <XAxis type="number" hide allowDecimals={false} />
@@ -265,7 +255,7 @@ export const AdminDashboardPage = () => {
 
       {/* Hàng 3 */}
       <div className="grid gap-4 xl:grid-cols-3">
-        <Card title="Tin đăng theo trạng thái duyệt" desc="Đang hiển thị · chờ duyệt · bị từ chối" badge={<LiveBadge />}>
+        <Card title="Tin đăng theo trạng thái duyệt" desc="Đang hiển thị · chờ duyệt · bị từ chối">
           <div className="flex items-center gap-4">
             <ChartContainer config={listingConfig} className="aspect-square h-[150px] shrink-0">
               <PieChart>
@@ -289,7 +279,7 @@ export const AdminDashboardPage = () => {
           </div>
         </Card>
 
-        <Card title="Tin công khai theo quận" desc="Khu vực có nhiều tin nhất" badge={<LiveBadge />}>
+        <Card title="Tin công khai theo quận" desc="Khu vực có nhiều tin nhất">
           <ChartContainer config={districtConfig} className="aspect-auto w-full" style={{ height: Math.max(districtData.length, 1) * 30 + 10 }}>
             <BarChart data={districtData} layout="vertical" margin={{ top: 0, right: 24, bottom: 0, left: 0 }} barCategoryGap={6}>
               <XAxis type="number" hide allowDecimals={false} />
@@ -320,7 +310,7 @@ export const AdminDashboardPage = () => {
 
       {/* Tiền vào / ra của ví trung gian */}
       <div className="grid gap-4 xl:grid-cols-3">
-        <Card title="Tiền vào · tiền ra" desc="Toàn bộ thời gian" badge={<LiveBadge />}>
+        <Card title="Tiền vào · tiền ra" desc="Toàn bộ thời gian">
           <div className="space-y-2.5">
             {[
               { icon: ArrowDownLeft, label: "Tiền vào (cọc qua payOS)", value: ledger.totalIn, sign: "+" },
@@ -361,7 +351,7 @@ export const AdminDashboardPage = () => {
                   <span
                     className={cn(
                       "flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
-                      r.sign > 0 ? "bg-[#DFE8DA] text-[#3E5638] dark:bg-[#1F2A1C] dark:text-[#B7CCAD]" : "bg-secondary",
+                      r.sign > 0 ? MONEY_CLS.inIcon : MONEY_CLS.outIcon,
                     )}
                   >
                     {r.sign > 0 ? <ArrowDownLeft className="h-4 w-4" /> : <ArrowUpRight className="h-4 w-4" />}
@@ -373,7 +363,7 @@ export const AdminDashboardPage = () => {
                     </p>
                   </div>
                   <div className="shrink-0 text-right">
-                    <p className={cn("text-[13.5px] font-semibold tabular-nums", r.sign > 0 && "text-[#3E5638] dark:text-[#B7CCAD]")}>
+                    <p className={cn("text-[13.5px] font-semibold tabular-nums", r.sign > 0 ? MONEY_CLS.in : MONEY_CLS.out)}>
                       {r.sign > 0 ? "+" : "−"}
                       {vnd(r.amount)}
                     </p>

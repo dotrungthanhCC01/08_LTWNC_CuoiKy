@@ -13,7 +13,7 @@ const NAV_ITEMS = [
   { label: "Dashboard", path: "/dashboard", icon: LayoutDashboard, end: true },
   { label: "Favorites", path: "/dashboard/favorites", icon: Heart },
   { label: "Viewings", path: "/dashboard/appointments", icon: Calendar },
-  { label: "Messages", path: "/dashboard/chat", icon: MessageSquare },
+  { label: "Messages", path: "/messages", icon: MessageSquare },
 ];
 
 export const DashboardLayout = ({ children }: { children: ReactNode }) => {

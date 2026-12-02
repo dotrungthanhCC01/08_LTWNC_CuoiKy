@@ -404,8 +404,10 @@ export const AccountPage = () => {
             </div>
           </div>
 
-          {/* Tài khoản ngân hàng nhận tiền (API thật) */}
-          <BankAccountSection userName={user.name} />
+          {/* Tài khoản ngân hàng nhận tiền */}
+          <div id="bank-account" className="scroll-mt-6">
+            <BankAccountSection userName={user.name} />
+          </div>
 
           {/* Đăng xuất */}
           <button

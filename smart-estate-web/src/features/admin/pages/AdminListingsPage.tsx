@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
-import { Check, X, MapPin, Ruler, Wallet, Clock, Mail, Loader2, MessageSquareWarning, ImageOff, ExternalLink, Search, SearchX, Trash2, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
-import Link from "next/link";
+import { Check, X, MapPin, Ruler, Wallet, Clock, Mail, Loader2, MessageSquareWarning, ImageOff, Search, SearchX, Trash2, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
 import { dropFromQueue, markDeleted, reviewStore, markReviewedElsewhere, useReviewDecision, useReviewQueue, type ReviewItem } from "@/features/admin/api/admin.api";
 import { toProperty, type BeListing, type ManagedProperty } from "@/features/listings/api/listings.api";
@@ -201,7 +200,7 @@ const Detail = ({ item, onReject }: { item: ReviewItem; onReject: () => void }) 
           </div>
         )}
         {p.approvalStatus && (
-          <span className={cn("absolute left-4 top-4 rounded-full px-3 py-1 text-[11.5px] font-semibold", APPROVAL_PILL[p.approvalStatus])}>
+          <span className={cn("absolute left-4 top-4 rounded-md px-3 py-1 text-[11.5px] font-semibold", APPROVAL_PILL[p.approvalStatus])}>
             {APPROVAL_LABEL[p.approvalStatus]}
           </span>
         )}
@@ -281,11 +280,6 @@ const Detail = ({ item, onReject }: { item: ReviewItem; onReject: () => void }) 
         {err && <p className="rounded-xl bg-[#F1DDD5] px-3.5 py-2.5 text-[12.5px] text-[#86402F] dark:bg-[#38221C] dark:text-[#E3AE9F]">{err}</p>}
 
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-5">
-          {p.approvalStatus === "APPROVED" && (
-            <Link href={`/properties/${p.id}`} target="_blank" className={btnGhost}>
-              <ExternalLink className="h-4 w-4" /> Xem tin công khai
-            </Link>
-          )}
           {pending ? (
             <>
               <button type="button" onClick={onReject} disabled={decide.isPending} className={btnDanger}>

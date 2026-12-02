@@ -1,5 +1,5 @@
-import { ChatPage } from "@/features/chat/pages/ChatPage";
+import { MemberChatPage } from "@/features/chat/pages/MemberChatPage";
 
 export default function Page() {
-  return <ChatPage />;
+  return <MemberChatPage role="landlord" variant="console" />;
 }

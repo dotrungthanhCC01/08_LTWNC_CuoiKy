@@ -1,5 +1,6 @@
 import type { RentalDeposit } from "@/features/rental/api/rental.api";
 import type { Withdrawal } from "@/features/payments/api/payments.api";
+import { ownerShareAfterRefund } from "@/features/rental/lib/labels";
 
 /**
  * Tiền cọc của chủ trọ theo luồng rút tiền (dữ liệu thật: đơn đặt cọc + lệnh rút):
@@ -21,7 +22,7 @@ export const landlordMoney = (deposits: RentalDeposit[], withdrawals: Withdrawal
     if (active.has(d.id)) continue;
     if (d.status === "PAID" || d.status === "REFUND_REQUESTED") m.holding += d.amountVnd;
     else if (d.status === "RELEASED") m.ready += d.amountVnd;
-    else if (d.status === "REFUNDED") m.ready += Math.round(d.amountVnd * 0.3);
+    else if (d.status === "REFUNDED") m.ready += ownerShareAfterRefund(d.amountVnd);
   }
   return { ...m, notYet: m.awaitingConfirm + m.pendingOut + m.ready + m.holding };
 };

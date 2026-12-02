@@ -5,11 +5,13 @@ import { Search, ChevronLeft, ChevronRight, AlertCircle, RefreshCw, Copy, Check,
 import { useAllUsers, useUserLock, type BeRole } from "@/features/admin/api/admin.api";
 import type { BackendUser } from "@/features/auth/api/auth.api";
 import type { AccountStatus } from "@/features/auth/types/auth.types";
-import { Avatar, Empty, LiveBadge, PageHeader, Tabs, btnDanger, btnGhost, fmtDate, labelCls, panel } from "@/features/admin/components/AdminUi";
+import { Avatar, Empty, PageHeader, Tabs, btnDanger, btnGhost, fmtDate, labelCls, panel } from "@/features/admin/components/AdminUi";
 import { Dialog } from "@/components/ui/dialog";
 import { getErrorMessage } from "@/lib/axios";
 import { toast, toastError } from "@/lib/toast";
 import { cn } from "@/lib/utils";
+import { TONE_CLS, type Tone } from "@/features/rental/lib/labels";
+import { StatusPill as TonePill } from "@/features/rental/components/RentalUi";
 
 type Kind = "TENANT" | "LANDLORD";
 const PAGE_SIZE = 10;
@@ -17,10 +19,10 @@ const DAY = 86_400_000;
 
 const KIND_LABEL: Record<Kind, string> = { TENANT: "Khách thuê", LANDLORD: "Chủ trọ" };
 
-const STATUS_META: Record<AccountStatus, { label: string; cls: string }> = {
-  ACTIVE: { label: "Hoạt động", cls: "bg-[#DFE8DA] text-[#3E5638] dark:bg-[#1F2A1C] dark:text-[#B7CCAD]" },
-  PENDING_VERIFICATION: { label: "Chờ xác minh", cls: "bg-[#F0E5CE] text-[#765A22] dark:bg-[#352C1A] dark:text-[#DCC28E]" },
-  LOCKED: { label: "Đã khóa", cls: "bg-[#F1DDD5] text-[#86402F] dark:bg-[#38221C] dark:text-[#E3AE9F]" },
+const STATUS_META: Record<AccountStatus, { label: string; tone: Tone }> = {
+  ACTIVE: { label: "Hoạt động", tone: "success" },
+  PENDING_VERIFICATION: { label: "Chờ xác minh", tone: "warning" },
+  LOCKED: { label: "Đã khóa", tone: "danger" },
 };
 
 const QUICK_REASONS = ["Nghi ngờ lừa đảo", "Đăng tin giả / sai sự thật", "Spam, quấy rối người dùng khác", "Theo yêu cầu của chủ tài khoản"];
@@ -113,7 +115,7 @@ const LockDialog = ({ user, onClose }: { user: BackendUser; onClose: () => void 
   );
 };
 
-/** Quản lý người dùng: GET /admin/users?role=TENANT|LANDLORD (API thật) */
+/** Quản lý người dùng: GET /admin/users?role=TENANT|LANDLORD */
 export const AdminUsersPage = () => {
   const [kind, setKind] = useState<Kind>("TENANT");
   const [q, setQ] = useState("");
@@ -152,7 +154,7 @@ export const AdminUsersPage = () => {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Quản lý người dùng" desc="Khách thuê và chủ trọ đã đăng ký trên hệ thống" actions={<LiveBadge />} />
+      <PageHeader title="Quản lý người dùng" desc="Khách thuê và chủ trọ đã đăng ký trên hệ thống" />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
@@ -232,16 +234,14 @@ export const AdminUsersPage = () => {
                         <div className="flex items-center gap-3">
                           <Avatar name={u.fullName} />
                           <span className="font-medium">{u.fullName}</span>
-                          {isNew && <span className="rounded-full bg-[#DFE8DA] px-2 py-0.5 text-[10.5px] font-semibold text-[#3E5638] dark:bg-[#1F2A1C] dark:text-[#B7CCAD]">Mới</span>}
+                          {isNew && <span className={cn("rounded-md px-2 py-0.5 text-[10.5px] font-semibold", TONE_CLS.info)}>Mới</span>}
                         </div>
                       </td>
                       <td className="px-5 py-3 text-muted-foreground">{u.email}</td>
                       <td className="px-5 py-3 tabular-nums text-muted-foreground">{u.phone ?? "—"}</td>
                       <td className="px-5 py-3">
                         {u.status && (
-                          <span className={cn("whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold", STATUS_META[u.status].cls)}>
-                            {STATUS_META[u.status].label}
-                          </span>
+                          <TonePill label={STATUS_META[u.status].label} tone={STATUS_META[u.status].tone} />
                         )}
                       </td>
                       <td className="px-5 py-3 tabular-nums">{fmtDate(u.createdAt)}</td>
