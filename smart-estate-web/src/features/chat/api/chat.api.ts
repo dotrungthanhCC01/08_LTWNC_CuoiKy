@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { api, type ApiEnvelope } from "@/lib/axios";
 import type {
   ChatMessage,
@@ -127,7 +128,15 @@ export const useMessages = (conversationId: string | null) => {
     enabled: !!conversationId,
     staleTime: Infinity, // tin mới đến qua socket; nối lại socket thì làm mới (ChatSocketProvider)
   });
-  const messages = (query.data?.pages ?? []).flatMap((p) => p.data).slice().reverse();
+  // Phân trang theo số trang: có tin mới trong lúc đang xem thì các tin cũ bị đẩy lùi, trang sau trả lại vài tin
+  // đã có ở trang trước → lọc trùng theo id (không mất tin vì tin không bị xóa)
+  const messages = useMemo(() => {
+    const seen = new Set<string>();
+    return (query.data?.pages ?? [])
+      .flatMap((p) => p.data)
+      .filter((m) => (seen.has(m.id) ? false : (seen.add(m.id), true)))
+      .reverse();
+  }, [query.data]);
   return { ...query, messages };
 };
 
