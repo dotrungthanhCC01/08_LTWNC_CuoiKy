@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, ArrowUp, Building2, CheckCheck, Headphones, Loader2, MessageSquare, Search } from "lucide-react";
+import { ArrowLeft, ArrowUp, CheckCheck, Headphones, Loader2, MessageSquare, Search, X } from "lucide-react";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { useChatSocket, useTypingSender } from "@/features/chat/context/ChatSocketProvider";
 import {
@@ -14,6 +14,8 @@ import {
   useSendMessage,
 } from "@/features/chat/api/chat.api";
 import { MESSAGE_MAX_LENGTH, type ChatMessage, type Conversation } from "@/features/chat/types/chat.types";
+import { ListingRefCard, useListingRef } from "@/features/chat/components/ListingRefCard";
+import { listingIdsIn, listingRefMessage, previewText, splitListingLinks } from "@/features/chat/lib/listingRef";
 import { getErrorMessage } from "@/lib/axios";
 import { cn } from "@/lib/utils";
 
@@ -302,7 +304,7 @@ export const ChatPage = ({ variant }: { variant: ChatVariant }) => {
                             unread ? "text-foreground font-medium" : "text-muted-foreground",
                           )}
                         >
-                          {c.lastMessagePreview ?? "Chưa có tin nhắn"}
+                          {c.lastMessagePreview ? previewText(c.lastMessagePreview) : "Chưa có tin nhắn"}
                         </p>
                         {unread && (
                           <span className="shrink-0 min-w-5 h-5 px-1.5 rounded-full bg-primary text-primary-foreground text-[11px] font-medium flex items-center justify-center tabular-nums">
@@ -327,6 +329,8 @@ export const ChatPage = ({ variant }: { variant: ChatVariant }) => {
             supportAvatar={selected.type === "SUPPORT" && !isAdmin}
             meId={user?.id}
             onBack={() => router.replace(pathname)}
+            askingListingId={!isAdmin && selected.type === "TENANT_LANDLORD" ? searchParams.get("listing") : null}
+            onAskingDone={() => router.replace(`${pathname}?c=${selected.id}`)}
           />
         ) : (
           <div className="hidden md:flex rounded-[28px] bg-card flex-col items-center justify-center gap-3 text-center px-6">
@@ -350,12 +354,17 @@ const ChatWindow = ({
   supportAvatar,
   meId,
   onBack,
+  askingListingId,
+  onAskingDone,
 }: {
   conversation: Conversation;
   title: string;
   supportAvatar: boolean;
   meId: string | undefined;
   onBack: () => void;
+  /** Vào từ nút "Chat trực tiếp" của một tin (?listing=): tin đầu tiên gửi đi kèm thẻ tin đó */
+  askingListingId: string | null;
+  onAskingDone: () => void;
 }) => {
   const { messages, isLoading, error, hasNextPage, fetchNextPage, isFetchingNextPage } = useMessages(
     conversation.id,
@@ -399,10 +408,28 @@ const ChatWindow = ({
   const tooLong = trimmed.length > MESSAGE_MAX_LENGTH;
   const canSend = trimmed.length > 0 && !tooLong && !send.isPending;
 
-  const submit = () => {
+  // Phòng đang hỏi: chỉ gửi thẻ khi tin đăng được nhắc gần nhất trong hội thoại là phòng khác
+  const lastRefId = [...messages].reverse().flatMap((m) => listingIdsIn(m.text).reverse())[0];
+  const asking = askingListingId?.toLowerCase();
+  const pendingRef = !!asking && !isLoading && asking !== lastRefId ? asking : null;
+  const { data: askingListing } = useListingRef(pendingRef ?? undefined);
+
+  const submit = async () => {
     if (!canSend) return;
     typist.stop();
-    send.mutate({ conversationId: conversation.id, text: trimmed }, { onSuccess: () => setText("") });
+    try {
+      if (pendingRef) {
+        await send.mutateAsync({
+          conversationId: conversation.id,
+          text: listingRefMessage(pendingRef, askingListing?.title),
+        });
+      }
+      await send.mutateAsync({ conversationId: conversation.id, text: trimmed });
+      setText("");
+      if (askingListingId) onAskingDone();
+    } catch {
+      // lỗi hiện ở dòng send.error bên dưới
+    }
   };
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -432,14 +459,15 @@ const ChatWindow = ({
             <span className={cn("px-2 py-0.5 rounded-full text-[11px] font-medium", TYPE_PILL[conversation.type])}>
               {conversation.type === "SUPPORT" ? "Kênh hỗ trợ" : "Người thuê – chủ trọ"}
             </span>
-            {conversation.listingId && (
-              <span className="flex items-center gap-1 text-[11.5px] text-muted-foreground">
-                <Building2 className="w-3 h-3" /> Về một tin đăng
-              </span>
-            )}
           </div>
         </div>
       </header>
+      {/* Hội thoại cũ tạo theo từng tin (có listingId): hiện thẻ tin đó ở đầu */}
+      {conversation.listingId && (
+        <div className="px-5 pb-3">
+          <ListingRefCard listingId={conversation.listingId} compact />
+        </div>
+      )}
 
       <div className="flex-1 overflow-y-auto mx-2 rounded-[22px] bg-background px-4 py-4 space-y-1.5">
         {hasNextPage && (
@@ -485,6 +513,22 @@ const ChatWindow = ({
       </div>
 
       <footer className="p-3 space-y-1.5">
+        {pendingRef && (
+          <div className="flex items-start gap-2 px-1">
+            <div className="min-w-0 flex-1 space-y-1">
+              <p className="text-[11.5px] text-muted-foreground">Bạn đang hỏi về (gửi kèm tin nhắn đầu tiên):</p>
+              <ListingRefCard listingId={pendingRef} compact />
+            </div>
+            <button
+              type="button"
+              onClick={onAskingDone}
+              aria-label="Bỏ thẻ tin đăng"
+              className="mt-6 w-7 h-7 shrink-0 rounded-full bg-background flex items-center justify-center hover:bg-secondary cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
         {send.error && <p className="px-2 text-[12px] text-[#86402F]">{getErrorMessage(send.error)}</p>}
         <div className="flex gap-2 items-end">
           <textarea
@@ -534,18 +578,33 @@ const TypingBubble = ({ names }: { names: string[] }) => (
   </div>
 );
 
-const Bubble = ({ message, mine }: { message: ChatMessage; mine: boolean }) => (
-  <div className={cn("flex", mine ? "justify-end" : "justify-start")}>
-    <div
-      className={cn(
-        "max-w-[75%] rounded-[18px] px-3.5 py-2 text-[13.5px] leading-relaxed whitespace-pre-wrap wrap-break-word",
-        mine ? "bg-primary text-primary-foreground rounded-br-md" : "bg-card text-foreground rounded-bl-md",
+/** Tin nhắn; link /properties/<id> trong tin được vẽ thành thẻ tin đăng bấm được */
+const Bubble = ({ message, mine }: { message: ChatMessage; mine: boolean }) => {
+  const { body, listingIds } = splitListingLinks(message.text);
+  const time = new Date(message.createdAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+  return (
+    <div className={cn("flex flex-col gap-1", mine ? "items-end" : "items-start")}>
+      {body && (
+        <div
+          className={cn(
+            "max-w-[75%] rounded-[18px] px-3.5 py-2 text-[13.5px] leading-relaxed whitespace-pre-wrap wrap-break-word",
+            mine ? "bg-primary text-primary-foreground rounded-br-md" : "bg-card text-foreground rounded-bl-md",
+          )}
+        >
+          {body}
+          {listingIds.length === 0 && (
+            <span className={cn("block text-[10.5px] mt-0.5 text-right tabular-nums", mine ? "opacity-60" : "text-muted-foreground")}>
+              {time}
+            </span>
+          )}
+        </div>
       )}
-    >
-      {message.text}
-      <span className={cn("block text-[10.5px] mt-0.5 text-right tabular-nums", mine ? "opacity-60" : "text-muted-foreground")}>
-        {new Date(message.createdAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}
-      </span>
+      {listingIds.map((id) => (
+        <div key={id} className="w-full max-w-sm">
+          <ListingRefCard listingId={id} />
+        </div>
+      ))}
+      {listingIds.length > 0 && <span className="px-1 text-[10.5px] text-muted-foreground tabular-nums">{time}</span>}
     </div>
-  </div>
-);
+  );
+};

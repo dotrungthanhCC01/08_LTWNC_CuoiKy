@@ -144,10 +144,12 @@ export const PropertyDetailPage = () => {
       router.push(chatPath);
       return;
     }
+    // Mỗi cặp người thuê – chủ trọ một hội thoại (không gửi listingId); phòng đang hỏi đi qua ?listing=,
+    // trang chat gửi kèm thẻ tin đó với tin nhắn đầu tiên
     openChat.mutate(
-      { type: "TENANT_LANDLORD", participantId: realListing.ownerId, listingId: realListing.id },
+      { type: "TENANT_LANDLORD", participantId: realListing.ownerId },
       {
-        onSuccess: (c) => router.push(`${chatPath}?c=${c.id}`),
+        onSuccess: (c) => router.push(`${chatPath}?c=${c.id}&listing=${realListing.id}`),
         onError: (err) => setChatNote(getErrorMessage(err)),
       },
     );
