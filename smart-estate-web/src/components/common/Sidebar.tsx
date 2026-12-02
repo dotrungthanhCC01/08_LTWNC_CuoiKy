@@ -3,7 +3,6 @@ import {
   LayoutDashboard,
   Building,
   CalendarDays,
-  Kanban,
   MessageSquare,
   ArrowLeft
 } from "lucide-react";
@@ -13,8 +12,7 @@ export const Sidebar = () => {
     { label: "Tổng quan", path: "/dashboard", icon: LayoutDashboard, end: true },
     { label: "Quản lý BĐS", path: "/properties", icon: Building },
     { label: "Lịch hẹn xem nhà", path: "/dashboard/appointments", icon: CalendarDays },
-    { label: "Tiến độ Deal (Kanban)", path: "/dashboard/pipeline", icon: Kanban },
-    { label: "Nhắn tin Realtime", path: "/dashboard/chat", icon: MessageSquare },
+    { label: "Nhắn tin Realtime", path: "/messages", icon: MessageSquare },
   ];
 
   return (

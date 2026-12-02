@@ -23,8 +23,6 @@ const NAV_ITEMS = [
   { label: "Thuê BĐS", href: "/properties?type=rent" },
   { label: "Trọ Sinh Viên", href: "/properties?category=student_room&type=rent" },
   { label: "Đăng bán", href: "/post-listing" },
-  { label: "Môi giới", href: "/dashboard/pipeline" },
-  { label: "Bài viết", href: "/blog" },
 ];
 
 export const AppHeader = () => {
@@ -102,7 +100,7 @@ export const AppHeader = () => {
 
             {/* Chat Link */}
             <Link
-              href="/dashboard/chat"
+              href="/messages"
               className="relative w-8 h-8 rounded-full flex items-center justify-center text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-all"
               title="Tin nhắn"
             >

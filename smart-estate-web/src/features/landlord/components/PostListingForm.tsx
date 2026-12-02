@@ -43,6 +43,7 @@ import { useAuth } from "@/features/auth/context/AuthContext";
 import { recordForReview } from "@/features/admin/api/admin.api";
 import { toast, toastError } from "@/lib/toast";
 import { cn } from "@/lib/utils";
+import { CustomSelect } from "@/components/ui/select";
 
 // Icon ghim mặc định của Leaflet (đường dẫn ảnh bị hỏng khi đóng gói)
 delete (L.Icon.Default.prototype as unknown as { _getIconUrl?: unknown })._getIconUrl;
@@ -393,45 +394,33 @@ export const PostListingForm = ({ onSuccess, onCancel, scrollBody, initial }: Po
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className={labelCls}>Tỉnh / Thành phố *</label>
-              <select
-                required
+              <CustomSelect
+                placement="auto"
                 value={cityId}
-                onChange={(e) => {
-                  setCityId(e.target.value);
+                placeholder={cities.isLoading ? "Đang tải..." : "Chọn tỉnh..."}
+                onChange={(v) => {
+                  setCityId(v);
                   setDistrictId("");
-                  const c = centerOf(cities.data?.find((x) => x.id === e.target.value)?.name);
+                  const c = centerOf(cities.data?.find((x) => x.id === v)?.name);
                   if (c) setPos(c);
                 }}
-                className={cn(inputCls, "cursor-pointer")}
-              >
-                <option value="">{cities.isLoading ? "Đang tải..." : "Chọn tỉnh..."}</option>
-                {(cities.data ?? []).map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+                options={(cities.data ?? []).map((c) => ({ value: c.id, label: c.name }))}
+              />
             </div>
             <div>
               <label className={labelCls}>Quận / Huyện *</label>
-              <select
-                required
+              <CustomSelect
+                placement="auto"
                 value={districtId}
-                onChange={(e) => {
-                  setDistrictId(e.target.value);
+                placeholder={!cityId ? "Chọn tỉnh trước" : districts.isLoading ? "Đang tải..." : "Chọn quận..."}
+                onChange={(v) => {
+                  setDistrictId(v);
                   const cityName = cities.data?.find((x) => x.id === cityId)?.name;
-                  const c = centerOf(cityName, districts.data?.find((x) => x.id === e.target.value)?.name);
+                  const c = centerOf(cityName, districts.data?.find((x) => x.id === v)?.name);
                   if (c) setPos(c);
                 }}
-                className={cn(inputCls, "cursor-pointer")}
-              >
-                <option value="">{districts.isLoading ? "Đang tải..." : "Chọn quận..."}</option>
-                {(districts.data ?? []).map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name}
-                  </option>
-                ))}
-              </select>
+                options={(districts.data ?? []).map((d) => ({ value: d.id, label: d.name }))}
+              />
             </div>
           </div>
           <div>

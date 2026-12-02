@@ -42,7 +42,6 @@ export const ALL_DEPOSIT_STATUSES: DepositStatus[] = [
   "PENDING_PAYMENT",
   "PAID",
   "EXPIRED",
-  "CANCELLED",
   "REFUND_REQUESTED",
   "REFUNDED",
   "RELEASED",

@@ -4,13 +4,12 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useLastListUrl } from "@/features/properties/lib/listReturn";
 import { useMyDeposits } from "@/features/rental/api/rental.api";
 import {
+  Bell,
   Building2,
   Home,
   ShoppingBag,
   KeyRound,
   GraduationCap,
-  Kanban,
-  FileText,
   Heart,
   MessageCircle,
   Sun,
@@ -31,6 +30,10 @@ import { authHref, useRequireAuth } from "@/features/auth/context/AuthPromptCont
 import { useFavorites } from "@/features/favorites/context/FavoritesContext";
 import type { UserRole } from "@/features/auth/types/auth.types";
 import { cn } from "@/lib/utils";
+import { useNotifications, useNotificationSocket, type AppNotification } from "@/features/notifications/api/notifications.api";
+import { toast } from "@/lib/toast";
+import { useChatUnread } from "@/features/chat/lib/chatStore";
+import { useRefreshListingsOnDepositChange } from "@/features/deposits/lib/refreshListings";
 
 const ACCOUNT_HREF: Record<UserRole, string> = {
   user: "/account",
@@ -50,6 +53,8 @@ interface AppSidebarProps {
   onToggleCollapse?: (collapsed: boolean) => void;
 }
 
+const onNewNotification = (n: AppNotification) => toast.info(n.title, { description: n.body });
+
 export const AppSidebar = ({ onToggleCollapse }: AppSidebarProps) => {
   const [collapsed, setCollapsed] = useState(false);
   const { theme, toggleTheme } = useTheme();
@@ -58,8 +63,14 @@ export const AppSidebar = ({ onToggleCollapse }: AppSidebarProps) => {
   const { favoriteIds } = useFavorites();
   // Số đơn cọc cần thao tác (thanh toán tiếp, nhận phòng, yêu cầu hoàn, xác nhận đơn) — admin không có API này
   const myDeposits = useMyDeposits(!!user && user.role !== "admin");
+  useRefreshListingsOnDepositChange(user?.role === "user" ? myDeposits.data : undefined);
   const depositTodo = (myDeposits.data ?? []).filter((d) => d.allowedActions.length > 0 || d.status === "PENDING_PAYMENT").length;
   const { openAuthPrompt } = useRequireAuth();
+  const chatUnread = useChatUnread("member", user?.id);
+  // Thông báo thật: số chưa đọc trên mục sidebar; tin mới đến qua WebSocket → toast
+  const notifications = useNotifications(!!user);
+  const notifUnread = (notifications.data ?? []).filter((n) => !n.readAt).length;
+  useNotificationSocket(!!user, onNewNotification);
   const currentSearch = useSearchParams().toString();
   const currentPath = `${pathname}${currentSearch ? `?${currentSearch}` : ""}`;
 
@@ -114,8 +125,6 @@ export const AppSidebar = ({ onToggleCollapse }: AppSidebarProps) => {
     { label: "Thuê BĐS", href: "/properties?type=rent", icon: KeyRound },
     { label: "Trọ Sinh Viên", href: "/properties?category=student_room&type=rent", icon: GraduationCap },
     { label: "So sánh BĐS", href: "/properties/compare", icon: GitCompare },
-    { label: "Môi giới & Deal", href: "/dashboard/pipeline", icon: Kanban },
-    { label: "Bài viết & Tin tức", href: "/blog", icon: FileText },
   ];
 
   const USER_ITEMS = [
@@ -126,7 +135,8 @@ export const AppSidebar = ({ onToggleCollapse }: AppSidebarProps) => {
       icon: Heart,
       badge: user && favoriteIds.length > 0 ? String(favoriteIds.length) : undefined,
     },
-    { label: "Chat & Tư vấn", href: "/dashboard/chat", icon: MessageCircle },
+    { label: "Thông báo", href: "/notifications", icon: Bell, badge: notifUnread > 0 ? (notifUnread > 9 ? "9+" : String(notifUnread)) : undefined },
+    { label: "Tin nhắn hỗ trợ", href: "/messages", icon: MessageCircle, badge: chatUnread > 0 ? String(chatUnread) : undefined },
     { label: "Thanh toán", href: "/payment", icon: CreditCard, badge: depositTodo > 0 ? String(depositTodo) : undefined },
   ];
 

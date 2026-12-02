@@ -88,10 +88,11 @@ const BarSegment = ({ width, className, title, value }: { width: number; classNa
   </div>
 );
 
-const MoneyHeadline = ({ s }: { s: LandlordStats }) => {
+const MoneyHeadline = ({ s, money }: { s: LandlordStats; money: ReturnType<typeof landlordMoney> }) => {
   const pct = (part: number, whole: number) => (whole > 0 ? (part / whole) * 100 : 0);
   const depositWhole = s.depositReceivedVnd + s.depositPendingVnd;
-  const rentRemaining = Math.max(0, s.listedRentVnd - s.monthlyRentVnd);
+  // Tiền cọc chưa về: phần rút được ngay vs phần còn đang chờ (giải ngân, admin chuyển, bạn xác nhận)
+  const waiting = money.holding + money.pendingOut + money.awaitingConfirm;
 
   const cols = [
     {
@@ -103,12 +104,12 @@ const MoneyHeadline = ({ s }: { s: LandlordStats }) => {
       whole: depositWhole,
     },
     {
-      label: "Tiền thuê hằng tháng",
-      value: s.monthlyRentVnd,
-      note: `Trên ${formatShortVnd(s.listedRentVnd)} giá thuê niêm yết`,
-      solid: { title: "Đang thu (phòng đã cho thuê)", value: s.monthlyRentVnd, cls: "bg-[var(--chart-2)]", legend: "Đang cho thuê" },
-      rest: { title: "Chưa có người thuê (giá niêm yết còn lại)", value: rentRemaining, legend: "Chưa có người thuê" },
-      whole: s.listedRentVnd,
+      label: "Có thể rút ngay",
+      value: money.ready,
+      note: money.ready > 0 ? "Đã giải ngân / phần 30% sau hoàn — bấm Yêu cầu rút tiền" : "Chưa có khoản nào đủ điều kiện rút",
+      solid: { title: "Rút được ngay (chưa tạo lệnh rút)", value: money.ready, cls: "bg-[var(--chart-2)]", legend: "Rút được" },
+      rest: { title: "Đang chờ (chờ giải ngân, chờ admin chuyển, chờ bạn xác nhận)", value: waiting, legend: "Đang chờ" },
+      whole: money.ready + waiting,
     },
   ];
 
@@ -287,11 +288,6 @@ const ShowcaseCard = ({ p }: { p: ManagedProperty }) => {
       <div className="relative aspect-[4/3.6] overflow-hidden rounded-[18px] bg-secondary">
         <img src={p.thumbnailUrl} alt={p.title} className="h-full w-full object-cover" />
         <div className="absolute right-2.5 top-2.5 flex gap-1.5">
-          {p.approvalStatus === "APPROVED" && p.beStatus !== "HIDDEN" && (
-            <Link href={`/properties/${p.id}`} title="Xem tin công khai" className="w-8 h-8 rounded-full bg-white text-[#121212] flex items-center justify-center shadow-sm">
-              <Eye className="w-3.5 h-3.5" />
-            </Link>
-          )}
           <Link href={`/landlord/rooms?id=${p.id}`} title="Quản lý sản phẩm" className="w-8 h-8 rounded-full bg-[#121212] text-white flex items-center justify-center shadow-sm">
             <ArrowUpRight className="w-3.5 h-3.5" />
           </Link>
@@ -303,7 +299,7 @@ const ShowcaseCard = ({ p }: { p: ManagedProperty }) => {
             <span className={cn("w-1.5 h-1.5 rounded-full", STATUS_DOT[p.beStatus])} /> {STATUS_LABEL[p.beStatus]}
           </span>
           {p.approvalStatus && p.approvalStatus !== "APPROVED" && (
-            <span className={cn("px-1.5 py-px rounded-full text-[10px] font-medium", APPROVAL_PILL[p.approvalStatus])}>{APPROVAL_LABEL[p.approvalStatus]}</span>
+            <span className={cn("px-1.5 py-px rounded-md text-[10px] font-medium", APPROVAL_PILL[p.approvalStatus])}>{APPROVAL_LABEL[p.approvalStatus]}</span>
           )}
         </div>
         <div className="flex items-start justify-between gap-2">
@@ -378,7 +374,6 @@ const RowActions = ({ p }: { p: ManagedProperty }) => {
   const canHide = p.beStatus === "AVAILABLE";
   const canUnhide = p.beStatus === "HIDDEN";
   const canDelete = p.beStatus !== "HELD" && p.beStatus !== "DEPOSITED";
-  const canView = p.approvalStatus === "APPROVED" && p.beStatus !== "HIDDEN";
 
   const open = () => {
     const r = btnRef.current!.getBoundingClientRect();
@@ -417,11 +412,6 @@ const RowActions = ({ p }: { p: ManagedProperty }) => {
             <Link href={`/landlord/rooms?id=${p.id}`} className={item} onClick={close}>
               <Settings2 className="w-4 h-4" /> Quản lý chi tiết
             </Link>
-            {canView && (
-              <Link href={`/properties/${p.id}`} className={item} onClick={close}>
-                <Eye className="w-4 h-4" /> Xem tin công khai
-              </Link>
-            )}
             {(canHide || canUnhide) && (
               <button type="button" className={item} onClick={() => run(canHide ? "hide" : "unhide")}>
                 {canHide ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />} {canHide ? "Ẩn tin" : "Hiện lại tin"}
@@ -533,7 +523,7 @@ const ProductTable = ({ items }: { items: ManagedProperty[] }) => {
                   <td className="px-4 py-2.5">{p.propertyTypeLabel}</td>
                   <td className="px-4 py-2.5">
                     {p.approvalStatus && (
-                      <span className={cn("px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap", APPROVAL_PILL[p.approvalStatus])}>
+                      <span className={cn("px-2.5 py-1 rounded-md text-[11px] font-medium whitespace-nowrap", APPROVAL_PILL[p.approvalStatus])}>
                         {APPROVAL_LABEL[p.approvalStatus]}
                       </span>
                     )}
@@ -545,7 +535,7 @@ const ProductTable = ({ items }: { items: ManagedProperty[] }) => {
                     <Money value={p.depositAmountVnd} />
                   </td>
                   <td className="px-4 py-2.5">
-                    <span className={cn("px-3 py-1 rounded-full text-[11px] font-medium whitespace-nowrap", STATUS_PILL[p.beStatus])}>
+                    <span className={cn("px-3 py-1 rounded-md text-[11px] font-medium whitespace-nowrap", STATUS_PILL[p.beStatus])}>
                       {STATUS_LABEL[p.beStatus]}
                     </span>
                   </td>
@@ -705,7 +695,7 @@ export const LandlordOverviewPage = () => {
       {/* Hàng 1 */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-end">
         <div className="lg:col-span-7">
-          <MoneyHeadline s={s} />
+          <MoneyHeadline s={s} money={money} />
         </div>
         <div className="hidden lg:flex lg:col-span-5 items-end justify-center h-[250px]">
           <img src={HERO_IMAGE} alt="" className="max-h-full w-auto object-contain drop-shadow-[0_24px_30px_rgba(0,0,0,0.12)] select-none pointer-events-none" />

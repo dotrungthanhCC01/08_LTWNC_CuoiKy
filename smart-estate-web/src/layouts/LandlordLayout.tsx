@@ -3,12 +3,13 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Building2, Sun, Moon, Plus, LogOut, Home } from "lucide-react";
+import { Building2, Sun, Moon, Plus, LogOut, UserRound } from "lucide-react";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { useTheme } from "@/store/theme.context";
 import { PostListingProvider, usePostListing } from "@/features/landlord/context/PostListingContext";
 import { cn } from "@/lib/utils";
-import { LandlordNotifications } from "@/features/landlord/components/LandlordNotifications";
+import { NotificationBell } from "@/features/notifications/components/NotificationBell";
+import { useChatUnread } from "@/features/chat/lib/chatStore";
 
 // Các khu quản lý của chủ trọ
 const NAV_ITEMS = [
@@ -58,6 +59,7 @@ const LandlordShell = ({ children }: { children: ReactNode }) => {
   const pathname = usePathname();
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
+  const chatUnread = useChatUnread("member", user?.id);
 
   const isActive = (href: string, exact?: boolean) => (exact ? pathname === href : pathname.startsWith(href));
 
@@ -91,6 +93,9 @@ const LandlordShell = ({ children }: { children: ReactNode }) => {
                   )}
                 >
                   {item.label}
+                  {item.href === "/landlord/chat" && chatUnread > 0 && (
+                    <span className="ml-1.5 min-w-5 rounded-full bg-[#C9A253] px-1.5 text-center text-[11px] font-semibold leading-5 text-[#121212] tabular-nums">{chatUnread}</span>
+                  )}
                 </Link>
               ))}
             </div>
@@ -106,7 +111,7 @@ const LandlordShell = ({ children }: { children: ReactNode }) => {
               <Plus className="w-4 h-4" /> <span className="hidden md:inline">Đăng tin</span>
             </button>
             <div className="hidden lg:flex items-center gap-2">
-              <LandlordNotifications />
+              <NotificationBell variant="console" />
             </div>
             <IconButton label={theme === "dark" ? "Giao diện sáng" : "Giao diện tối"} onClick={toggleTheme}>
               {theme === "dark" ? <Sun className="w-[18px] h-[18px]" /> : <Moon className="w-[18px] h-[18px]" />}
@@ -130,11 +135,11 @@ const LandlordShell = ({ children }: { children: ReactNode }) => {
                       <p className="text-[11.5px] text-muted-foreground truncate">{user?.email}</p>
                     </div>
                     <Link
-                      href="/home"
+                      href="/landlord/account"
                       onClick={() => setMenuOpen(false)}
                       className="flex items-center gap-2 px-3 py-2 rounded-xl text-[13px] text-foreground hover:bg-secondary no-underline"
                     >
-                      <Home className="w-4 h-4" /> Về trang người thuê
+                      <UserRound className="w-4 h-4" /> Tài khoản
                     </Link>
                     <button
                       type="button"

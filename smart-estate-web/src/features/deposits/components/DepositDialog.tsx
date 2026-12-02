@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { holdListingRefresh, refreshListings } from "@/features/deposits/lib/refreshListings";
 import { QRCodeSVG } from "qrcode.react";
 import {
   Clock,
@@ -335,23 +336,27 @@ const ExpiredStep = ({ onRetry }: { onRetry: () => void }) => (
 );
 
 // ─── Modal ───────────────────────────────────────────────────────────────────
-const DepositFlow = ({ property, onClose }: { property: Property; onClose: () => void }) => {
+const DepositFlow = ({ property, onClose, resume }: { property: Property; onClose: () => void; resume?: CreatedDeposit }) => {
   const amount = getDepositAmountVnd(property);
   // Một khóa cho mỗi lần đặt: bấm lại sau lỗi mạng không tạo đơn trùng (Idempotency-Key)
   const idemKey = useRef<string>(crypto.randomUUID());
 
   // Tạo đơn / đổi trạng thái → các danh sách (trang Thanh toán, menu, admin) tải lại ngay
   const qc = useQueryClient();
+  // Đang mở hộp: hoãn làm mới tin đăng tới lúc đóng (tránh thẻ tin biến mất kéo theo hộp)
+  useEffect(() => holdListingRefresh(qc), [qc]);
   const refreshLists = () => {
     qc.invalidateQueries({ queryKey: ["rental"] });
     qc.invalidateQueries({ queryKey: ["payments"] });
+    refreshListings(qc); // tin chuyển sang "Đã có người thuê"
   };
 
   const create = useMutation({
     mutationFn: () => depositApi.create(property.id, idemKey.current, amount),
     onSettled: refreshLists,
   });
-  const created = create.data;
+  // Mở lại đơn đang giữ chỗ của tôi → vào thẳng bước thanh toán (mã QR + đếm ngược)
+  const created = create.data ?? resume;
 
   // Hỏi trạng thái mỗi 3 giây trong lúc chờ tiền (payOS báo về BE qua webhook)
   const status = useQuery({
@@ -368,6 +373,7 @@ const DepositFlow = ({ property, onClose }: { property: Property; onClose: () =>
     if (current) {
       qc.invalidateQueries({ queryKey: ["rental"] });
       qc.invalidateQueries({ queryKey: ["payments"] });
+      refreshListings(qc);
     }
   }, [current, qc]);
 
@@ -417,13 +423,15 @@ interface DepositDialogProps {
   property: Property;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Đơn đang giữ chỗ (chưa thanh toán) để tiếp tục thanh toán */
+  resume?: CreatedDeposit;
 }
 
-export const DepositDialog = ({ property, open, onOpenChange }: DepositDialogProps) => (
+export const DepositDialog = ({ property, open, onOpenChange, resume }: DepositDialogProps) => (
   // Chặn sự kiện nổi lên Link của card (portal vẫn nổi theo cây React)
   <div onClick={(e) => e.stopPropagation()} className="contents">
     <Dialog open={open} onOpenChange={onOpenChange} className="max-w-[580px]">
-      {open && <DepositFlow property={property} onClose={() => onOpenChange(false)} />}
+      {open && <DepositFlow property={property} resume={resume} onClose={() => onOpenChange(false)} />}
     </Dialog>
   </div>
 );

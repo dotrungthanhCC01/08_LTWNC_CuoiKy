@@ -61,6 +61,10 @@ export interface RefundRequest {
   receiptId: string | null;
   processedBy: string | null;
   processedAt: string | null;
+  /** Người thuê bấm "Đã nhận được tiền" sau khi admin chuyển khoản kèm bill */
+  tenantConfirmedAt?: string | null;
+  /** Link xem ảnh bill (presigned, hết hạn sau ~15 phút — danh sách tự tải lại) */
+  receiptUrl?: string | null;
   createdAt: string;
 }
 
@@ -88,6 +92,7 @@ const byNewest = <T extends { createdAt: string }>(list: T[]) =>
 export const paymentKeys = {
   transactions: ["payments", "transactions", "mine"] as const,
   withdrawals: ["payments", "withdrawals", "mine"] as const,
+  refunds: ["payments", "refunds", "mine"] as const,
   adminWithdrawals: ["payments", "admin", "withdrawals"] as const,
   adminRefunds: ["payments", "admin", "refunds"] as const,
   wallet: ["payments", "admin", "wallet"] as const,
@@ -111,7 +116,24 @@ export const useMyWithdrawals = (enabled = true) =>
     enabled,
   });
 
-/** Chủ trọ tạo lệnh rút tiền cho một đơn đã giải ngân */
+/** Yêu cầu hoàn tiền của người thuê (trạng thái, lý do từ chối, bill) — GET /payments/refunds/mine */
+export const useMyRefunds = (enabled = true) =>
+  useQuery({
+    ...LIVE,
+    queryKey: paymentKeys.refunds,
+    queryFn: async () => byNewest(await fetchAllPages<RefundRequest>("/payments/refunds/mine")),
+    enabled,
+  });
+
+/** Người thuê xác nhận đã nhận tiền hoàn — POST /payments/refunds/:id/confirm-received */
+export const useConfirmRefundReceived = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => (await api.post<RefundRequest>(`/payments/refunds/${id}/confirm-received`)).data,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["payments"] }),
+  });
+};
+
 /** Chủ trọ xác nhận đã nhận tiền của lệnh rút đã hoàn tất — POST /withdrawals/:id/confirm-received */
 export const useConfirmWithdrawalReceived = () => {
   const qc = useQueryClient();
@@ -140,18 +162,20 @@ export const useCreateWithdrawal = () => {
 };
 
 // ─── Admin ───────────────────────────────────────────────────────────────────
-export const useAdminWithdrawals = () =>
+export const useAdminWithdrawals = (enabled = true) =>
   useQuery({
     ...LIVE,
     queryKey: paymentKeys.adminWithdrawals,
     queryFn: async () => byNewest(await fetchAllPages<Withdrawal>("/admin/withdrawals")),
+    enabled,
   });
 
-export const useAdminRefunds = () =>
+export const useAdminRefunds = (enabled = true) =>
   useQuery({
     ...LIVE,
     queryKey: paymentKeys.adminRefunds,
     queryFn: async () => byNewest(await fetchAllPages<RefundRequest>("/admin/refund-requests")),
+    enabled,
   });
 
 /** Chi tiết có số tài khoản đầy đủ (chỉ admin) — để chuyển khoản */

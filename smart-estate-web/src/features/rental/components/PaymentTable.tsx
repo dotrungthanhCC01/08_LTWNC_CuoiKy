@@ -16,6 +16,7 @@ import {
   Circle,
   XCircle,
   Undo2,
+  RotateCcw,
   FileText,
 } from "lucide-react";
 import { CustomSelect } from "@/components/ui/select";
@@ -33,41 +34,40 @@ import {
 } from "@/features/rental/api/rental.api";
 import {
   useConfirmWithdrawalReceived,
+  useConfirmRefundReceived,
+  useMyRefunds,
+  type RefundRequest,
   useCreateWithdrawal,
   useMyTransactions,
   useMyWithdrawals,
+  useAdminWithdrawals,
+  useAdminRefunds,
   type WalletTxType,
   type Withdrawal,
 } from "@/features/payments/api/payments.api";
 import { ReceiptViewer } from "@/features/payments/components/ReceiptViewer";
-import { TX_VIEW, dt, shortId, vnd } from "@/features/rental/lib/labels";
+import { MONEY_CLS, TX_VIEW, dt, ownerShareAfterRefund, refundShare, shortId, vnd, type Tone } from "@/features/rental/lib/labels";
+import { StatusPill as TonePill } from "@/features/rental/components/RentalUi";
 import { ConfirmDialog } from "@/features/rental/components/RentalUi";
 import { cn } from "@/lib/utils";
 import { rememberCheckout } from "@/features/deposits/lib/pendingCheckout";
 import { useBankAccount } from "@/features/user/api/bank-account.api";
 
 // ─── Trạng thái đơn (đúng 8 trạng thái API rental) ───────────────────────────
-const STATUS: Record<DepositStatus, { label: string; className: string; dot: string }> = {
-  PENDING_PAYMENT: { label: "Đang giữ chỗ", className: "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900", dot: "bg-amber-400" },
-  PAID: { label: "Đã thanh toán", className: "bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-100", dot: "bg-sky-500" },
-  RELEASED: { label: "Đã giải ngân", className: "bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-100", dot: "bg-emerald-500" },
-  WITHDRAWN: { label: "Chủ trọ đã nhận tiền", className: "bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-100", dot: "bg-emerald-600" },
-  REFUND_REQUESTED: { label: "Chờ xác nhận hoàn", className: "bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300", dot: "bg-amber-500" },
-  REFUNDED: { label: "Hoàn thành công", className: "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300", dot: "bg-emerald-500" },
-  EXPIRED: {
-    label: "Hết hạn giữ chỗ",
-    className: "border border-dashed border-zinc-300 text-zinc-400 dark:border-zinc-600 dark:text-zinc-500",
-    dot: "bg-zinc-300 dark:bg-zinc-600",
-  },
-  CANCELLED: {
-    // BE không có thao tác "hủy" cho người dùng: CANCELLED chỉ do hệ thống đặt khi không tạo được link payOS
-    label: "Lỗi tạo thanh toán",
-    className: "border border-dashed border-zinc-300 text-zinc-400 dark:border-zinc-600 dark:text-zinc-500",
-    dot: "bg-zinc-300 dark:bg-zinc-600",
-  },
+const STATUS: Record<DepositStatus, { label: string; tone: Tone }> = {
+  PENDING_PAYMENT: { label: "Đang giữ chỗ", tone: "warning" },
+  PAID: { label: "Đã thanh toán", tone: "info" },
+  RELEASED: { label: "Đã giải ngân", tone: "success" },
+  WITHDRAWN: { label: "Chủ trọ đã nhận tiền", tone: "success" },
+  REFUND_REQUESTED: { label: "Chờ xác nhận hoàn", tone: "warning" },
+  REFUNDED: { label: "Hoàn thành công", tone: "success" },
+  EXPIRED: { label: "Hết hạn giữ chỗ", tone: "neutral" },
+  // BE không có thao tác "hủy" cho người dùng: CANCELLED chỉ do hệ thống đặt khi không tạo được link payOS
+  CANCELLED: { label: "Lỗi tạo thanh toán", tone: "neutral" },
 };
 
-const DEPOSIT_TAB_STATUSES: DepositStatus[] = ["PENDING_PAYMENT", "PAID", "RELEASED", "WITHDRAWN", "EXPIRED", "CANCELLED"];
+// CANCELLED (không tạo được link thanh toán) không hiện: người thuê đã thấy báo lỗi ngay lúc đặt, không có việc gì để xử lý
+const DEPOSIT_TAB_STATUSES: DepositStatus[] = ["PENDING_PAYMENT", "PAID", "RELEASED", "WITHDRAWN", "EXPIRED"];
 const REFUND_TAB_STATUSES: DepositStatus[] = ["REFUND_REQUESTED", "REFUNDED"];
 // Theo đúng thứ tự luồng: giữ chỗ → đã thanh toán → giải ngân → chủ trọ rút; nhánh hoàn tiền; nhánh hết hạn / lỗi
 const ALL_STATUSES: DepositStatus[] = [
@@ -78,10 +78,9 @@ const ALL_STATUSES: DepositStatus[] = [
   "REFUND_REQUESTED",
   "REFUNDED",
   "EXPIRED",
-  "CANCELLED",
 ];
 
-const PAGE_SIZE_OPTIONS = [
+export const PAGE_SIZE_OPTIONS = [
   { value: "7", label: "7 dòng / trang" },
   { value: "10", label: "10 dòng / trang" },
 ];
@@ -106,22 +105,93 @@ const paidLabel = (d: RentalDeposit, role: Role) => {
   if (role === "admin") return !d.adminConfirmedAt ? "Chờ xác nhận tiền" : "Chờ giải ngân";
   return null;
 };
-const LANDLORD_LABEL: Partial<Record<DepositStatus, string>> = { RELEASED: "Đã giải ngân · rút được", WITHDRAWN: "Đã nhận tiền" };
+const LANDLORD_LABEL: Partial<Record<DepositStatus, string>> = {
+  RELEASED: "Đã giải ngân · rút được",
+  WITHDRAWN: "Đã nhận tiền",
+  REFUND_REQUESTED: "Khách yêu cầu hoàn 70%",
+  REFUNDED: "Đã hoàn khách · rút 30%",
+};
+/** Màu riêng của chủ trọ: đơn đã hoàn còn 30% chờ rút → vàng để nổi bật */
+/** Màu riêng của chủ trọ: việc cần chủ trọ làm (rút tiền) → vàng */
+const LANDLORD_TONE: Partial<Record<DepositStatus, Tone>> = { RELEASED: "warning", REFUNDED: "warning" };
+/** Admin: đơn đã hoàn 70% cho người thuê, còn 30% chủ trọ rút */
+const ADMIN_LABEL: Partial<Record<DepositStatus, string>> = { REFUNDED: "Đã hoàn 70% khách" };
 const labelOf = (s: DepositStatus, role: Role, d?: RentalDeposit) =>
   (s === "PAID" && d && paidLabel(d, role)) ||
+  (role === "admin" && ADMIN_LABEL[s]) ||
   (role === "tenant" && TENANT_LABEL[s]) ||
   (role === "landlord" && LANDLORD_LABEL[s]) ||
   STATUS[s].label;
 
-const StatusPill = ({ status: raw, role, d }: { status: DepositStatus; role: Role; d?: RentalDeposit }) => {
+type PillOverride = { label: string; tone: "rose" | "amber" | "emerald" };
+type TableRow = { d: RentalDeposit; part?: "tenant" | "owner"; key: string };
+
+/**
+ * Toàn bộ nhãn trạng thái một bảng có thể hiện (đúng chữ trên cột Trạng thái), theo vai trò và các trạng thái của tab.
+ * Gồm nhãn gốc của đơn + nhãn riêng (bị từ chối, phần 70%/30% của admin, tiến độ rút 30% của chủ trọ).
+ */
+const possibleLabels = (role: Role, statuses: DepositStatus[]) => {
+  const has = (s: DepositStatus) => statuses.includes(s);
+  const out: string[] = [];
+  for (const s of statuses) {
+    if (role === "admin" && (s === "REFUND_REQUESTED" || s === "REFUNDED")) continue; // admin: tách 2 phần bên dưới
+    if (s === "PAID" && role === "admin") out.push("Chờ xác nhận tiền", "Chờ giải ngân");
+    else out.push(labelOf(viewStatus(s, role), role));
+  }
+  if (role === "tenant") {
+    if (has("PAID")) out.push("Bị từ chối hoàn");
+  }
+  if (role === "landlord") {
+    if (has("RELEASED") || has("REFUNDED")) out.push("Lệnh rút bị từ chối");
+    if (has("REFUNDED")) out.push("Chờ admin chuyển 30%", "Admin đã chuyển 30%", "Đã nhận 30%");
+  }
+  if (role === "admin") {
+    // Thay nhãn gốc của RELEASED/WITHDRAWN bằng tiến độ rút tiền (giống cột Trạng thái)
+    const drop = new Set([labelOf("RELEASED", role), labelOf("WITHDRAWN", role)]);
+    const kept = out.filter((l) => !drop.has(l));
+    out.length = 0;
+    out.push(...kept);
+    if (has("RELEASED") || has("WITHDRAWN"))
+      out.push("Chờ chủ trọ rút tiền", "Chờ chuyển tiền chủ trọ", "Chờ chủ trọ xác nhận", "Chủ trọ đã nhận tiền", "Lệnh rút bị từ chối");
+    if (has("REFUND_REQUESTED") || has("REFUNDED"))
+      out.push("Chờ hoàn 70% người thuê", "Chờ người thuê xác nhận", "Chờ chủ trọ rút 30%", "Chờ chuyển 30% chủ trọ", "Hoàn tất hoàn cọc");
+  }
+  return [...new Set(out)];
+};
+
+/**
+ * Admin, mỗi đơn một dòng: nhãn = bước đang chờ của cả đơn (việc của admin trước, rồi tới người nhận xác nhận).
+ * Đơn hoàn: hoàn 70% cho người thuê + chuyển 30% cho chủ trọ. Đơn thường: rút tiền cọc của chủ trọ.
+ */
+const adminPayoutPill = (d: RentalDeposit, r?: RefundRequest, w?: Withdrawal, failedW?: Withdrawal): PillOverride | undefined => {
+  if (d.status === "REFUND_REQUESTED") {
+    return { label: "Chờ hoàn 70% người thuê", tone: "amber" };
+  }
+  if (d.status === "REFUNDED") {
+    if (w?.status === "PENDING") return { label: "Chờ chuyển 30% chủ trọ", tone: "amber" };
+    if (!w && failedW) return { label: "Lệnh rút bị từ chối", tone: "rose" };
+    if (r && !r.tenantConfirmedAt) return { label: "Chờ người thuê xác nhận", tone: "amber" };
+    if (!w) return { label: "Chờ chủ trọ rút 30%", tone: "amber" };
+    if (!w.ownerConfirmedAt) return { label: "Chờ chủ trọ xác nhận", tone: "amber" };
+    return { label: "Hoàn tất hoàn cọc", tone: "emerald" };
+  }
+  if (d.status === "RELEASED" || d.status === "WITHDRAWN") {
+    if (w?.status === "PENDING") return { label: "Chờ chuyển tiền chủ trọ", tone: "amber" };
+    if (!w && failedW && d.status === "RELEASED") return { label: "Lệnh rút bị từ chối", tone: "rose" };
+    if (!w && d.status === "RELEASED") return { label: "Chờ chủ trọ rút tiền", tone: "amber" };
+    if (w && !w.ownerConfirmedAt) return { label: "Chờ chủ trọ xác nhận", tone: "amber" };
+    return { label: "Chủ trọ đã nhận tiền", tone: "emerald" };
+  }
+  return undefined;
+};
+const OVERRIDE_TONE: Record<PillOverride["tone"], Tone> = { rose: "danger", amber: "warning", emerald: "success" };
+
+/** Nhãn trạng thái đơn — cùng kiểu StatusPill dùng chung (labels TONE_CLS) ở mọi trang */
+const StatusPill = ({ status: raw, role, d, override }: { status: DepositStatus; role: Role; d?: RentalDeposit; override?: PillOverride }) => {
+  if (override) return <TonePill label={override.label} tone={OVERRIDE_TONE[override.tone]} />;
   const status = viewStatus(raw, role);
-  const s = { ...STATUS[status], label: labelOf(status, role, d) };
-  return (
-    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11.5px] font-semibold whitespace-nowrap ${s.className}`}>
-      <span className={`w-1.5 h-1.5 rounded-full ${s.dot}`} />
-      {s.label}
-    </span>
-  );
+  const tone = (role === "landlord" && LANDLORD_TONE[status]) || STATUS[status].tone;
+  return <TonePill label={labelOf(status, role, d)} tone={tone} />;
 };
 
 const remaining = (iso: string | null | undefined) => {
@@ -158,14 +228,32 @@ const countdown = (ms: number) => {
 const WithdrawCell = ({
   d,
   withdrawal,
+  failed,
   onWithdraw,
 }: {
   d: RentalDeposit;
   withdrawal?: Withdrawal;
+  /** Lệnh rút gần nhất bị admin từ chối (khi chưa có lệnh mới) */
+  failed?: Withdrawal;
   onWithdraw: () => void;
 }) => {
-  const now = useNow();
   if (withdrawal) return <WithdrawalStatusCell w={withdrawal} title={d.listingTitle} />;
+  if ((d.status === "RELEASED" || d.status === "REFUNDED") && failed)
+    return (
+      <span onClick={(e) => e.stopPropagation()} className="inline-flex flex-col items-start gap-1">
+        <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-rose-600 dark:text-rose-400">
+          <XCircle className="h-3.5 w-3.5" /> Admin từ chối lệnh rút
+        </span>
+        {failed.reason && <span className="max-w-[190px] text-[11.5px] leading-snug text-zinc-500">Lý do: {failed.reason}</span>}
+        <button
+          type="button"
+          onClick={onWithdraw}
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-[12px] font-semibold text-white hover:bg-emerald-700 cursor-pointer"
+        >
+          <RotateCcw className="h-3.5 w-3.5" /> Tạo lệnh rút lại
+        </button>
+      </span>
+    );
   if (d.status === "RELEASED" || d.status === "REFUNDED")
     return (
       <button
@@ -176,21 +264,49 @@ const WithdrawCell = ({
         }}
         className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-[12px] font-semibold text-white hover:bg-emerald-700 cursor-pointer"
       >
-        <Banknote className="h-3.5 w-3.5" /> Yêu cầu rút tiền
+        <Banknote className="h-3.5 w-3.5" /> {d.status === "REFUNDED" ? `Rút 30% · ${vnd(ownerShareAfterRefund(d.amountVnd))}` : "Yêu cầu rút tiền"}
       </button>
     );
-  if (d.status === "PAID") {
-    const left = d.autoReleaseAt ? Date.parse(d.autoReleaseAt) - now : 0;
-    return left > 0 ? (
-      <span className="flex flex-col text-[11.5px] leading-tight text-zinc-500" title="Hoặc sớm hơn khi người thuê bấm Đã nhận phòng — bấm Làm mới để cập nhật">
-        <span>Rút được sau</span>
-        <span className="font-mono font-semibold tabular-nums text-zinc-900 dark:text-white">{countdown(left)}</span>
-      </span>
-    ) : (
-      <span className="text-[11.5px] text-zinc-500">Đang tự giải ngân · bấm Làm mới</span>
-    );
-  }
+  if (d.status === "PAID") return <LockedWithdrawButton d={d} />;
   return <span className="text-[12px] text-zinc-300 dark:text-zinc-600">—</span>;
+};
+
+/**
+ * Nút "Yêu cầu rút tiền" khi chưa đủ điều kiện: hiện sẵn nhưng mờ, không bấm được, kèm đồng hồ đếm ngược
+ * tới lúc tự giải ngân (sớm hơn nếu người thuê bấm "Đã nhận phòng" — bấm Làm mới là nút sáng lên).
+ */
+const LockedWithdrawButton = ({ d, label = "Yêu cầu rút tiền", block }: { d: RentalDeposit; label?: string; block?: boolean }) => {
+  const now = useNow(); // tự chạy mỗi giây, không bắt cả bảng vẽ lại
+  const left = d.autoReleaseAt ? Date.parse(d.autoReleaseAt) - now : 0;
+  return (
+    <span
+      onClick={(e) => e.stopPropagation()}
+      title="Rút được khi người thuê bấm Đã nhận phòng hoặc khi hết thời gian đếm ngược"
+      className={cn("inline-flex flex-col gap-1", block ? "items-stretch" : "items-start")}
+    >
+      <button
+        type="button"
+        disabled
+        aria-disabled
+        className={cn(
+          "inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 font-semibold text-white opacity-35 cursor-not-allowed",
+          block ? "h-9 text-[12.5px]" : "h-8 text-[12px]",
+        )}
+      >
+        <Banknote className="h-3.5 w-3.5" /> {label}
+      </button>
+      <span className={cn("inline-flex items-center gap-1 text-[11px] text-zinc-400", block && "justify-center")}>
+        <Clock className="h-3 w-3" />
+        {left > 0 ? (
+          <>
+            Mở sau <span className="font-mono font-semibold tabular-nums">{countdown(left)}</span>
+          </>
+        ) : (
+          "Đang tự giải ngân · bấm Làm mới"
+        )}
+      </span>
+    </span>
+  );
 };
 
 /**
@@ -265,9 +381,114 @@ const WithdrawalStatusCell = ({ w, title }: { w: Withdrawal; title: string }) =>
   );
 };
 
+/**
+ * Ô "Tiền hoàn về" của người thuê: chờ admin chuyển / bị từ chối (kèm lý do) / admin đã chuyển → xem bill,
+ * bấm "Đã nhận được tiền" / đã nhận.
+ */
+const RefundStatusCell = ({
+  r,
+  title,
+  canRetry,
+  noBank,
+  onRetry,
+}: {
+  r: RefundRequest;
+  title: string;
+  /** Bị từ chối nhưng còn trong hạn 48 giờ → được gửi lại yêu cầu hoàn */
+  canRetry?: boolean;
+  noBank?: boolean;
+  onRetry?: () => void;
+}) => {
+  const [open, setOpen] = useState(false);
+  const confirm = useConfirmRefundReceived();
+  const done = async () => {
+    try {
+      await confirm.mutateAsync(r.id);
+      toast.success("Đã xác nhận nhận tiền hoàn", { description: `${vnd(r.amountVnd)} · ${title}` });
+      setOpen(false);
+    } catch (err) {
+      toastError(err, "Không xác nhận được");
+    }
+  };
+  const viewer = r.receiptUrl && (
+    <ReceiptViewer
+      url={r.receiptUrl}
+      title={`${title} · hoàn ${vnd(r.amountVnd)} · chuyển lúc ${dt(r.processedAt)}`}
+      open={open}
+      onOpenChange={setOpen}
+      footer={
+        r.tenantConfirmedAt ? (
+          <span className="text-[12.5px] text-muted-foreground">Bạn đã xác nhận nhận tiền lúc {dt(r.tenantConfirmedAt)}</span>
+        ) : (
+          <>
+            <span className="mr-auto text-[12px] text-muted-foreground">Kiểm tra tài khoản ngân hàng đã nhận {vnd(r.amountVnd)}</span>
+            <button
+              type="button"
+              disabled={confirm.isPending}
+              onClick={done}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-4 text-[13px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-60 cursor-pointer"
+            >
+              {confirm.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} Đã nhận được tiền
+            </button>
+          </>
+        )
+      }
+    />
+  );
+
+  return (
+    <span onClick={(e) => e.stopPropagation()} className="inline-flex flex-col items-start gap-1">
+      {r.status === "PENDING_ADMIN" || r.status === "FAILED" ? (
+        <span className="text-[12px] font-medium text-zinc-500">Chờ admin chuyển tiền hoàn</span>
+      ) : r.status === "REJECTED" ? (
+        <>
+          <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-rose-600 dark:text-rose-400">
+            <XCircle className="h-3.5 w-3.5" /> Admin từ chối hoàn
+          </span>
+          {r.reason && <span className="max-w-[190px] text-[11.5px] leading-snug text-zinc-500">Lý do: {r.reason}</span>}
+          {canRetry ? (
+              <button
+                type="button"
+                disabled={noBank}
+                title={noBank ? "Khai tài khoản nhận tiền trước khi gửi lại" : undefined}
+                onClick={onRetry}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-rose-200 px-3 text-[12px] font-semibold text-rose-600 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-rose-900/60 dark:text-rose-300 cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5" /> Yêu cầu hoàn lại
+              </button>
+            ) : (
+              <span className="text-[11px] text-zinc-400">Đã hết hạn 48 giờ để gửi lại</span>
+            )}
+        </>
+      ) : r.tenantConfirmedAt ? (
+        <>
+          <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-emerald-600 dark:text-emerald-400">
+            <CheckCircle2 className="h-3.5 w-3.5" /> Đã nhận tiền hoàn
+          </span>
+          {r.receiptUrl && (
+            <button type="button" onClick={() => setOpen(true)} className="text-[11.5px] text-zinc-500 underline underline-offset-2 hover:text-zinc-900 dark:hover:text-white cursor-pointer">
+              Xem bill
+            </button>
+          )}
+        </>
+      ) : (
+        <button
+          type="button"
+          onClick={() => (r.receiptUrl ? setOpen(true) : done())}
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-amber-500 px-3 text-[12px] font-semibold text-white hover:bg-amber-600 cursor-pointer"
+        >
+          <FileText className="h-3.5 w-3.5" /> Admin đã chuyển · xem bill
+        </button>
+      )}
+      {viewer}
+    </span>
+  );
+};
+
 // ─── Khung chung: bộ lọc + bảng + trống + phân trang ─────────────────────────
-function useTablePaging<T>(items: T[], resetKey: string) {
-  const [pageSize, setPageSize] = useState(7);
+/** Phân trang dùng chung (bảng đơn cọc, giao dịch, hoàn / rút / ví của admin) */
+export function useTablePaging<T>(items: T[], resetKey: string, initialPageSize = 7) {
+  const [pageSize, setPageSize] = useState(initialPageSize);
   const [page, setPage] = useState(1);
   const [prevKey, setPrevKey] = useState(resetKey);
   if (prevKey !== resetKey) {
@@ -291,7 +512,7 @@ function useTablePaging<T>(items: T[], resetKey: string) {
   };
 }
 
-const Pagination = ({ p, total, unit }: { p: ReturnType<typeof useTablePaging>; total: number; unit: string }) =>
+export const Pagination = ({ p, total, unit }: { p: { page: number; setPage: (n: number) => void; totalPages: number; from: number; to: number }; total: number; unit: string }) =>
   total === 0 ? null : (
     <div className="flex flex-col sm:flex-row items-center justify-between gap-3 mt-5">
       <p className="text-[12.5px] text-zinc-500 dark:text-zinc-400 tabular-nums">
@@ -344,7 +565,16 @@ const EmptyState = ({ title, desc, action }: { title: string; desc: string; acti
   </div>
 );
 
-const Toolbar = ({ children }: { children: ReactNode }) => <div className="grid sm:grid-cols-3 gap-3 mb-4">{children}</div>;
+const Toolbar = ({ children }: { children: ReactNode }) => <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-4">{children}</div>;
+
+type DepositSort = "newest" | "oldest" | "todo" | "amountDesc" | "amountAsc";
+const DEPOSIT_SORT_OPTIONS: { value: DepositSort; label: string }[] = [
+  { value: "newest", label: "Mới nhất" },
+  { value: "oldest", label: "Cũ nhất" },
+  { value: "todo", label: "Cần xử lý trước" },
+  { value: "amountDesc", label: "Số tiền cao → thấp" },
+  { value: "amountAsc", label: "Số tiền thấp → cao" },
+];
 
 const SearchBox = ({ value, onChange }: { value: string; onChange: (v: string) => void }) => (
   <label className="flex items-center gap-2 h-10 px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus-within:border-zinc-900 dark:focus-within:border-white">
@@ -385,68 +615,158 @@ const CONFIRM: Record<NonNullable<Pending>["kind"], { title: string; desc: strin
 /** Mốc của đơn khi mở rộng */
 const HOLD_MS = 10 * 60_000;
 
-const Milestones = ({ d, role }: { d: RentalDeposit; role: Role }) => {
+/**
+ * Toàn bộ các bước của đơn (kể cả bước chưa tới):
+ * xong → tích xanh · đang chờ → đồng hồ vàng · chưa tới → vòng xám · thất bại → dấu X đỏ.
+ */
+const Milestones = ({
+  d,
+  role,
+  withdrawal,
+  failedWithdrawal,
+  refund,
+  rejectedRefunds = [],
+  part,
+}: {
+  d: RentalDeposit;
+  role: Role;
+  withdrawal?: Withdrawal;
+  failedWithdrawal?: Withdrawal;
+  refund?: RefundRequest;
+  /** Các lần yêu cầu hoàn trước đó bị admin từ chối (cũ → mới) — giữ lại trong các bước */
+  rejectedRefunds?: RefundRequest[];
+  /** Admin: một đơn hoàn tách 2 dòng — phần hoàn 70% cho người thuê / phần 30% cho chủ trọ */
+  part?: "tenant" | "owner";
+}) => {
   type Step = { label: string; at: string | null; note?: string; failed?: boolean };
   const steps: Step[] = [{ label: "Đặt cọc — giữ chỗ, tạo link thanh toán", at: d.createdAt }];
   // BE chỉ trả expiresAt khi đơn còn PENDING_PAYMENT → đơn đã hết hạn thì tính = lúc tạo + 10 phút
   const holdEnd = d.expiresAt ?? new Date(Date.parse(d.createdAt) + HOLD_MS).toISOString();
+  const releaseNote = d.releasedAt
+    ? d.releaseTrigger === "AUTO" ? "Tự động sau 3 ngày" : "Người thuê xác nhận nhận phòng"
+    : remaining(d.autoReleaseAt) ? `Khi người thuê nhận phòng — hoặc tự động sau ${remaining(d.autoReleaseAt)}` : "Khi người thuê nhận phòng hoặc sau 3 ngày";
 
-  if (d.status === "PENDING_PAYMENT") {
-    steps.push({ label: "Thanh toán qua payOS", at: null, note: remaining(holdEnd) ? `Còn ${remaining(holdEnd)} để thanh toán` : "Đang hết hạn…" });
-  } else if (d.status === "EXPIRED") {
+  /** Bước tạo lệnh rút; từng bị admin từ chối thì chèn: lệnh cũ → bị từ chối (lý do) → tạo lệnh rút lại */
+  const pushCreateWithdrawal = (label: string, at: string | null) => {
+    if (!failedWithdrawal) {
+      steps.push({ label, at });
+      return;
+    }
+    steps.push({ label, at: failedWithdrawal.createdAt });
+    steps.push({ label: "Admin từ chối lệnh rút", at: failedWithdrawal.processedAt, note: failedWithdrawal.reason ?? undefined, failed: true });
+    steps.push({ label: "Chủ trọ tạo lệnh rút lại", at: withdrawal?.createdAt ?? null, note: "Kiểm tra tài khoản nhận tiền rồi bấm “Tạo lệnh rút lại”" });
+  };
+
+  if (d.status === "EXPIRED") {
     steps.push({ label: "Hết hạn giữ chỗ — không thanh toán trong 10 phút", at: holdEnd, failed: true });
   } else if (d.status === "CANCELLED") {
-    steps.push({ label: "Không tạo được link thanh toán — hệ thống đã nhả chỗ", at: null, note: "Bạn có thể đặt cọc lại", failed: true });
+    steps.push({ label: "Không tạo được link thanh toán — hệ thống đã nhả chỗ", at: null, failed: true });
   } else {
-    steps.push({ label: role === "tenant" ? "Thanh toán thành công qua payOS" : "Người thuê thanh toán qua payOS", at: d.paidAt });
-    if (d.status === "REFUND_REQUESTED" || d.status === "REFUNDED") {
-      steps.push({ label: "Gửi yêu cầu hoàn 70%", at: null, note: "Đã gửi, chờ admin xác nhận" });
-      steps.push({ label: "Hoàn thành công", at: d.refundedAt, note: "Admin chuyển khoản về tài khoản ngân hàng của bạn" });
-    } else if (role === "tenant") {
+    steps.push({
+      label: role === "tenant" ? "Thanh toán qua payOS" : "Người thuê thanh toán qua payOS",
+      at: d.paidAt,
+      note: d.status === "PENDING_PAYMENT" ? (remaining(holdEnd) ? `Còn ${remaining(holdEnd)} để thanh toán` : "Đang hết hạn…") : undefined,
+    });
+    if (role === "tenant" && refund?.status === "REJECTED") {
+      steps.push({ label: "Gửi yêu cầu hoàn 70%", at: refund.createdAt });
       steps.push({
-        label: "Nhận phòng",
-        at: d.releasedAt,
-        note: d.releasedAt
-          ? undefined
-          : remaining(d.autoReleaseAt)
-            ? `Bấm “Đã nhận phòng” khi vào ở — hoặc tự xác nhận sau ${remaining(d.autoReleaseAt)}`
-            : undefined,
+        label: "Admin từ chối hoàn",
+        at: refund.processedAt,
+        note: refund.reason ?? undefined,
+        failed: true,
       });
+      if (d.allowedActions.includes("REQUEST_REFUND"))
+        steps.push({
+          label: "Gửi lại yêu cầu hoàn 70%",
+          at: null,
+          note: remaining(d.refundDeadlineAt) ? `Còn ${remaining(d.refundDeadlineAt)} để gửi lại` : undefined,
+        });
+      steps.push({ label: "Nhận phòng", at: d.releasedAt, note: d.releasedAt ? undefined : releaseNote.replace("Khi người thuê nhận phòng", "Bấm “Đã nhận phòng” khi vào ở") });
+    } else if (d.status === "REFUND_REQUESTED" || d.status === "REFUNDED") {
+      // Lịch sử: những lần yêu cầu hoàn bị từ chối trước lần hiện tại
+      for (const r of rejectedRefunds) {
+        steps.push({ label: role === "tenant" ? "Gửi yêu cầu hoàn 70%" : "Người thuê yêu cầu hoàn 70%", at: r.createdAt });
+        steps.push({ label: "Admin từ chối hoàn", at: r.processedAt, note: r.reason ?? undefined, failed: true });
+      }
+      const again = rejectedRefunds.length > 0;
+      steps.push({
+        label: role === "tenant" ? (again ? "Gửi lại yêu cầu hoàn 70%" : "Gửi yêu cầu hoàn 70%") : again ? "Người thuê gửi lại yêu cầu hoàn 70%" : "Người thuê yêu cầu hoàn 70%",
+        at: refund?.createdAt ?? d.refundedAt ?? d.paidAt,
+      });
+      steps.push({ label: `Admin hoàn 70% kèm bill · ${vnd(refundShare(d.amountVnd))}`, at: d.refundedAt ?? (refund?.status === "COMPLETED" ? refund.processedAt : null), note: "Chuyển khoản về tài khoản ngân hàng đã khai báo" });
+      // Phần 70% của người thuê: kết thúc khi người thuê xác nhận đã nhận tiền
+      if (role === "tenant" || role === "admin" || part === "tenant")
+        steps.push({
+          label: role === "tenant" ? "Bạn xác nhận đã nhận tiền hoàn" : "Người thuê xác nhận đã nhận tiền hoàn",
+          at: refund?.tenantConfirmedAt ?? null,
+          note: role === "tenant" ? "Xem bill và bấm “Đã nhận được tiền”" : "Chờ người thuê xem bill và xác nhận",
+        });
+      // Phần 30% của chủ trọ: tạo lệnh rút → admin chuyển kèm bill → chủ trọ xác nhận
+      if (role === "landlord" || role === "admin" || part === "owner") {
+        pushCreateWithdrawal(`Chủ trọ tạo lệnh rút 30% còn lại · ${vnd(ownerShareAfterRefund(d.amountVnd))}`, withdrawal?.createdAt ?? null);
+        steps.push({ label: "Admin chuyển 30% kèm bill", at: withdrawal?.status === "COMPLETED" ? withdrawal.processedAt : d.withdrawnAt });
+        steps.push({ label: "Chủ trọ xác nhận đã nhận tiền", at: withdrawal?.ownerConfirmedAt ?? null, note: "Chờ chủ trọ xem bill và xác nhận" });
+      }
+    } else if (role === "tenant") {
+      steps.push({ label: "Nhận phòng", at: d.releasedAt, note: d.releasedAt ? undefined : releaseNote.replace("Khi người thuê nhận phòng", "Bấm “Đã nhận phòng” khi vào ở") });
     } else {
       steps.push({ label: "Admin xác nhận đã nhận tiền, báo chủ trọ", at: d.adminConfirmedAt });
+      steps.push({ label: "Giải ngân cho chủ trọ", at: d.releasedAt, note: releaseNote });
+      pushCreateWithdrawal("Chủ trọ tạo lệnh rút tiền", withdrawal?.createdAt ?? (d.withdrawnAt ? d.releasedAt : null));
       steps.push({
-        label: "Giải ngân cho chủ trọ",
-        at: d.releasedAt,
-        note: d.releasedAt
-          ? d.releaseTrigger === "AUTO" ? "Tự động sau 3 ngày" : "Người thuê xác nhận nhận phòng"
-          : remaining(d.autoReleaseAt) ? `Tự giải ngân sau ${remaining(d.autoReleaseAt)}` : undefined,
+        label: "Admin chuyển tiền kèm bill",
+        at: withdrawal?.status === "COMPLETED" ? withdrawal.processedAt : d.withdrawnAt,
       });
-      if (d.withdrawnAt || d.status === "WITHDRAWN") steps.push({ label: "Chủ trọ đã nhận tiền", at: d.withdrawnAt });
+      steps.push({ label: "Chủ trọ xác nhận đã nhận tiền", at: withdrawal?.ownerConfirmedAt ?? null });
     }
   }
+
+  // Bước đầu tiên chưa xong = bước đang chờ
+  const current = steps.findIndex((s) => !s.at && !s.failed);
   return (
-    <ol className="space-y-2.5">
-      {steps.map((s, i) => (
-        <li key={i} className="flex items-start gap-2.5">
-          {s.failed ? (
-            <XCircle className="w-4 h-4 mt-0.5 text-rose-500 shrink-0" />
-          ) : s.at ? (
-            <CheckCircle2 className="w-4 h-4 mt-0.5 text-emerald-500 shrink-0" />
-          ) : (
-            <Circle className="w-4 h-4 mt-0.5 text-zinc-300 dark:text-zinc-600 shrink-0" />
-          )}
-          <div className="min-w-0">
-            <p className={cn("text-[13px] font-semibold", s.failed ? "text-rose-600 dark:text-rose-400" : s.at ? "text-zinc-900 dark:text-white" : "text-zinc-400")}>{s.label}</p>
-            <p className="text-[11.5px] text-zinc-400">{s.at ? dt(s.at) : s.note ?? "Chưa diễn ra"}</p>
-          </div>
-        </li>
-      ))}
+    <ol>
+      {steps.map((s, i) => {
+        const done = !!s.at && !s.failed;
+        const waiting = i === current;
+        const last = i === steps.length - 1;
+        return (
+          <li key={i} className="relative flex items-start gap-3 pb-4 last:pb-0">
+            {!last && (
+              <span className={cn("absolute left-[9px] top-6 bottom-0 w-0.5 rounded-full", done ? "bg-emerald-500" : "bg-zinc-200 dark:bg-zinc-700")} />
+            )}
+            <span className="relative z-1 mt-px flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-zinc-50 dark:bg-zinc-800">
+              {s.failed ? (
+                <XCircle className="h-5 w-5 text-rose-500" />
+              ) : done ? (
+                <CheckCircle2 className="h-5 w-5 text-white fill-emerald-500" />
+              ) : waiting ? (
+                <Clock className="h-5 w-5 text-amber-500" />
+              ) : (
+                <Circle className="h-5 w-5 text-zinc-300 dark:text-zinc-600" />
+              )}
+            </span>
+            <div className="min-w-0">
+              <p
+                className={cn(
+                  "text-[13px] font-semibold",
+                  s.failed ? "text-rose-600 dark:text-rose-400" : done ? "text-zinc-900 dark:text-white" : waiting ? "text-amber-700 dark:text-amber-300" : "text-zinc-400",
+                )}
+              >
+                {s.label}
+              </p>
+              <p className="text-[11.5px] text-zinc-400">
+                {done ? dt(s.at!) : s.failed ? [s.at && dt(s.at), s.note && `Lý do: ${s.note}`].filter(Boolean).join(" · ") : waiting ? (s.note ?? "Đang chờ") : "Chưa đến"}
+              </p>
+            </div>
+          </li>
+        );
+      })}
     </ol>
   );
 };
 
 /** Nhắc người thuê khai Tài khoản nhận tiền: admin chuyển tiền hoàn về tài khoản này */
-const BankReminder = ({ compact = false }: { compact?: boolean }) => {
+const BankReminder = ({ compact = false, children }: { compact?: boolean; children?: ReactNode }) => {
   const bank = useBankAccount();
   if (!bank.isSuccess || bank.data) return null;
   return (
@@ -457,9 +777,13 @@ const BankReminder = ({ compact = false }: { compact?: boolean }) => {
       )}
     >
       <span>
-        Bạn chưa khai <b>Tài khoản nhận tiền</b>. Nếu yêu cầu hoàn cọc, admin cần tài khoản này để chuyển khoản trả bạn.
+        {children ?? (
+          <>
+            Bạn chưa khai <b>Tài khoản nhận tiền</b>. Nếu yêu cầu hoàn cọc, admin cần tài khoản này để chuyển khoản trả bạn.
+          </>
+        )}
       </span>
-      <Link href="/account" className="font-bold underline underline-offset-2 text-amber-900 dark:text-amber-200">
+      <Link href="/account#bank-account" className="font-bold underline underline-offset-2 text-amber-900 dark:text-amber-200">
         Khai ngay
       </Link>
     </div>
@@ -470,41 +794,128 @@ const BankReminder = ({ compact = false }: { compact?: boolean }) => {
  * mode: deposit (đơn cọc) · refund (đơn đang/đã hoàn) · all (mọi trạng thái — trang admin).
  * role admin: dữ liệu GET /admin/deposits, nút "Xác nhận đã nhận tiền" (HAND_OVER).
  */
-export const DepositTable = ({ mode, role }: { mode: "deposit" | "refund" | "all"; role: Role }) => {
+export const DepositTable = ({
+  mode,
+  role,
+  onGoTab,
+}: {
+  mode: "deposit" | "refund" | "all";
+  role: Role;
+  /** Admin: mở tab Hoàn cọc / Rút tiền để xử lý (bảng này chỉ để xem) */
+  onGoTab?: (tab: "refund" | "withdraw") => void;
+}) => {
   const mine = useMyDeposits(role !== "admin");
   const adminAll = useAdminDeposits(role === "admin");
   const q = role === "admin" ? adminAll : mine;
-  const withdrawals = useMyWithdrawals(role === "landlord");
+  const myWithdrawals = useMyWithdrawals(role === "landlord");
+  // Admin cũng cần lệnh rút để các bước (admin chuyển tiền, chủ trọ xác nhận) hiện đúng
+  const adminWithdrawals = useAdminWithdrawals(role === "admin");
+  const withdrawals = role === "admin" ? adminWithdrawals : myWithdrawals;
+  // Người thuê: yêu cầu hoàn (mới nhất trước) → trạng thái, lý do từ chối, bill
+  const myRefunds = useMyRefunds(role === "tenant");
+  const adminRefunds = useAdminRefunds(role === "admin");
+  const refundData = role === "admin" ? adminRefunds.data : myRefunds.data;
+  const refundByDeposit = useMemo(() => {
+    const m = new Map<string, RefundRequest>();
+    for (const r of refundData ?? []) if (r.requesterType === "TENANT" && !m.has(r.depositId)) m.set(r.depositId, r);
+    return m;
+  }, [refundData]);
+  // Các lần bị từ chối trước yêu cầu mới nhất (cũ → mới), để các bước giữ lịch sử
+  const rejectedByDeposit = useMemo(() => {
+    const m = new Map<string, RefundRequest[]>();
+    for (const r of refundData ?? []) {
+      if (r.requesterType !== "TENANT" || r.status !== "REJECTED" || refundByDeposit.get(r.depositId)?.id === r.id) continue;
+      m.set(r.depositId, [r, ...(m.get(r.depositId) ?? [])]);
+    }
+    return m;
+  }, [refundData, refundByDeposit]);
+  const showRefundCol = role === "tenant" && mode === "refund";
   const handOver = useHandOverDeposit();
   const moveIn = useConfirmMoveIn();
   const refund = useRequestRefund();
   const ack = useAcknowledgeDeposit();
   const withdraw = useCreateWithdrawal();
 
-  const tabStatuses = (
-    mode === "deposit" ? DEPOSIT_TAB_STATUSES : mode === "refund" ? REFUND_TAB_STATUSES : ALL_STATUSES
-  ).filter(
-    (s) => !(role === "tenant" && s === "WITHDRAWN"),
+  // Người thuê vẫn thấy đơn WITHDRAWN (chủ trọ đã rút tiền) — hiển thị là "Đã nhận phòng" qua viewStatus
+  const tabStatuses = mode === "deposit" ? DEPOSIT_TAB_STATUSES : mode === "refund" ? REFUND_TAB_STATUSES : ALL_STATUSES;
+  // Tab hoàn: kể cả đơn bị admin từ chối hoàn (đơn quay về trạng thái cũ nhưng vẫn có yêu cầu hoàn)
+  const base = useMemo(
+    () => (q.data ?? []).filter((d) => tabStatuses.includes(d.status) || (mode === "refund" && refundByDeposit.has(d.id))),
+    [q.data, tabStatuses, mode, refundByDeposit],
   );
-  const base = useMemo(() => (q.data ?? []).filter((d) => tabStatuses.includes(d.status)), [q.data, tabStatuses]);
-  const [status, setStatus] = useState<"all" | DepositStatus>("all");
+  // Lọc theo đúng nhãn trạng thái đang hiện trong bảng
+  const [status, setStatus] = useState<string>("all");
+  const [sort, setSort] = useState<DepositSort>("newest");
   const [kw, setKw] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending>(null);
 
-  const list = useMemo(() => {
-    const k = kw.trim().toLowerCase();
-    return base.filter(
-      (d) => (status === "all" || viewStatus(d.status, role) === status) && (!k || d.listingTitle.toLowerCase().includes(k) || shortId(d.id).toLowerCase().includes(k)),
-    );
-  }, [base, status, kw, role]);
-  const p = useTablePaging(list, `${status}|${kw}`);
 
   const withdrawnIds = new Set((withdrawals.data ?? []).filter((w) => w.status !== "FAILED").map((w) => w.depositId));
-  const gridCols = role === "landlord" ? "md:grid-cols-[96px_1fr_120px_100px_140px_170px_44px]" : "md:grid-cols-[100px_1fr_130px_120px_150px_44px]";
+  const gridCols =
+    role === "landlord" || showRefundCol
+      ? "md:grid-cols-[92px_minmax(0,1fr)_104px_92px_196px_200px_44px]"
+      : role === "admin"
+        ? "md:grid-cols-[96px_minmax(0,1fr)_120px_100px_200px_44px]"
+        : "md:grid-cols-[100px_1fr_130px_120px_150px_44px]";
   const withdrawalByDeposit = new Map((withdrawals.data ?? []).filter((w) => w.status !== "FAILED").map((w) => [w.depositId, w]));
+  // Lệnh rút bị từ chối gần nhất của mỗi đơn (danh sách đã xếp mới nhất trước)
+  const failedWithdrawalByDeposit = new Map<string, Withdrawal>();
+  for (const w of withdrawals.data ?? []) if (w.status === "FAILED" && !failedWithdrawalByDeposit.has(w.depositId)) failedWithdrawalByDeposit.set(w.depositId, w);
 
-  const bank = useBankAccount(role === "landlord");
+  const amountOf = (d: RentalDeposit) =>
+    mode === "refund" ? refundShare(d.amountVnd) : role === "landlord" && d.status === "REFUNDED" ? ownerShareAfterRefund(d.amountVnd) : d.amountVnd;
+
+  const allRows: TableRow[] = base.map((d) => ({ d, key: d.id }));
+
+  /** Nhãn trạng thái thật sự hiện trên dòng (kể cả bị từ chối, phần 70%/30%, tiến độ rút 30%) */
+  const pillOf = ({ d, part }: TableRow): PillOverride | undefined => {
+    const canW = role === "landlord" && (d.status === "RELEASED" || d.status === "REFUNDED") && !withdrawnIds.has(d.id);
+    const failedW = canW ? failedWithdrawalByDeposit.get(d.id) : undefined;
+    const lastRefund = role === "tenant" ? refundByDeposit.get(d.id) : undefined;
+    const activeW = withdrawalByDeposit.get(d.id);
+    if (failedW) return { label: "Lệnh rút bị từ chối", tone: "rose" };
+    if (lastRefund?.status === "REJECTED" && d.status === "PAID") return { label: "Bị từ chối hoàn", tone: "rose" };
+    if (role === "admin" && !part) {
+      const v = adminPayoutPill(d, refundByDeposit.get(d.id), activeW, failedWithdrawalByDeposit.get(d.id));
+      if (v) return v;
+    }
+    if (role === "landlord" && d.status === "REFUNDED") {
+      // Đơn đã hoàn: BE vẫn để REFUNDED sau khi chuyển 30% (chỉ ghi withdrawn_at) → nhãn theo lệnh rút
+      if (activeW?.ownerConfirmedAt) return { label: "Đã nhận 30%", tone: "emerald" };
+      if (activeW?.status === "COMPLETED" || d.withdrawnAt) return { label: "Admin đã chuyển 30%", tone: "amber" };
+      if (activeW?.status === "PENDING") return { label: "Chờ admin chuyển 30%", tone: "amber" };
+    }
+    return undefined;
+  };
+  const labelOfRow = (row: TableRow) => pillOf(row)?.label ?? labelOf(viewStatus(row.d.status, role), role, row.d);
+  const amountOfRow = ({ d, part }: TableRow) =>
+    part === "tenant" ? refundShare(d.amountVnd) : part === "owner" ? ownerShareAfterRefund(d.amountVnd) : amountOf(d);
+  /** Dòng cần người xem làm gì đó (để sắp "Cần xử lý trước") */
+  const needsAction = ({ d }: TableRow) =>
+    d.allowedActions.length > 0 || (role === "landlord" && (d.status === "RELEASED" || d.status === "REFUNDED") && !withdrawnIds.has(d.id));
+
+  // Mọi trạng thái bảng này có thể hiện (theo vai trò + tab), luôn đủ trên bộ lọc dù chưa có đơn nào
+  const statusOptions = possibleLabels(role, tabStatuses);
+  const k = kw.trim().toLowerCase();
+  const list = allRows
+    .filter(
+      (row) =>
+        (status === "all" || labelOfRow(row) === status) &&
+        (!k || row.d.listingTitle.toLowerCase().includes(k) || shortId(row.d.id).toLowerCase().includes(k)),
+    )
+    .sort((a, b) => {
+      if (sort === "amountDesc") return amountOfRow(b) - amountOfRow(a);
+      if (sort === "amountAsc") return amountOfRow(a) - amountOfRow(b);
+      if (sort === "oldest") return a.d.createdAt.localeCompare(b.d.createdAt);
+      if (sort === "todo" && needsAction(a) !== needsAction(b)) return needsAction(a) ? -1 : 1;
+      return b.d.createdAt.localeCompare(a.d.createdAt);
+    });
+  const p = useTablePaging(list, `${status}|${kw}|${sort}`);
+
+  const bank = useBankAccount(role !== "admin");
+  // Chưa khai tài khoản nhận tiền → người thuê không gửi được yêu cầu hoàn (admin không có nơi chuyển)
+  const noBank = bank.isSuccess && !bank.data;
   const warnNoBank = () =>
     toast.warning("Chưa khai tài khoản nhận tiền", {
       description: "Khai tài khoản ngân hàng để admin chuyển tiền cọc về cho bạn, rồi bấm Yêu cầu rút tiền lại.",
@@ -528,7 +939,10 @@ export const DepositTable = ({ mode, role }: { mode: "deposit" | "refund" | "all
     const { kind, d } = pending;
     try {
       if (kind === "move-in") await moveIn.mutateAsync(d.id);
-      if (kind === "refund") await refund.mutateAsync(d.id);
+      if (kind === "refund") {
+        if (noBank) throw new Error("Chưa khai tài khoản nhận tiền");
+        await refund.mutateAsync(d.id);
+      }
       if (kind === "ack") await ack.mutateAsync(d.id);
       if (kind === "withdraw") await withdraw.mutateAsync(d.id);
       if (kind === "handover") await handOver.mutateAsync(d.id);
@@ -544,7 +958,6 @@ export const DepositTable = ({ mode, role }: { mode: "deposit" | "refund" | "all
     }
   };
 
-  const amountOf = (d: RentalDeposit) => (mode === "refund" ? Math.round(d.amountVnd * 0.7) : d.amountVnd);
 
   return (
     <div>
@@ -554,12 +967,13 @@ export const DepositTable = ({ mode, role }: { mode: "deposit" | "refund" | "all
         <SearchBox value={kw} onChange={setKw} />
         <CustomSelect
           value={status}
-          onChange={(v) => setStatus(v as "all" | DepositStatus)}
+          onChange={setStatus}
           options={[
             { value: "all", label: "Tất cả trạng thái" },
-            ...tabStatuses.map((s) => ({ value: s, label: labelOf(s, role) })),
+            ...statusOptions.map((l) => ({ value: l, label: l })),
           ]}
         />
+        <CustomSelect value={sort} onChange={(v) => setSort(v as DepositSort)} options={DEPOSIT_SORT_OPTIONS} />
         <CustomSelect options={PAGE_SIZE_OPTIONS} value={String(p.pageSize)} onChange={(v) => p.setPageSize(Number(v))} />
       </Toolbar>
 
@@ -570,6 +984,7 @@ export const DepositTable = ({ mode, role }: { mode: "deposit" | "refund" | "all
         <span>Ngày tạo</span>
         <span>Trạng thái</span>
         {role === "landlord" && <span>Thao tác</span>}
+        {showRefundCol && <span>Tiền hoàn về</span>}
         <span />
       </div>
 
@@ -599,20 +1014,23 @@ export const DepositTable = ({ mode, role }: { mode: "deposit" | "refund" | "all
         )
       ) : (
         <ul>
-          {p.pageItems.map((d) => {
-            const open = expanded === d.id;
+          {p.pageItems.map((row) => {
+            const { d, part, key } = row;
+            const open = expanded === key;
             const acts = d.allowedActions;
             const canWithdraw = role === "landlord" && (d.status === "RELEASED" || d.status === "REFUNDED") && !withdrawnIds.has(d.id);
+            const failedW = canWithdraw ? failedWithdrawalByDeposit.get(d.id) : undefined;
+            const pillOverride = pillOf(row);
             return (
-              <li key={d.id} className="border-b border-zinc-100 dark:border-zinc-800">
+              <li key={key} className="border-b border-zinc-100 dark:border-zinc-800">
                 <div
                   role="button"
                   tabIndex={0}
-                  onClick={() => setExpanded(open ? null : d.id)}
+                  onClick={() => setExpanded(open ? null : key)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
-                      setExpanded(open ? null : d.id);
+                      setExpanded(open ? null : key);
                     }
                   }}
                   className={cn("w-full grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-1 py-3.5 text-left cursor-pointer group", gridCols)}
@@ -620,30 +1038,62 @@ export const DepositTable = ({ mode, role }: { mode: "deposit" | "refund" | "all
                   <span className="text-[12.5px] font-mono font-semibold text-zinc-500">#{shortId(d.id)}</span>
                   <span className="col-span-2 md:col-span-1 min-w-0 order-last md:order-0">
                     <span className="block text-[13px] font-semibold text-zinc-900 dark:text-white truncate">{d.listingTitle}</span>
+                    {part && (
+                      <span className="mt-0.5 flex items-center gap-1 text-[11.5px] text-zinc-500 dark:text-zinc-400">
+                        {part === "tenant" ? <Undo2 className="w-3 h-3" /> : <Banknote className="w-3 h-3" />}
+                        {part === "tenant" ? "Hoàn 70% cho người thuê" : "Chuyển 30% cho chủ trọ"}
+                      </span>
+                    )}
                     {d.status === "PENDING_PAYMENT" && remaining(d.expiresAt) && (
                       <span className="flex items-center gap-1 text-[11.5px] text-amber-600 dark:text-amber-400">
                         <Clock className="w-3 h-3" /> Còn {remaining(d.expiresAt)} để thanh toán
                       </span>
                     )}
                     {role === "tenant" && acts.includes("REQUEST_REFUND") && remaining(d.refundDeadlineAt) && (
-                      <span className="flex items-center gap-1 text-[11.5px] text-zinc-500 dark:text-zinc-400">
-                        <Undo2 className="w-3 h-3" /> Có thể yêu cầu hoàn 70% · còn {remaining(d.refundDeadlineAt)}
+                      <span className={cn("flex items-center gap-1 text-[11.5px]", noBank ? "text-zinc-400 dark:text-zinc-500" : "text-zinc-500 dark:text-zinc-400")}>
+                        <Undo2 className="w-3 h-3" />
+                        {noBank ? "Khai tài khoản ngân hàng để yêu cầu hoàn" : "Có thể yêu cầu hoàn 70%"} · còn {remaining(d.refundDeadlineAt)}
                       </span>
                     )}
                   </span>
-                  <span className="hidden md:block text-right text-[13.5px] font-bold tabular-nums text-zinc-900 dark:text-white">{vnd(amountOf(d))}</span>
+                  <span className="hidden md:block text-right">
+                    <span className="block text-[13.5px] font-bold tabular-nums text-zinc-900 dark:text-white">
+                      {vnd(part === "tenant" ? refundShare(d.amountVnd) : part === "owner" ? ownerShareAfterRefund(d.amountVnd) : amountOf(d))}
+                    </span>
+                    {part && <span className="block text-[11px] leading-tight text-zinc-400">{part === "tenant" ? "70%" : "30%"} của cọc {vnd(d.amountVnd)}</span>}
+                    {role === "landlord" && d.status === "REFUNDED" && (
+                      <span className="block text-[11px] leading-tight text-zinc-400" title={`Cọc ${vnd(d.amountVnd)} − hoàn khách 70% ${vnd(refundShare(d.amountVnd))}`}>
+                        30% còn lại · cọc <span className="line-through tabular-nums">{vnd(d.amountVnd)}</span>
+                      </span>
+                    )}
+                  </span>
                   <span className="hidden md:block text-[12.5px] text-zinc-500 tabular-nums">{dt(d.createdAt).split(" ").pop()}</span>
                   <span className="hidden md:block">
-                    <StatusPill status={d.status} role={role} d={d} />
+                    <StatusPill status={d.status} role={role} d={d} override={pillOverride} />
                   </span>
                   {role === "landlord" && (
                     <span className="col-span-2 md:col-span-1 order-last md:order-0">
-                      <WithdrawCell d={d} withdrawal={withdrawalByDeposit.get(d.id)} onWithdraw={() => requestWithdraw(d)} />
+                      <WithdrawCell d={d} withdrawal={withdrawalByDeposit.get(d.id)} failed={failedWithdrawalByDeposit.get(d.id)} onWithdraw={() => requestWithdraw(d)} />
+                    </span>
+                  )}
+                  {showRefundCol && (
+                    <span className="col-span-2 md:col-span-1 order-last md:order-0">
+                      {refundByDeposit.get(d.id) ? (
+                        <RefundStatusCell
+                          r={refundByDeposit.get(d.id)!}
+                          title={d.listingTitle}
+                          canRetry={acts.includes("REQUEST_REFUND")}
+                          noBank={noBank}
+                          onRetry={() => setPending({ kind: "refund", d })}
+                        />
+                      ) : (
+                        <span className="text-[12px] text-zinc-400">—</span>
+                      )}
                     </span>
                   )}
                   <span className="flex items-center gap-2 justify-end">
                     <span className="md:hidden">
-                      <StatusPill status={d.status} role={role} d={d} />
+                      <StatusPill status={d.status} role={role} d={d} override={pillOverride} />
                     </span>
                     <span
                       className={cn(
@@ -661,12 +1111,59 @@ export const DepositTable = ({ mode, role }: { mode: "deposit" | "refund" | "all
                 {open && (
                   <div className="pb-5 pt-1 animate-in fade-in-0 slide-in-from-top-1 duration-200">
                     <div className="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-800/40 grid md:grid-cols-[1fr_260px] gap-5">
-                      <Milestones d={d} role={role} />
+                      {role === "tenant" && acts.includes("REQUEST_REFUND") && noBank && (
+                        <div className="md:col-span-2">
+                          <BankReminder compact>
+                            Bạn chưa khai <b>Tài khoản nhận tiền</b> nên chưa gửi được yêu cầu hoàn 70%. Khai xong là nút Yêu cầu hoàn mở lại.
+                          </BankReminder>
+                        </div>
+                      )}
+                      <Milestones
+                        d={d}
+                        role={role}
+                        withdrawal={withdrawalByDeposit.get(d.id)}
+                        failedWithdrawal={failedWithdrawalByDeposit.get(d.id)}
+                        refund={refundByDeposit.get(d.id)}
+                        rejectedRefunds={rejectedByDeposit.get(d.id)}
+                        part={part}
+                      />
                       <div className="space-y-3">
                         <div className="rounded-xl bg-white dark:bg-zinc-900 p-3.5">
-                          <p className="text-[11.5px] text-zinc-400">Tiền cọc</p>
-                          <p className="text-[20px] font-black tabular-nums text-zinc-900 dark:text-white">{vnd(d.amountVnd)}</p>
+                          <p className="text-[11.5px] text-zinc-400">{part === "tenant" ? "Hoàn người thuê 70%" : part === "owner" ? "Chủ trọ nhận 30%" : "Tiền cọc"}</p>
+                          <p
+                            className={cn(
+                              "text-[20px] font-black tabular-nums",
+                              part === "tenant" ? "text-rose-600 dark:text-rose-400" : part === "owner" ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-900 dark:text-white",
+                            )}
+                          >
+                            {vnd(part === "tenant" ? refundShare(d.amountVnd) : part === "owner" ? ownerShareAfterRefund(d.amountVnd) : d.amountVnd)}
+                          </p>
+                          {part && <p className="text-[11.5px] text-zinc-400">Trên tiền cọc {vnd(d.amountVnd)}</p>}
                           {mode === "refund" && <p className="text-[12px] text-zinc-500">Hoàn 70%: {vnd(amountOf(d))}</p>}
+                          {role !== "tenant" && (d.status === "REFUND_REQUESTED" || d.status === "REFUNDED") && (
+                            <div className="mt-2.5 border-t border-zinc-100 pt-2.5 dark:border-zinc-800">
+                              {/* Tiền cọc chia cho 2 bên nhận (ví trung gian không giữ lại gì) — thanh tỉ lệ 70/30 */}
+                              <p className="text-[11px] text-zinc-400">Tiền cọc được chia</p>
+                              <div className="mt-1.5 flex h-1.5 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
+                                <span className="bg-zinc-900 dark:bg-white" style={{ width: "70%" }} />
+                                <span className="bg-zinc-400 dark:bg-zinc-500" style={{ width: "30%" }} />
+                              </div>
+                              <dl className="mt-2 space-y-1 text-[12px]">
+                                <div className="flex items-center justify-between gap-2">
+                                  <dt className="flex items-center gap-1.5 text-zinc-500">
+                                    <span className="h-2 w-2 rounded-full bg-zinc-900 dark:bg-white" /> Người thuê nhận 70%
+                                  </dt>
+                                  <dd className="font-semibold tabular-nums text-zinc-900 dark:text-white">{vnd(refundShare(d.amountVnd))}</dd>
+                                </div>
+                                <div className="flex items-center justify-between gap-2">
+                                  <dt className="flex items-center gap-1.5 text-zinc-500">
+                                    <span className="h-2 w-2 rounded-full bg-zinc-400 dark:bg-zinc-500" /> {role === "landlord" ? "Bạn nhận 30%" : "Chủ trọ nhận 30%"}
+                                  </dt>
+                                  <dd className="font-semibold tabular-nums text-zinc-900 dark:text-white">{vnd(ownerShareAfterRefund(d.amountVnd))}</dd>
+                                </div>
+                              </dl>
+                            </div>
+                          )}
                           {role !== "tenant" && (
                             <p className="mt-1.5 text-[11.5px] text-zinc-400">
                               Người thuê #{shortId(d.tenantId)}
@@ -684,19 +1181,49 @@ export const DepositTable = ({ mode, role }: { mode: "deposit" | "refund" | "all
                             <ActionBtn primary onClick={() => setPending({ kind: "move-in", d })}>Đã nhận phòng</ActionBtn>
                           )}
                           {acts.includes("REQUEST_REFUND") && (
-                            <ActionBtn danger onClick={() => setPending({ kind: "refund", d })}>
-                              Yêu cầu hoàn 70%{remaining(d.refundDeadlineAt) ? ` · còn ${remaining(d.refundDeadlineAt)}` : ""}
-                            </ActionBtn>
+                            <>
+                              <ActionBtn
+                                danger
+                                disabled={noBank}
+                                title={noBank ? "Khai tài khoản nhận tiền ở trang Tài khoản trước khi yêu cầu hoàn" : undefined}
+                                onClick={() => setPending({ kind: "refund", d })}
+                              >
+                                <Undo2 className="w-3.5 h-3.5" /> {refundByDeposit.get(d.id)?.status === "REJECTED" ? "Yêu cầu hoàn lại 70%" : "Yêu cầu hoàn 70%"}
+                                {remaining(d.refundDeadlineAt) && (
+                                  <span className="inline-flex items-center gap-1 font-medium tabular-nums opacity-80">
+                                    · <Clock className="w-3 h-3" /> {remaining(d.refundDeadlineAt)}
+                                  </span>
+                                )}
+                              </ActionBtn>
+                            </>
                           )}
                           {acts.includes("HAND_OVER") && <ActionBtn primary onClick={() => setPending({ kind: "handover", d })}>Xác nhận đã nhận tiền</ActionBtn>}
                           {canWithdraw && (
                             <ActionBtn primary onClick={() => requestWithdraw(d)}>
-                              <Banknote className="w-3.5 h-3.5" /> Rút tiền
+                              <Banknote className="w-3.5 h-3.5" />
+                              {failedW
+                                ? "Tạo lệnh rút lại"
+                                : d.status === "REFUNDED"
+                                  ? `Yêu cầu rút 30% · ${vnd(ownerShareAfterRefund(d.amountVnd))}`
+                                  : "Yêu cầu rút tiền"}
                             </ActionBtn>
                           )}
+                          {role === "landlord" && d.status === "PAID" && !withdrawalByDeposit.has(d.id) && <LockedWithdrawButton d={d} block />}
+                          {onGoTab && (d.status === "REFUND_REQUESTED" || d.status === "REFUNDED") && (
+                            <ActionBtn primary={pillOverride?.label === "Chờ hoàn 70% người thuê"} onClick={() => onGoTab("refund")}>
+                              <Undo2 className="w-3.5 h-3.5" /> Xem ở tab Hoàn cọc
+                            </ActionBtn>
+                          )}
+                          {onGoTab && withdrawalByDeposit.has(d.id) || (onGoTab && failedWithdrawalByDeposit.has(d.id)) ? (
+                            <ActionBtn primary={withdrawalByDeposit.get(d.id)?.status === "PENDING"} onClick={() => onGoTab!("withdraw")}>
+                              <Banknote className="w-3.5 h-3.5" /> Xem ở tab Rút tiền
+                            </ActionBtn>
+                          ) : null}
+                          {role === "tenant" && (
                           <Link href={`/properties/${d.listingId}`} className="h-9 rounded-lg bg-zinc-200/70 dark:bg-zinc-700 text-[12.5px] font-semibold text-zinc-900 dark:text-white flex items-center justify-center gap-1.5 no-underline hover:bg-zinc-900 hover:text-white dark:hover:bg-white dark:hover:text-zinc-900 transition-colors">
                             Xem tin đăng <ArrowUpRight className="w-3.5 h-3.5" />
                           </Link>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -714,13 +1241,23 @@ export const DepositTable = ({ mode, role }: { mode: "deposit" | "refund" | "all
         <ConfirmDialog
           open
           onOpenChange={(o) => !o && setPending(null)}
-          title={CONFIRM[pending.kind].title}
+          title={
+            pending.kind === "withdraw" && pending.d.status === "REFUNDED" ? "Rút 30% tiền cọc còn lại?" : CONFIRM[pending.kind].title
+          }
           description={
             <>
               <span className="font-semibold text-zinc-800 dark:text-zinc-100">{pending.d.listingTitle}</span> ·{" "}
-              {vnd(pending.kind === "refund" ? Math.round(pending.d.amountVnd * 0.7) : pending.d.amountVnd)}
+              {vnd(
+                pending.kind === "refund"
+                  ? refundShare(pending.d.amountVnd)
+                  : pending.kind === "withdraw" && pending.d.status === "REFUNDED"
+                    ? ownerShareAfterRefund(pending.d.amountVnd)
+                    : pending.d.amountVnd,
+              )}
               <br />
-              {CONFIRM[pending.kind].desc}
+              {pending.kind === "withdraw" && pending.d.status === "REFUNDED"
+                ? `Người thuê đã được hoàn 70% (${vnd(refundShare(pending.d.amountVnd))}). Admin sẽ chuyển 30% còn lại về Tài khoản nhận tiền của bạn.`
+                : CONFIRM[pending.kind].desc}
               {pending.kind === "refund" && (
                 <div className="mt-3">
                   <BankReminder compact />
@@ -737,12 +1274,28 @@ export const DepositTable = ({ mode, role }: { mode: "deposit" | "refund" | "all
   );
 };
 
-const ActionBtn = ({ children, onClick, primary, danger }: { children: ReactNode; onClick: () => void; primary?: boolean; danger?: boolean }) => (
+const ActionBtn = ({
+  children,
+  onClick,
+  primary,
+  danger,
+  disabled,
+  title,
+}: {
+  children: ReactNode;
+  onClick: () => void;
+  primary?: boolean;
+  danger?: boolean;
+  disabled?: boolean;
+  title?: string;
+}) => (
   <button
     type="button"
     onClick={onClick}
+    disabled={disabled}
+    title={title}
     className={cn(
-      "h-9 rounded-lg text-[12.5px] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer",
+      "h-9 rounded-lg text-[12.5px] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent",
       primary && "bg-zinc-900 text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900",
       danger && "border border-rose-200 text-rose-600 hover:bg-rose-50 dark:border-rose-900/60 dark:text-rose-300",
     )}
@@ -770,7 +1323,7 @@ const TxAmount = ({ sign, amount }: { sign: 1 | -1 | 0; amount: number }) => (
   <span
     className={cn(
       "text-right text-[13.5px] font-bold tabular-nums",
-      sign > 0 ? "text-emerald-600 dark:text-emerald-400" : sign < 0 ? "text-zinc-900 dark:text-white" : "text-zinc-400",
+      sign > 0 ? MONEY_CLS.in : sign < 0 ? MONEY_CLS.out : MONEY_CLS.none,
     )}
   >
     {sign > 0 ? "+" : sign < 0 ? "−" : ""}
@@ -782,15 +1335,27 @@ export const TransactionTable = ({ role }: { role: "tenant" | "landlord" }) => {
   const { q, rows: base } = useTxRows(role);
   const [type, setType] = useState<"all" | WalletTxType>("all");
   const [kw, setKw] = useState("");
+  const [sort, setSort] = useState<DepositSort>("newest");
   const list = useMemo(() => {
     const k = kw.trim().toLowerCase();
-    return base.filter(
-      (t) =>
-        (type === "all" || t.type === type) &&
-        (!k || t.title?.toLowerCase().includes(k) || (t.depositId && shortId(t.depositId).toLowerCase().includes(k))),
-    );
-  }, [base, type, kw]);
-  const p = useTablePaging(list, `${type}|${kw}`);
+    return base
+      .filter(
+        (t) =>
+          (type === "all" || t.type === type) &&
+          (!k || t.title?.toLowerCase().includes(k) || (t.depositId && shortId(t.depositId).toLowerCase().includes(k))),
+      )
+      .sort((a, b) =>
+        sort === "amountDesc"
+          ? b.amountVnd - a.amountVnd
+          : sort === "amountAsc"
+            ? a.amountVnd - b.amountVnd
+            : sort === "oldest"
+              ? a.createdAt.localeCompare(b.createdAt)
+              : b.createdAt.localeCompare(a.createdAt),
+      );
+  }, [base, type, kw, sort]);
+  const p = useTablePaging(list, `${type}|${kw}|${sort}`);
+  // Chỉ các loại giao dịch đang có trong danh sách
   const types = Object.keys(TX_VIEW[role]) as WalletTxType[];
 
   return (
@@ -804,6 +1369,11 @@ export const TransactionTable = ({ role }: { role: "tenant" | "landlord" }) => {
             { value: "all", label: "Tất cả loại" },
             ...types.map((t) => ({ value: t, label: TX_VIEW[role][t]!.label })),
           ]}
+        />
+        <CustomSelect
+          value={sort}
+          onChange={(v) => setSort(v as DepositSort)}
+          options={DEPOSIT_SORT_OPTIONS.filter((o) => o.value !== "todo")}
         />
         <CustomSelect options={PAGE_SIZE_OPTIONS} value={String(p.pageSize)} onChange={(v) => p.setPageSize(Number(v))} />
       </Toolbar>

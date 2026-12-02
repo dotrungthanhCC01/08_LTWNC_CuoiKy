@@ -17,18 +17,6 @@ export const PageHeader = ({ title, desc, actions }: { title: string; desc?: str
   </div>
 );
 
-export const SampleBadge = ({ title = "BE chưa có API — số liệu minh họa" }: { title?: string }) => (
-  <span title={title} className="inline-flex h-6 items-center rounded-full bg-[#F0E5CE] px-2 text-[10.5px] font-semibold text-[#765A22] dark:bg-[#352C1A] dark:text-[#DCC28E] cursor-help">
-    Dữ liệu mẫu
-  </span>
-);
-
-export const LiveBadge = () => (
-  <span title="Dữ liệu thật từ BE" className="inline-flex h-6 items-center gap-1 rounded-full bg-[#DFE8DA] px-2 text-[10.5px] font-semibold text-[#3E5638] dark:bg-[#1F2A1C] dark:text-[#B7CCAD]">
-    <span className="h-1.5 w-1.5 rounded-full bg-current" /> API thật
-  </span>
-);
-
 export const Notice = ({ children }: { children: ReactNode }) => (
   <p className="flex items-start gap-2 rounded-2xl bg-secondary px-4 py-3 text-[12px] leading-relaxed text-muted-foreground">
     <Info className="mt-px h-4 w-4 shrink-0" />
@@ -43,7 +31,8 @@ export const Tabs = <K extends string>({
 }: {
   value: K;
   onChange: (k: K) => void;
-  items: { key: K; label: string; count?: number; alert?: boolean }[];
+  /** count: tổng số · todo: số việc cần xử lý (viên vàng) */
+  items: { key: K; label: string; count?: number; todo?: number; alert?: boolean }[];
 }) => (
   <div className="flex flex-wrap gap-2">
     {items.map((t) => (
@@ -61,10 +50,15 @@ export const Tabs = <K extends string>({
           <span
             className={cn(
               "min-w-5 rounded-full px-1.5 text-[11px] tabular-nums",
-              t.alert && t.count > 0 ? "bg-[#C9A253] text-[#121212]" : "opacity-60",
+              t.alert && !t.todo && t.count > 0 ? "bg-[#C9A253] text-[#121212]" : "opacity-60",
             )}
           >
             {t.count}
+          </span>
+        )}
+        {!!t.todo && (
+          <span title={`${t.todo} cần xử lý`} className="rounded-full bg-[#C9A253] px-1.5 text-[11px] font-semibold tabular-nums text-[#121212]">
+            {t.todo} cần xử lý
           </span>
         )}
       </button>

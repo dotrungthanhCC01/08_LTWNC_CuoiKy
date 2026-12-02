@@ -49,3 +49,20 @@ export const ReceiptViewer = ({
     </Dialog>
   );
 };
+
+/** Nút "Xem bill" mở hộp xem ảnh (dùng ở danh sách hoàn / rút của admin) */
+export const ReceiptButton = ({ url, title, label = "Xem bill đã gửi", className }: { url: string; title: string; label?: string; className?: string }) => {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className={className ?? "mt-2 inline-flex items-center gap-1 text-[12px] font-medium underline underline-offset-2 cursor-pointer"}
+      >
+        <FileText className="h-3.5 w-3.5" /> {label}
+      </button>
+      <ReceiptViewer url={url} title={title} open={open} onOpenChange={setOpen} />
+    </>
+  );
+};
