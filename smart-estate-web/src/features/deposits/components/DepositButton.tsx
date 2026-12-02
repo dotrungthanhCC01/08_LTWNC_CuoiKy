@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { ShieldCheck, Ban, CreditCard } from "lucide-react";
+import { ShieldCheck, Ban, CreditCard, CheckCircle2, Home } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useMyDeposits } from "@/features/rental/api/rental.api";
 import { rememberCheckout } from "@/features/deposits/lib/pendingCheckout";
 import type { CreatedDeposit } from "@/features/deposits/api/deposits.api";
@@ -32,8 +33,43 @@ export const DepositButton = ({ property, variant = "card", className }: Deposit
   const myHold = mine.data?.find((d) => d.listingId === property.id && d.status === "PENDING_PAYMENT" && d.checkoutUrl);
   // Giữ đơn đang thanh toán tiếp trong lúc hộp mở: trả tiền xong đơn hết "giữ chỗ" nhưng hộp vẫn hiện bước thành công
   const [resumed, setResumed] = useState<CreatedDeposit | null>(null);
+  const router = useRouter();
+  // Đơn của chính tôi trên tin này đã thanh toán / đang thuê → hiện trạng thái của tôi thay vì "Đã có người thuê"
+  const myDeal = mine.data?.find(
+    (d) => d.listingId === property.id && (d.status === "PAID" || d.status === "REFUND_REQUESTED" || d.status === "RELEASED" || d.status === "WITHDRAWN"),
+  );
 
   if (!canDeposit(property)) return null;
+
+  if (myDeal && !myHold && !open) {
+    const renting = myDeal.status === "RELEASED" || myDeal.status === "WITHDRAWN";
+    const label = renting
+      ? "Bạn đang thuê nhà này"
+      : myDeal.status === "REFUND_REQUESTED"
+        ? "Bạn đã yêu cầu hoàn cọc · Chờ xử lý"
+        : "Bạn đã đặt cọc · Chờ nhận phòng";
+    return (
+      <button
+        type="button"
+        onClick={(e) => {
+          // Nút nằm trong Link của card: không mở trang chi tiết
+          e.preventDefault();
+          e.stopPropagation();
+          router.push(renting ? "/my-properties" : "/payment");
+        }}
+        title={renting ? "Xem ở Quản lý Bất động sản" : "Xem đơn đặt cọc ở trang Thanh toán"}
+        className={cn(
+          "w-full flex items-center justify-center gap-2 font-bold transition-all cursor-pointer",
+          "bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm",
+          variant === "detail" ? "h-13 rounded-2xl text-[14.5px] shadow-md" : "h-10 rounded-xl text-[13px]",
+          className,
+        )}
+      >
+        {renting ? <Home className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
+        {label}
+      </button>
+    );
+  }
 
   if (myHold || (open && resumed))
     return (
