@@ -1,16 +1,9 @@
-import { useState, useRef } from "react";
-import { Search, SlidersHorizontal, X, Sparkles, Bell } from "lucide-react";
-import {
-  NotificationModal,
-  NOTIFICATION_UNREAD_COUNT,
-} from "@/features/dashboard/components/NotificationModal";
+import { Search, SlidersHorizontal, X } from "lucide-react";
 
 interface PropertySearchHeaderProps {
   keyword: string;
   onKeywordChange: (val: string) => void;
   activeFilterCount: number;
-  activeFilterSummary: string[];
-  onRemoveTag?: (tagKey: string) => void;
   onOpenFilterModal: () => void;
 }
 
@@ -18,12 +11,8 @@ export const PropertySearchHeader = ({
   keyword,
   onKeywordChange,
   activeFilterCount,
-  activeFilterSummary,
-  onRemoveTag: _onRemoveTag,
   onOpenFilterModal,
 }: PropertySearchHeaderProps) => {
-  const [notifOpen, setNotifOpen] = useState(false);
-  const bellRef = useRef<HTMLButtonElement>(null);
 
   return (
     <header className="sticky top-2 z-40 w-full mb-3 animate-in slide-in-from-top-4 duration-500">
@@ -55,27 +44,7 @@ export const PropertySearchHeader = ({
           </div>
         </div>
 
-        {/* Active Filter Tags Quick Bar (if any) */}
-        {activeFilterSummary.length > 0 && (
-          <div className="hidden lg:flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-xs shrink-0">
-            {activeFilterSummary.slice(0, 2).map((tag, idx) => (
-              <span
-                key={idx}
-                className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-extrabold bg-zinc-100/80 dark:bg-zinc-800/80 text-zinc-800 dark:text-zinc-200 border border-zinc-200/80 dark:border-zinc-700/80 shrink-0 shadow-xs"
-              >
-                <Sparkles className="w-3 h-3 text-amber-500 shrink-0" />
-                {tag}
-              </span>
-            ))}
-            {activeFilterSummary.length > 2 && (
-              <span className="px-2 py-0.5 rounded-full text-[10.5px] font-extrabold bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">
-                +{activeFilterSummary.length - 2}
-              </span>
-            )}
-          </div>
-        )}
-
-        {/* Right Action Buttons Group: Filter + Notification */}
+        {/* Nút bộ lọc */}
         <div className="flex items-center gap-2 shrink-0">
           {/* Filter Trigger Button */}
           <button
@@ -93,30 +62,8 @@ export const PropertySearchHeader = ({
             )}
           </button>
 
-          {/* Notification Bell Button — Màu sắc tương đồng bộ lọc, hiển thị bên phải bộ lọc */}
-          <button
-            ref={bellRef}
-            onClick={() => setNotifOpen((v) => !v)}
-            className="relative w-10.5 h-10.5 rounded-full bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 hover:scale-105 active:scale-95 flex items-center justify-center border border-zinc-800 dark:border-white/20 shadow-md transition-all group"
-            title="Thông báo hệ thống"
-          >
-            <Bell className="w-4 h-4 group-hover:rotate-12 transition-transform duration-300" />
-            
-            {NOTIFICATION_UNREAD_COUNT > 0 && (
-              <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center border-2 border-white dark:border-zinc-900 shadow-md animate-pulse">
-                {NOTIFICATION_UNREAD_COUNT}
-              </span>
-            )}
-          </button>
         </div>
       </div>
-
-      {/* Notification Dropdown Modal */}
-      <NotificationModal
-        open={notifOpen}
-        onClose={() => setNotifOpen(false)}
-        anchorRef={bellRef}
-      />
     </header>
   );
 };

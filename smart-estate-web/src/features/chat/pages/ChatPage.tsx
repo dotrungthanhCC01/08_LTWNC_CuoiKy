@@ -138,6 +138,15 @@ export const ChatPage = ({ variant }: { variant: ChatVariant }) => {
     );
   }, [scoped, filter, q, user?.id, isAdmin]);
   const selected = scoped.find((c) => c.id === selectedId) ?? null;
+
+  // Link "Nhắn tin" từ trang khác (vd /admin/chat?with=<userId> ở trang đặt cọc): mở hội thoại hỗ trợ của người đó.
+  // BE chỉ cho người dùng mở hội thoại hỗ trợ, admin không tự mở mới được → chưa có thì báo.
+  const withUserId = isAdmin && !selectedId ? searchParams.get("with") : null;
+  const withConv = withUserId ? scoped.find((c) => c.participants.some((p) => p.userId === withUserId)) : undefined;
+  const withMissing = !!withUserId && !isLoading && !withConv;
+  useEffect(() => {
+    if (withConv) router.replace(`${pathname}?c=${withConv.id}`);
+  }, [withConv, pathname, router]);
   // Đánh dấu đã đọc tất cả (RE.CHAT v1.4: admin đánh dấu hội thoại hỗ trợ chưa trả lời cũng được, BE thêm vào hội thoại)
   const unreadIds = scoped.filter((c) => c.unreadCount > 0).map((c) => c.id);
   const unreadTotal = scoped.reduce((sum, c) => sum + c.unreadCount, 0);
@@ -240,6 +249,11 @@ export const ChatPage = ({ variant }: { variant: ChatVariant }) => {
               </div>
             )}
             {listError && <p className="p-3 text-[12.5px] text-[#86402F]">{getErrorMessage(listError)}</p>}
+            {withMissing && (
+              <p className="p-3 text-[12.5px] text-amber-600 dark:text-amber-400">
+                Người này chưa gửi yêu cầu hỗ trợ nên chưa có hội thoại. Quản trị viên chỉ trả lời được khi họ nhắn trước.
+              </p>
+            )}
             {!isLoading && !listError && visible.length === 0 && (
               <p className="px-3 py-6 text-[13px] text-muted-foreground leading-relaxed">
                 {scoped.length === 0 ? EMPTY_HINT[variant] : "Không có hội thoại nào khớp."}

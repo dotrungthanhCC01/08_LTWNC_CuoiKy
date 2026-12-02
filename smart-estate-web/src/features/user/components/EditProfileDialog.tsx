@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { User, Mail, Phone, MapPin, Check } from "lucide-react";
+import { User, Mail, Phone, MapPin, Check, Loader2 } from "lucide-react";
+import { PHONE_RE } from "@/features/auth/api/auth.api";
+import { toast, toastError } from "@/lib/toast";
 import {
   Dialog,
   DialogHeader,
@@ -13,12 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import type { EditableProfile } from "@/features/auth/types/auth.types";
 import { CustomSelect } from "@/components/ui/select";
-import { VIETNAM_CITIES, OTHER_PROVINCES } from "@/features/properties/data/vietnamLocations";
-
-const CITY_OPTIONS = [...VIETNAM_CITIES.map((c) => c.name), ...OTHER_PROVINCES].map((name) => ({
-  value: name,
-  label: name,
-}));
+import { useCities, useDistricts } from "@/features/listings/api/listings.api";
 
 const parseAddress = (address: string) => {
   const parts = address.split(",").map((s) => s.trim()).filter(Boolean);
@@ -30,7 +27,8 @@ interface EditProfileDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initial: EditableProfile;
-  onSave: (data: EditableProfile) => void;
+  /** Họ tên, số điện thoại lưu lên BE (PATCH /users/me); lỗi ném ra để hiện trong hộp thoại */
+  onSave: (data: EditableProfile) => Promise<void>;
 }
 
 type Errors = Partial<Record<keyof EditableProfile, string>>;
@@ -38,9 +36,9 @@ type Errors = Partial<Record<keyof EditableProfile, string>>;
 const validate = (v: EditableProfile): Errors => {
   const e: Errors = {};
   if (!v.name.trim()) e.name = "Vui lòng nhập họ tên";
-  if (!/^\S+@\S+\.\S+$/.test(v.email.trim())) e.email = "Email không hợp lệ";
+  else if (v.name.trim().length > 200) e.name = "Họ tên tối đa 200 ký tự";
   const digits = (v.phone ?? "").replace(/\s/g, "");
-  if (digits && !/^0\d{9,10}$/.test(digits)) e.phone = "Số điện thoại gồm 10–11 số, bắt đầu bằng 0";
+  if (digits && !PHONE_RE.test(digits)) e.phone = "Số di động gồm 10 số, bắt đầu bằng 0";
   return e;
 };
 
@@ -64,10 +62,9 @@ const Field = ({
       <Icon className="w-4 h-4 text-zinc-400 shrink-0" />
       <input
         {...input}
-        className="flex-1 bg-transparent outline-none text-[14px] text-zinc-900 dark:text-white placeholder:text-zinc-400"
+        className="flex-1 bg-transparent outline-none text-[14px] text-zinc-900 dark:text-white placeholder:text-zinc-400 disabled:text-zinc-500 dark:disabled:text-zinc-400 disabled:cursor-not-allowed"
       />
     </div>
-    {error && <span className="mt-1 block text-[12px] text-rose-500">{error}</span>}
   </label>
 );
 
@@ -78,34 +75,51 @@ const EditProfileForm = ({
   onClose,
 }: {
   initial: EditableProfile;
-  onSave: (data: EditableProfile) => void;
+  onSave: (data: EditableProfile) => Promise<void>;
   onClose: () => void;
 }) => {
   const [values, setValues] = useState<EditableProfile>(initial);
   const [errors, setErrors] = useState<Errors>({});
+  const [saving, setSaving] = useState(false);
 
   // address lưu dạng "Quận, Tỉnh" → tách ra để điền sẵn 2 ô chọn
   const parsed = parseAddress(initial.address ?? "");
   const [city, setCity] = useState(parsed.city);
   const [district, setDistrict] = useState(parsed.district);
-  const districtOptions =
-    VIETNAM_CITIES.find((c) => c.name === city)?.districts.map((d) => ({ value: d.name, label: d.name })) ?? [];
+  // Tỉnh / quận lấy từ danh mục của BE (GET /cities, GET /districts?cityId=)
+  const cities = useCities();
+  const cityId = cities.data?.find((c) => c.name === city)?.id;
+  const districts = useDistricts(cityId);
+  const cityOptions = (cities.data ?? []).map((c) => ({ value: c.name, label: c.name }));
+  // Địa chỉ cũ có tỉnh ngoài danh mục BE → vẫn giữ để không mất dữ liệu
+  if (city && !cityOptions.some((o) => o.value === city)) cityOptions.push({ value: city, label: city });
+  const districtOptions = (districts.data ?? []).map((d) => ({ value: d.name, label: d.name }));
 
   const set = (key: keyof EditableProfile) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setValues((v) => ({ ...v, [key]: e.target.value }));
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const errs = validate(values);
     setErrors(errs);
-    if (Object.keys(errs).length > 0) return;
-    onSave({
-      name: values.name.trim(),
-      email: values.email.trim(),
-      phone: values.phone?.trim(),
-      address: city ? (district ? `${district}, ${city}` : city) : "",
-    });
-    onClose();
+    if (Object.keys(errs).length > 0) {
+      toast.error("Thông tin chưa hợp lệ", { description: Object.values(errs).join(" · ") });
+      return;
+    }
+    setSaving(true);
+    try {
+      await onSave({
+        name: values.name.trim(),
+        email: initial.email,
+        phone: (values.phone ?? "").replace(/\s/g, ""),
+        address: city ? (district ? `${district}, ${city}` : city) : "",
+      });
+      toast.success("Đã lưu thông tin cá nhân");
+      onClose();
+    } catch (err) {
+      toastError(err, "Không lưu được thông tin");
+      setSaving(false);
+    }
   };
 
   return (
@@ -120,21 +134,19 @@ const EditProfileForm = ({
 
       {/* overflow-visible: để danh sách của ô chọn khu vực không bị cắt trong khung cuộn */}
       <DialogContent className="space-y-4 overflow-visible max-h-none">
-        <Field icon={User} label="Họ và tên" value={values.name} onChange={set("name")} error={errors.name} />
+        <Field icon={User} label="Họ và tên" value={values.name} onChange={set("name")} error={errors.name} maxLength={200} />
         <div className="grid sm:grid-cols-2 gap-4">
-          <Field
-            icon={Mail}
-            label="Email"
-            type="email"
-            value={values.email}
-            onChange={set("email")}
-            error={errors.email}
-          />
+          {/* Email là tên đăng nhập, không đổi được */}
+          <div>
+            <Field icon={Mail} label="Email" type="email" value={values.email} readOnly disabled />
+            <span className="mt-1 block text-[11.5px] text-zinc-400">Email đăng nhập không thể thay đổi</span>
+          </div>
           <Field
             icon={Phone}
             label="Số điện thoại"
             inputMode="tel"
-            placeholder="0901 234 567"
+            placeholder="0912345678"
+            maxLength={12}
             value={values.phone ?? ""}
             onChange={set("phone")}
             error={errors.phone}
@@ -149,7 +161,7 @@ const EditProfileForm = ({
             <CustomSelect
               placement="top"
               placeholder="Chọn Tỉnh / Thành phố"
-              options={CITY_OPTIONS}
+              options={cityOptions}
               value={city}
               onChange={(v) => {
                 setCity(v);
@@ -158,7 +170,7 @@ const EditProfileForm = ({
             />
             <CustomSelect
               placement="top"
-              placeholder={districtOptions.length ? "Chọn Quận / Huyện" : "Không có dữ liệu quận/huyện"}
+              placeholder={districtOptions.length ? "Chọn Quận / Huyện" : city ? "Đang tải quận / huyện…" : "Chọn Tỉnh / Thành phố trước"}
               options={districtOptions}
               value={district}
               onChange={setDistrict}
@@ -177,9 +189,11 @@ const EditProfileForm = ({
         </button>
         <button
           type="submit"
-          className="inline-flex items-center gap-1.5 px-5 h-10 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-[13px] font-semibold shadow-md hover:-translate-y-px transition-all cursor-pointer"
+          disabled={saving}
+          className="inline-flex items-center gap-1.5 px-5 h-10 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-[13px] font-semibold shadow-md hover:-translate-y-px transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:translate-y-0"
         >
-          <Check className="w-4 h-4" /> Lưu thay đổi
+          {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+          {saving ? "Đang lưu..." : "Lưu thay đổi"}
         </button>
       </DialogFooter>
     </form>

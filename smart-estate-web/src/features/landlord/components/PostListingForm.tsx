@@ -8,12 +8,9 @@ import {
   Image as ImageIcon,
   X,
   Loader2,
-  AlertCircle,
   Crosshair,
   Sparkles,
   Ruler,
-  DoorOpen,
-  Plus,
   Info,
 } from "lucide-react";
 import { MapContainer, TileLayer, Marker, useMap, useMapEvents } from "react-leaflet";
@@ -21,30 +18,32 @@ import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { VIETNAM_CITIES } from "@/features/properties/data/vietnamLocations";
 import {
+  findCityGeometry,
+  findDistrictGeometry,
+  outerRingsLatLng,
+  useAdminBoundaries,
+  type AdminGeometry,
+} from "@/features/properties/lib/adminBoundaries";
+import {
+  AMENITY_LABEL,
+  BE_AMENITIES,
   LISTING_TYPE_LABEL,
+  MIN_RENT_PRICE_VND,
+  useCities,
   useCreateListing,
+  useDistricts,
   useUpdateListing,
-  type ListingInput,
+  type BeAmenity,
+  type BeListingKind,
   type BeListingType,
+  type ListingInput,
   type ManagedProperty,
 } from "@/features/listings/api/listings.api";
-import {
-  AMENITY_GROUPS,
-  BADGE_LABEL,
-  DIRECTION_LABEL,
-  POSTER_TYPE_LABEL,
-  ROOM_TYPE_LABEL,
-  getListingExtras,
-  saveListingExtras,
-  splitAmenities,
-  type Badge,
-  type Direction,
-  type ListingExtras,
-  type PosterType,
-  type RoomType,
-} from "@/features/landlord/lib/listingExtras";
-import { getErrorMessage } from "@/lib/axios";
+import { useAuth } from "@/features/auth/context/AuthContext";
+import { recordForReview } from "@/features/admin/api/admin.api";
+import { toast, toastError } from "@/lib/toast";
 import { cn } from "@/lib/utils";
+import { CustomSelect } from "@/components/ui/select";
 
 // Icon ghim mặc định của Leaflet (đường dẫn ảnh bị hỏng khi đóng gói)
 delete (L.Icon.Default.prototype as unknown as { _getIconUrl?: unknown })._getIconUrl;
@@ -54,22 +53,15 @@ L.Icon.Default.mergeOptions({
   shadowUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png",
 });
 
-// Ảnh: BE nhận tối đa 10 ảnh/tin → 5 ảnh chung (thư viện ảnh) + 5 ảnh theo phòng
-const MAX_TOTAL = 10;
-const MAX_GALLERY = 5;
+// Giới hạn ảnh của BE (LISTING_IMAGE_MAX_COUNT / _MAX_BYTES / _TYPES)
+const MAX_IMAGES = 10;
 const MAX_BYTES = 5 * 1024 * 1024;
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const DEPOSIT_RATE = 0.1;
 
 const inputCls =
-  "w-full px-3.5 h-11 rounded-xl border border-border bg-background text-[13.5px] text-foreground outline-none focus:border-foreground transition-colors placeholder:text-muted-foreground";
+  "w-full px-3.5 h-11 rounded-xl border border-border bg-background text-[13.5px] text-foreground outline-none focus:border-foreground transition-colors placeholder:text-muted-foreground disabled:opacity-60 disabled:cursor-not-allowed";
 const labelCls = "text-[12px] font-medium text-muted-foreground mb-1.5 flex items-center gap-1";
-
-/** ✦ = trường mở rộng, đang lưu tạm trên trình duyệt (BE chưa nhận) */
-const Mock = () => (
-  <span title="Lưu tạm trên trình duyệt — BE chưa hỗ trợ trường này" className="text-[#C9A253] cursor-help">
-    ✦
-  </span>
-);
 
 const Section = ({ icon: Icon, title, children }: { icon: typeof Home; title: string; children: React.ReactNode }) => (
   <section className="rounded-[20px] bg-card ring-1 ring-border/70 p-5 space-y-4">
@@ -80,12 +72,23 @@ const Section = ({ icon: Icon, title, children }: { icon: typeof Home; title: st
   </section>
 );
 
-const Chip = ({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) => (
+const Chip = ({
+  active,
+  onClick,
+  disabled,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  disabled?: boolean;
+  children: React.ReactNode;
+}) => (
   <button
     type="button"
     onClick={onClick}
+    disabled={disabled}
     className={cn(
-      "px-3 h-8 rounded-full text-[12px] font-medium border transition-colors cursor-pointer",
+      "px-3 h-8 rounded-full text-[12px] font-medium border transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50",
       active ? "bg-primary text-primary-foreground border-primary" : "bg-background border-border hover:border-foreground/40",
     )}
   >
@@ -106,14 +109,35 @@ const MapRecenter = ({ pos }: { pos: [number, number] }) => {
   return null;
 };
 
-const validImage = (f: File) => IMAGE_TYPES.includes(f.type) && f.size <= MAX_BYTES;
-const numOrUndef = (v: string) => (v === "" ? undefined : Number(v));
+/** 25000000 → "25.000.000" */
+const formatMoney = (n: number) => n.toLocaleString("vi-VN");
+/** Đọc nhanh: 25000000 → "25 triệu", 2500000000 → "2,5 tỷ" */
+const readMoney = (n: number) =>
+  n >= 1e9
+    ? `${(n / 1e9).toLocaleString("vi-VN", { maximumFractionDigits: 2 })} tỷ`
+    : n >= 1e6
+      ? `${(n / 1e6).toLocaleString("vi-VN", { maximumFractionDigits: 2 })} triệu`
+      : `${(n / 1e3).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} nghìn`;
 
-interface RoomDraft {
-  file: File;
-  roomType: RoomType;
-  name: string;
-}
+const validImage = (f: File) => IMAGE_TYPES.includes(f.type) && f.size <= MAX_BYTES;
+/** "" → null (xóa giá trị); số → số */
+const roomsOrNull = (v: string) => (v.trim() === "" ? null : Number(v));
+
+/** Tâm khung bao của một vùng ranh giới (GADM, khớp tỉnh/quận của BE) */
+const geometryCenter = (g: AdminGeometry): [number, number] => {
+  const pts = outerRingsLatLng(g).flat();
+  const lats = pts.map((p) => p[0]);
+  const lngs = pts.map((p) => p[1]);
+  return [(Math.min(...lats) + Math.max(...lats)) / 2, (Math.min(...lngs) + Math.max(...lngs)) / 2];
+};
+
+/** Tọa độ tâm cũ ở FE — chỉ dùng dự phòng khi chưa tải xong file ranh giới */
+const norm = (s: string) => s.toLowerCase().replace(/^(tp\.?|thành phố|tỉnh|quận|huyện|thị xã)\s*/u, "").trim();
+const fallbackCenter = (cityName?: string, districtName?: string): [number, number] | undefined => {
+  const city = VIETNAM_CITIES.find((c) => norm(c.name) === norm(cityName ?? ""));
+  const district = city?.districts.find((d) => norm(d.name) === norm(districtName ?? ""));
+  return district?.center ?? city?.center;
+};
 
 export interface PostListingResult {
   listing: ManagedProperty;
@@ -131,144 +155,110 @@ interface PostListingFormProps {
 }
 
 /**
- * Form đăng / sửa tin cho thuê — đủ trường theo `docs/listing-card-detail-spec.md`.
- * Trường BE đã có → gửi POST/PATCH /listings; trường ✦ → lưu tạm (listingExtras.ts) theo id tin.
+ * Form đăng / sửa tin — chỉ các trường BE nhận (CreateListingDto):
+ * loại tin, tiêu đề, mô tả, loại BĐS, giá, diện tích, số phòng, địa chỉ + tỉnh/quận (id), tiện ích (11 mã), tọa độ, ảnh.
+ * Tiền cọc BE tự tính 10% giá thuê.
  */
 export const PostListingForm = ({ onSuccess, onCancel, scrollBody, initial }: PostListingFormProps) => {
   const create = useCreateListing();
   const update = useUpdateListing();
+  const { user } = useAuth();
   const mutation = initial ? update : create;
-  const initialExtras = useMemo(() => (initial ? getListingExtras(initial.id) : null), [initial]);
   const existingImages = (initial?.images ?? []).filter((u) => !u.includes("listing-placeholder"));
 
-  // ── Thông tin cơ bản
+  // Chọn tỉnh / quận → bản đồ bay tới tâm vùng thật (đủ 79 quận/huyện của BE); chưa tải xong thì dùng tọa độ cũ
+  const boundaries = useAdminBoundaries();
+  const centerOf = (cityName?: string, districtName?: string): [number, number] | undefined => {
+    const g = findDistrictGeometry(boundaries.data, cityName, districtName) ?? findCityGeometry(boundaries.data, cityName);
+    return g ? geometryCenter(g) : fallbackCenter(cityName, districtName);
+  };
+
+  const [listingType, setListingType] = useState<BeListingKind>(initial?.listingType ?? "RENT");
   const [title, setTitle] = useState(initial?.title ?? "");
-  const [tagline, setTagline] = useState(initialExtras?.tagline ?? "");
-  const [propertyType, setPropertyType] = useState<BeListingType | "">(initial?.propertyType ?? "");
-  const [posterType, setPosterType] = useState<PosterType>(initialExtras?.posterType ?? "OWNER");
-  const [badges, setBadges] = useState<Badge[]>(initialExtras?.badges ?? []);
   const [description, setDescription] = useState(initial?.description ?? "");
-  // ── Thông số
+  const [propertyType, setPropertyType] = useState<BeListingType | "">(initial?.propertyType ?? "");
   const [area, setArea] = useState(initial ? String(initial.area) : "");
-  const [bedrooms, setBedrooms] = useState(initialExtras?.bedrooms != null ? String(initialExtras.bedrooms) : "");
-  const [bathrooms, setBathrooms] = useState(initialExtras?.bathrooms != null ? String(initialExtras.bathrooms) : "");
-  const [parking, setParking] = useState(initialExtras?.parking != null ? String(initialExtras.parking) : "");
-  const [direction, setDirection] = useState<Direction | "">(initialExtras?.direction ?? "");
-  // ── Giá & vị trí
+  const [bedrooms, setBedrooms] = useState(initial?.bedrooms != null ? String(initial.bedrooms) : "");
+  const [bathrooms, setBathrooms] = useState(initial?.bathrooms != null ? String(initial.bathrooms) : "");
   const [price, setPrice] = useState(initial ? String(initial.priceVnd) : "");
-  const [deposit, setDeposit] = useState(initial ? String(initial.depositAmountVnd) : "");
-  const [city, setCity] = useState(initial?.city ?? "Hà Nội");
-  const [district, setDistrict] = useState(initial?.district ?? "");
-  const [ward, setWard] = useState(initialExtras?.ward ?? "");
+  const [pickedCityId, setCityId] = useState(initial?.cityId ?? "");
+  const [districtId, setDistrictId] = useState(initial?.districtId ?? "");
   const [address, setAddress] = useState(initial?.address ?? "");
-  const [addressNote, setAddressNote] = useState(initialExtras?.addressNote ?? "");
   const [pos, setPos] = useState<[number, number]>(() =>
-    initial ? [initial.lat, initial.lng] : (VIETNAM_CITIES.find((c) => c.name === "Hà Nội")?.center ?? [21.0285, 105.8542]),
+    initial ? [initial.lat, initial.lng] : (centerOf("Hà Nội") ?? [21.0285, 105.8542]),
   );
-  // ── Tiện ích (gồm cả mã BE và mã mở rộng)
-  const [amenities, setAmenities] = useState<string[]>(() => [...(initial?.amenityCodes ?? []), ...(initialExtras?.extraAmenities ?? [])]);
-  // ── Ảnh
+  const [amenities, setAmenities] = useState<BeAmenity[]>(initial?.amenityCodes ?? []);
   const [files, setFiles] = useState<File[]>([]);
-  const [rooms, setRooms] = useState<RoomDraft[]>([]);
-  const [fileError, setFileError] = useState<string | null>(null);
-  const [formError, setFormError] = useState<string | null>(null);
 
-  const roomSlots = MAX_TOTAL - existingImages.length - files.length;
-  const gallerySlots = Math.min(MAX_GALLERY, MAX_TOTAL - existingImages.length - rooms.length) - files.length;
+  const cities = useCities();
+  // Tin mới chưa chọn tỉnh → mặc định Hà Nội (tính từ danh mục, không set state trong effect)
+  const cityId = pickedCityId || (initial ? "" : (cities.data?.find((c) => c.name === "Hà Nội")?.id ?? cities.data?.[0]?.id ?? ""));
+  const districts = useDistricts(cityId || undefined);
 
-  const cityData = VIETNAM_CITIES.find((c) => c.name === city);
-  const districtData = cityData?.districts.find((d) => d.name === district);
-  const districtOptions = [
-    ...(cityData?.districts.map((d) => d.name) ?? []),
-    ...(initial && !cityData?.districts.some((d) => d.name === initial.district) ? [initial.district] : []),
-  ];
+  const slots = MAX_IMAGES - existingImages.length - files.length;
+  const priceVnd = Number(price) || 0;
+  const deposit = listingType === "RENT" ? Math.round(priceVnd * DEPOSIT_RATE) : null;
 
   const previews = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files]);
   useEffect(() => () => previews.forEach(URL.revokeObjectURL), [previews]);
-  const roomPreviews = useMemo(() => rooms.map((r) => URL.createObjectURL(r.file)), [rooms]);
-  useEffect(() => () => roomPreviews.forEach(URL.revokeObjectURL), [roomPreviews]);
-
-  const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
   const addFiles = (list: FileList | null) => {
     if (!list) return;
     const picked = Array.from(list);
     const bad = picked.find((f) => !validImage(f));
-    setFileError(bad ? `“${bad.name}” không hợp lệ: chỉ nhận JPG, PNG, WEBP tối đa 5 MB.` : null);
-    setFiles((prev) => [...prev, ...picked.filter(validImage)].slice(0, prev.length + Math.max(0, gallerySlots)));
-  };
-
-  const addRoom = (list: FileList | null) => {
-    const f = list?.[0];
-    if (!f) return;
-    if (!validImage(f)) return setFileError(`“${f.name}” không hợp lệ: chỉ nhận JPG, PNG, WEBP tối đa 5 MB.`);
-    setFileError(null);
-    setRooms((prev) => [...prev, { file: f, roomType: "BEDROOM", name: "" }]);
+    if (bad) toast.error("Ảnh không hợp lệ", { description: `“${bad.name}”: chỉ nhận JPG, PNG, WEBP tối đa 5 MB.` });
+    setFiles((prev) => [...prev, ...picked.filter(validImage)].slice(0, prev.length + Math.max(0, slots)));
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setFormError(null);
-    const priceVnd = Number(price);
-    const depositVnd = Number(deposit || price);
-    if (title.trim().length < 5) return setFormError("Tiêu đề cần ít nhất 5 ký tự.");
-    if (!propertyType) return setFormError("Chọn loại BĐS.");
-    if (!district) return setFormError("Chọn quận / huyện.");
-    if (!(priceVnd > 0) || !(depositVnd > 0)) return setFormError("Giá thuê và tiền cọc phải lớn hơn 0.");
-    if (rooms.some((r) => !r.name.trim())) return setFormError("Đặt tên cho từng ảnh phòng (vd. Góc ngủ & bàn học).");
+    const fail = (title: string, description?: string) => void toast.error(title, { description });
+    if (title.trim().length < 5) return fail("Tiêu đề quá ngắn", "Tiêu đề cần 5–200 ký tự.");
+    if (!propertyType) return fail("Chưa chọn loại BĐS");
+    if (!cityId || !districtId) return fail("Chưa chọn khu vực", "Chọn tỉnh / thành và quận / huyện.");
+    if (!address.trim()) return fail("Chưa nhập địa chỉ cụ thể");
+    if (!(Number(area) > 0)) return fail("Diện tích phải lớn hơn 0");
+    if (!(priceVnd > 0)) return fail("Giá phải lớn hơn 0");
+    if (listingType === "RENT" && priceVnd < MIN_RENT_PRICE_VND)
+      return fail("Giá thuê quá thấp", `Giá thuê tối thiểu ${MIN_RENT_PRICE_VND.toLocaleString("vi-VN")} ₫/tháng.`);
 
-    const { be: beAmenities, extra: extraAmenities } = splitAmenities(amenities);
     const input: ListingInput = {
       title: title.trim(),
       description: description.trim() || undefined,
       propertyType,
       priceVnd,
-      depositAmountVnd: depositVnd,
       areaM2: Number(area),
+      bedrooms: roomsOrNull(bedrooms),
+      bathrooms: roomsOrNull(bathrooms),
       address: address.trim(),
-      district,
-      city,
-      amenities: beAmenities,
+      cityId,
+      districtId,
+      amenities,
       lat: pos[0],
       lng: pos[1],
     };
 
-    // Ảnh chung tải trước, ảnh phòng tải sau → biết vị trí từng ảnh phòng trong images[] của BE
-    const uploads = [...files, ...rooms.map((r) => r.file)];
-    const roomOffset = existingImages.length + files.length;
-    const extras: ListingExtras = {
-      tagline: tagline.trim() || undefined,
-      posterType,
-      badges,
-      bedrooms: numOrUndef(bedrooms),
-      bathrooms: numOrUndef(bathrooms),
-      parking: numOrUndef(parking),
-      direction: direction || undefined,
-      ward: ward.trim() || undefined,
-      addressNote: addressNote.trim() || undefined,
-      extraAmenities,
-      roomImages: [
-        ...(initialExtras?.roomImages ?? []),
-        ...rooms.map((r, i) => ({ position: roomOffset + i, roomType: r.roomType, name: r.name.trim() })),
-      ],
-    };
     const done = (result: PostListingResult) => {
-      saveListingExtras(result.listing.id, extras);
+      if (user) recordForReview(result.listing, { id: user.id, fullName: user.name, email: user.email });
+      if (result.failedImages.length)
+        toast.warning("Một số ảnh chưa tải lên được", { description: result.failedImages.join(", ") });
       onSuccess(result);
     };
+    const onError = (err: unknown) => toastError(err, initial ? "Không lưu được tin" : "Không đăng được tin");
 
     if (initial) {
-      // Chỉ gửi lên BE trường đã đổi; trường ✦ luôn lưu tạm
+      // PATCH chỉ gửi trường đã đổi (không gửi listingType — BE không cho sửa)
       const before: ListingInput = {
         title: initial.title,
         description: initial.description || undefined,
         propertyType: initial.propertyType,
         priceVnd: initial.priceVnd,
-        depositAmountVnd: initial.depositAmountVnd,
         areaM2: initial.area,
+        bedrooms: initial.bedrooms,
+        bathrooms: initial.bathrooms,
         address: initial.address,
-        district: initial.district,
-        city: initial.city,
+        cityId: initial.cityId,
+        districtId: initial.districtId,
         amenities: initial.amenityCodes,
         lat: initial.lat,
         lng: initial.lng,
@@ -278,14 +268,19 @@ export const PostListingForm = ({ onSuccess, onCancel, scrollBody, initial }: Po
           .filter((k) => JSON.stringify(input[k]) !== JSON.stringify(before[k]))
           .map((k) => [k, input[k]]),
       ) as Partial<ListingInput>;
-      update.mutate({ id: initial.id, changes, files: uploads }, { onSuccess: done });
+      // BE bắt cặp: đổi tỉnh/quận thì gửi cả hai; đổi tọa độ thì gửi cả lat, lng
+      if ("cityId" in changes || "districtId" in changes) Object.assign(changes, { cityId, districtId });
+      if ("lat" in changes || "lng" in changes) Object.assign(changes, { lat: pos[0], lng: pos[1] });
+      // Tin mới tạo không có số phòng: bỏ null không đổi
+      if (changes.bedrooms === null && initial.bedrooms == null) delete changes.bedrooms;
+      if (changes.bathrooms === null && initial.bathrooms == null) delete changes.bathrooms;
+      if (!Object.keys(changes).length && !files.length) return fail("Chưa có thay đổi nào");
+      update.mutate({ id: initial.id, changes, files }, { onSuccess: done, onError });
       return;
     }
 
-    create.mutate({ input, files: uploads }, { onSuccess: done });
+    create.mutate({ input: { ...input, listingType }, files }, { onSuccess: done, onError });
   };
-
-  const error = formError ?? (mutation.isError ? getErrorMessage(mutation.error) : null);
 
   return (
     <form onSubmit={handleSubmit} className={cn(scrollBody && "flex min-h-0 flex-1 flex-col")}>
@@ -293,11 +288,11 @@ export const PostListingForm = ({ onSuccess, onCancel, scrollBody, initial }: Po
         <p className="flex items-start gap-2 rounded-2xl bg-secondary px-4 py-3 text-[12px] leading-relaxed text-muted-foreground">
           <Info className="w-4 h-4 shrink-0 mt-px" />
           <span>
-            Trường có dấu <Mock /> đang <b>lưu tạm trên trình duyệt</b> (BE chưa hỗ trợ). Các trường còn lại được lưu lên hệ thống.
+            Tin mới cần quản trị viên <b>duyệt</b> trước khi hiển thị.
             {initial && (
               <>
                 {" "}
-                Sửa <b>tiêu đề, mô tả, loại, địa chỉ, vị trí</b> hoặc <b>thêm ảnh</b> → tin về <b>Chờ duyệt</b>, admin duyệt lại mới hiển thị.
+                Sửa <b>tiêu đề, mô tả, loại, địa chỉ, vị trí</b> hoặc <b>thêm ảnh</b> → tin về <b>Chờ duyệt</b>; chỉ sửa giá, diện tích, số phòng, tiện ích thì giữ trạng thái duyệt.
               </>
             )}
           </span>
@@ -306,105 +301,57 @@ export const PostListingForm = ({ onSuccess, onCancel, scrollBody, initial }: Po
         {/* ── Thông tin cơ bản ── */}
         <Section icon={Home} title="Thông tin cơ bản">
           <div>
-            <label className={labelCls}>Loại tin</label>
+            <label className={labelCls}>Loại tin {initial && "(không sửa được sau khi đăng)"}</label>
             <div className="flex gap-2">
-              <Chip active onClick={() => {}}>Cho thuê</Chip>
-              <span title="BE hiện chỉ hỗ trợ tin cho thuê" className="px-3 h-8 rounded-full text-[12px] font-medium border border-dashed border-border text-muted-foreground flex items-center cursor-not-allowed">
-                Cần bán (chờ BE)
-              </span>
-            </div>
-          </div>
-          <div>
-            <label className={labelCls}>Tiêu đề tin đăng * (5–200 ký tự)</label>
-            <input required minLength={5} maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="VD: Studio hiện đại gần ĐH Quốc Gia" className={inputCls} />
-          </div>
-          <div>
-            <label className={labelCls}>
-              Câu giới thiệu ngắn <Mock /> <span className="ml-auto tabular-nums">{tagline.length}/120</span>
-            </label>
-            <input maxLength={120} value={tagline} onChange={(e) => setTagline(e.target.value)} placeholder="VD: Phòng Studio full nội thất, giờ giấc tự do" className={inputCls} />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className={labelCls}>Loại BĐS *</label>
-              <select required value={propertyType} onChange={(e) => setPropertyType(e.target.value as BeListingType)} className={cn(inputCls, "cursor-pointer")}>
-                <option value="">Chọn loại...</option>
-                {(Object.keys(LISTING_TYPE_LABEL) as BeListingType[]).map((t) => (
-                  <option key={t} value={t}>
-                    {LISTING_TYPE_LABEL[t]}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className={labelCls}>
-                Nguồn đăng <Mock />
-              </label>
-              <select value={posterType} onChange={(e) => setPosterType(e.target.value as PosterType)} className={cn(inputCls, "cursor-pointer")}>
-                {(Object.keys(POSTER_TYPE_LABEL) as PosterType[]).map((t) => (
-                  <option key={t} value={t}>
-                    {POSTER_TYPE_LABEL[t]}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-          <div>
-            <label className={labelCls}>
-              Nhãn tin <Mock />
-            </label>
-            <div className="flex flex-wrap gap-2">
-              {(Object.keys(BADGE_LABEL) as Badge[]).map((b) => (
-                <Chip key={b} active={badges.includes(b)} onClick={() => setBadges((prev) => toggle(prev, b))}>
-                  {BADGE_LABEL[b]}
+              {([
+                ["RENT", "Cho thuê"],
+                ["SALE", "Cần bán"],
+              ] as const).map(([k, label]) => (
+                <Chip key={k} active={listingType === k} disabled={!!initial} onClick={() => setListingType(k)}>
+                  {label}
                 </Chip>
               ))}
             </div>
           </div>
           <div>
-            <label className={labelCls}>Mô tả bất động sản</label>
+            <label className={labelCls}>
+              Tiêu đề tin đăng * <span className="ml-auto tabular-nums">{title.length}/200</span>
+            </label>
+            <input required minLength={5} maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="VD: Studio hiện đại gần ĐH Quốc Gia" className={inputCls} />
+          </div>
+          <div>
+            <label className={labelCls}>Loại BĐS *</label>
+            <div className="flex flex-wrap gap-2">
+              {(Object.keys(LISTING_TYPE_LABEL) as BeListingType[]).map((t) => (
+                <Chip key={t} active={propertyType === t} onClick={() => setPropertyType(t)}>
+                  {LISTING_TYPE_LABEL[t]}
+                </Chip>
+              ))}
+            </div>
+          </div>
+          <div>
+            <label className={labelCls}>
+              Mô tả bất động sản <span className="ml-auto tabular-nums">{description.length}/5000</span>
+            </label>
             <textarea rows={4} maxLength={5000} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Mô tả về phòng, nội thất, vị trí, tiện ích xung quanh..." className={cn(inputCls, "h-auto py-2.5 resize-none")} />
           </div>
         </Section>
 
         {/* ── Thông số ── */}
         <Section icon={Ruler} title="Thông số">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-3 gap-3">
             <div>
               <label className={labelCls}>Diện tích (m²) *</label>
-              <input required type="number" step="0.1" min="0.1" value={area} onChange={(e) => setArea(e.target.value)} placeholder="28" className={inputCls} />
+              <input required type="number" step="0.01" min="0.01" value={area} onChange={(e) => setArea(e.target.value)} placeholder="28" className={inputCls} />
             </div>
             <div>
-              <label className={labelCls}>
-                Phòng ngủ <Mock />
-              </label>
+              <label className={labelCls}>Phòng ngủ</label>
               <input type="number" min="0" max="50" value={bedrooms} onChange={(e) => setBedrooms(e.target.value)} placeholder="0 = studio" className={inputCls} />
             </div>
             <div>
-              <label className={labelCls}>
-                Phòng tắm <Mock />
-              </label>
+              <label className={labelCls}>Phòng tắm</label>
               <input type="number" min="0" max="50" value={bathrooms} onChange={(e) => setBathrooms(e.target.value)} placeholder="1" className={inputCls} />
             </div>
-            <div>
-              <label className={labelCls}>
-                Chỗ để xe <Mock />
-              </label>
-              <input type="number" min="0" max="100" value={parking} onChange={(e) => setParking(e.target.value)} placeholder="1" className={inputCls} />
-            </div>
-          </div>
-          <div className="sm:w-1/2">
-            <label className={labelCls}>
-              Hướng nhà <Mock />
-            </label>
-            <select value={direction} onChange={(e) => setDirection(e.target.value as Direction | "")} className={cn(inputCls, "cursor-pointer")}>
-              <option value="">Không rõ</option>
-              {(Object.keys(DIRECTION_LABEL) as Direction[]).map((d) => (
-                <option key={d} value={d}>
-                  {DIRECTION_LABEL[d]}
-                </option>
-              ))}
-            </select>
           </div>
         </Section>
 
@@ -412,87 +359,75 @@ export const PostListingForm = ({ onSuccess, onCancel, scrollBody, initial }: Po
         <Section icon={DollarSign} title="Giá & vị trí">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={labelCls}>Giá thuê / tháng (₫) *</label>
-              <input required type="number" min="1" step="1000" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="4200000" className={inputCls} />
+              <label className={labelCls}>{listingType === "RENT" ? "Giá thuê / tháng *" : "Giá bán *"}</label>
+              {/* Ô tiền: hiện "200.000 đ" khi gõ; state `price` chỉ giữ chữ số, gửi BE số nguyên */}
+              <div className="relative">
+                <input
+                  required
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={19}
+                  value={price ? formatMoney(Number(price)) : ""}
+                  onChange={(e) => setPrice(e.target.value.replace(/\D/g, "").replace(/^0+/, ""))}
+                  placeholder={listingType === "RENT" ? "Tối thiểu 500.000" : "2.500.000.000"}
+                  className={cn(inputCls, "pr-9 tabular-nums")}
+                />
+                <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[13.5px] text-muted-foreground">đ</span>
+              </div>
+              {priceVnd > 0 && <p className="mt-1 text-[11.5px] text-muted-foreground">≈ {readMoney(priceVnd)}</p>}
             </div>
             <div>
-              <label className={labelCls}>Tiền cọc (₫)</label>
-              <input type="number" min="1" step="1000" value={deposit} onChange={(e) => setDeposit(e.target.value)} placeholder={price ? `Mặc định 1 tháng (${Number(price).toLocaleString("vi-VN")})` : "8400000"} className={inputCls} />
-            </div>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className={labelCls}>Tỉnh / Thành phố *</label>
-              <select
-                value={city}
-                onChange={(e) => {
-                  const c = VIETNAM_CITIES.find((x) => x.name === e.target.value);
-                  setCity(e.target.value);
-                  setDistrict("");
-                  setWard("");
-                  if (c) setPos(c.center);
-                }}
-                className={cn(inputCls, "cursor-pointer")}
-              >
-                {VIETNAM_CITIES.map((c) => (
-                  <option key={c.code} value={c.name}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className={labelCls}>Quận / Huyện *</label>
-              <select
-                required
-                value={district}
-                onChange={(e) => {
-                  const d = cityData?.districts.find((x) => x.name === e.target.value);
-                  setDistrict(e.target.value);
-                  setWard("");
-                  if (d) setPos(d.center);
-                }}
-                className={cn(inputCls, "cursor-pointer")}
-              >
-                <option value="">Chọn quận...</option>
-                {districtOptions.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className={labelCls}>
-                Phường / Xã <Mock />
-              </label>
-              {districtData?.wards.length ? (
-                <select value={ward} onChange={(e) => setWard(e.target.value)} className={cn(inputCls, "cursor-pointer")}>
-                  <option value="">Chọn phường...</option>
-                  {districtData.wards.map((w) => (
-                    <option key={w.code} value={w.name}>
-                      {w.name}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <input maxLength={100} value={ward} onChange={(e) => setWard(e.target.value)} placeholder="VD: Phường Linh Trung" className={inputCls} />
-              )}
+              <label className={labelCls}>Tiền cọc (hệ thống tự tính 10%)</label>
+              <div className={cn(inputCls, "flex items-center justify-between bg-secondary tabular-nums")}>
+                {deposit == null ? (
+                  <span>Tin bán không nhận đặt cọc</span>
+                ) : (
+                  <>
+                    <span>{deposit > 0 ? formatMoney(deposit) : "0"}</span>
+                    <span className="text-muted-foreground">đ</span>
+                  </>
+                )}
+              </div>
+              {deposit != null && deposit > 0 && <p className="mt-1 text-[11.5px] text-muted-foreground">≈ {readMoney(deposit)}</p>}
             </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className={labelCls}>
-                <MapPin size={11} /> Địa chỉ cụ thể * (số nhà, đường)
-              </label>
-              <input required maxLength={300} value={address} onChange={(e) => setAddress(e.target.value)} placeholder="VD: Đường số 6" className={inputCls} />
+              <label className={labelCls}>Tỉnh / Thành phố *</label>
+              <CustomSelect
+                placement="auto"
+                value={cityId}
+                placeholder={cities.isLoading ? "Đang tải..." : "Chọn tỉnh..."}
+                onChange={(v) => {
+                  setCityId(v);
+                  setDistrictId("");
+                  const c = centerOf(cities.data?.find((x) => x.id === v)?.name);
+                  if (c) setPos(c);
+                }}
+                options={(cities.data ?? []).map((c) => ({ value: c.id, label: c.name }))}
+              />
             </div>
             <div>
-              <label className={labelCls}>
-                Mốc gần đó <Mock />
-              </label>
-              <input maxLength={120} value={addressNote} onChange={(e) => setAddressNote(e.target.value)} placeholder="VD: Cạnh KTX Khu B ĐHQG" className={inputCls} />
+              <label className={labelCls}>Quận / Huyện *</label>
+              <CustomSelect
+                placement="auto"
+                value={districtId}
+                placeholder={!cityId ? "Chọn tỉnh trước" : districts.isLoading ? "Đang tải..." : "Chọn quận..."}
+                onChange={(v) => {
+                  setDistrictId(v);
+                  const cityName = cities.data?.find((x) => x.id === cityId)?.name;
+                  const c = centerOf(cityName, districts.data?.find((x) => x.id === v)?.name);
+                  if (c) setPos(c);
+                }}
+                options={(districts.data ?? []).map((d) => ({ value: d.id, label: d.name }))}
+              />
             </div>
+          </div>
+          <div>
+            <label className={labelCls}>
+              <MapPin size={11} /> Địa chỉ cụ thể * (số nhà, ngõ, đường, phường)
+            </label>
+            <input required maxLength={300} value={address} onChange={(e) => setAddress(e.target.value)} placeholder="VD: Ngõ 12 Phố Vọng, Phường Đồng Tâm" className={inputCls} />
           </div>
           <div>
             <label className={labelCls}>
@@ -510,46 +445,38 @@ export const PostListingForm = ({ onSuccess, onCancel, scrollBody, initial }: Po
           </div>
         </Section>
 
-        {/* ── Tiện ích & Đặc quyền ── */}
-        <Section icon={Sparkles} title={`Tiện ích & Đặc quyền (${amenities.length})`}>
-          <p className="-mt-2 text-[11.5px] text-muted-foreground">
-            Tiện ích có <Mock /> lưu tạm; 11 tiện ích còn lại được lưu lên hệ thống.
-          </p>
-          {AMENITY_GROUPS.map((g) => (
-            <div key={g.group}>
-              <p className="mb-2 text-[11.5px] font-semibold uppercase tracking-wider text-muted-foreground">{g.group}</p>
-              <div className="flex flex-wrap gap-2">
-                {g.items.map((a) => (
-                  <Chip key={a.code} active={amenities.includes(a.code)} onClick={() => setAmenities((prev) => toggle(prev, a.code))}>
-                    {a.label}
-                    {!a.be && <span className="ml-1 text-[#C9A253]">✦</span>}
-                  </Chip>
-                ))}
-              </div>
-            </div>
-          ))}
+        {/* ── Tiện ích (11 mã BE) ── */}
+        <Section icon={Sparkles} title={`Tiện ích (${amenities.length}/${BE_AMENITIES.length})`}>
+          <div className="flex flex-wrap gap-2">
+            {BE_AMENITIES.map((code) => (
+              <Chip
+                key={code}
+                active={amenities.includes(code)}
+                onClick={() => setAmenities((prev) => (prev.includes(code) ? prev.filter((x) => x !== code) : [...prev, code]))}
+              >
+                {AMENITY_LABEL[code]}
+              </Chip>
+            ))}
+          </div>
         </Section>
 
         {/* ── Hình ảnh ── */}
-        <Section icon={ImageIcon} title={`Thư viện ảnh (${files.length}/${MAX_GALLERY} ảnh mới)`}>
-          {existingImages.length > 0 && (
-            <div>
-              <p className="mb-2 text-[11.5px] text-muted-foreground">Ảnh đã có ({existingImages.length})</p>
-              <div className="grid grid-cols-5 gap-2">
-                {existingImages.map((src) => (
-                  <div key={src} className="aspect-square rounded-xl overflow-hidden bg-secondary ring-1 ring-border">
-                    <img src={src} alt="" className="w-full h-full object-cover" />
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-          {files.length > 0 && (
+        <Section icon={ImageIcon} title={`Hình ảnh (${existingImages.length + files.length}/${MAX_IMAGES})`}>
+          {(existingImages.length > 0 || files.length > 0) && (
             <div className="grid grid-cols-5 gap-2">
+              {existingImages.map((src, i) => (
+                <div key={src} className="relative aspect-square rounded-xl overflow-hidden bg-secondary ring-1 ring-border">
+                  <img src={src} alt="" className="w-full h-full object-cover" />
+                  {i === 0 && <span className="absolute bottom-1 left-1 px-1.5 rounded bg-black/60 text-white text-[9px] font-semibold">Ảnh bìa</span>}
+                </div>
+              ))}
               {previews.map((src, i) => (
                 <div key={src} className="relative aspect-square rounded-xl overflow-hidden bg-secondary">
                   <img src={src} alt="" className="w-full h-full object-cover" />
-                  {i === 0 && !existingImages.length && <span className="absolute bottom-1 left-1 px-1.5 rounded bg-black/60 text-white text-[9px] font-semibold">Ảnh bìa</span>}
+                  {i === 0 && !existingImages.length && (
+                    <span className="absolute bottom-1 left-1 px-1.5 rounded bg-black/60 text-white text-[9px] font-semibold">Ảnh bìa</span>
+                  )}
+                  <span className="absolute top-1 left-1 px-1.5 rounded bg-emerald-600/90 text-white text-[9px] font-semibold">Mới</span>
                   <button
                     type="button"
                     onClick={() => setFiles((prev) => prev.filter((_, j) => j !== i))}
@@ -562,7 +489,7 @@ export const PostListingForm = ({ onSuccess, onCancel, scrollBody, initial }: Po
               ))}
             </div>
           )}
-          {gallerySlots > 0 && (
+          {slots > 0 && (
             <label className="block border-2 border-dashed border-border rounded-xl p-5 text-center hover:border-foreground/40 transition-colors cursor-pointer">
               <input
                 type="file"
@@ -576,82 +503,14 @@ export const PostListingForm = ({ onSuccess, onCancel, scrollBody, initial }: Po
               />
               <ImageIcon size={20} className="text-muted-foreground mx-auto mb-1.5" />
               <p className="text-[13px]">
-                <span className="font-semibold underline underline-offset-2">Chọn ảnh</span> — còn {gallerySlots} ảnh
+                <span className="font-semibold underline underline-offset-2">Chọn ảnh</span> — còn {slots} ảnh
               </p>
-              <p className="text-[11px] text-muted-foreground mt-0.5">Tối đa {MAX_GALLERY} ảnh chung · JPG, PNG, WEBP · mỗi ảnh 5 MB · ảnh đầu là ảnh bìa</p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">
+                Tối đa {MAX_IMAGES} ảnh/tin · JPG, PNG, WEBP · mỗi ảnh 5 MB · ảnh đầu là ảnh bìa
+              </p>
             </label>
           )}
         </Section>
-
-        <Section icon={DoorOpen} title={`Không gian thực tế các phòng (${rooms.length + (initialExtras?.roomImages.length ?? 0)})`}>
-          <p className="-mt-2 text-[11.5px] text-muted-foreground">
-            Ảnh tải lên hệ thống; loại phòng và tên phòng <Mock /> lưu tạm. VD: Góc ngủ & bàn học, Khu vực bếp nấu, Phòng tắm khép kín.
-          </p>
-          {(initialExtras?.roomImages.length ?? 0) > 0 && (
-            <div className="grid grid-cols-3 gap-2">
-              {initialExtras!.roomImages.map((r) => (
-                <div key={r.position} className="rounded-xl bg-background p-1.5">
-                  {existingImages[r.position] && <img src={existingImages[r.position]} alt="" className="aspect-[4/3] w-full rounded-lg object-cover" />}
-                  <p className="mt-1 px-1 text-[11.5px] font-medium truncate">{r.name}</p>
-                  <p className="px-1 text-[10.5px] text-muted-foreground">{ROOM_TYPE_LABEL[r.roomType]}</p>
-                </div>
-              ))}
-            </div>
-          )}
-          {rooms.map((r, i) => (
-            <div key={roomPreviews[i]} className="flex items-center gap-3 rounded-2xl bg-background p-2">
-              <img src={roomPreviews[i]} alt="" className="w-16 h-14 rounded-xl object-cover shrink-0" />
-              <select
-                value={r.roomType}
-                onChange={(e) => setRooms((prev) => prev.map((x, j) => (j === i ? { ...x, roomType: e.target.value as RoomType } : x)))}
-                className={cn(inputCls, "w-40 h-10 cursor-pointer")}
-              >
-                {(Object.keys(ROOM_TYPE_LABEL) as RoomType[]).map((t) => (
-                  <option key={t} value={t}>
-                    {ROOM_TYPE_LABEL[t]}
-                  </option>
-                ))}
-              </select>
-              <input
-                maxLength={60}
-                value={r.name}
-                onChange={(e) => setRooms((prev) => prev.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
-                placeholder="Tên phòng, vd. Góc ngủ & bàn học"
-                className={cn(inputCls, "h-10 flex-1")}
-              />
-              <button
-                type="button"
-                onClick={() => setRooms((prev) => prev.filter((_, j) => j !== i))}
-                className="w-8 h-8 rounded-full hover:bg-secondary flex items-center justify-center cursor-pointer shrink-0"
-                aria-label="Bỏ ảnh phòng"
-              >
-                <X size={14} />
-              </button>
-            </div>
-          ))}
-          {roomSlots > 0 && (
-            <label className="flex items-center justify-center gap-2 h-11 rounded-xl border-2 border-dashed border-border text-[13px] font-medium hover:border-foreground/40 cursor-pointer">
-              <input
-                type="file"
-                accept={IMAGE_TYPES.join(",")}
-                className="hidden"
-                onChange={(e) => {
-                  addRoom(e.target.files);
-                  e.target.value = "";
-                }}
-              />
-              <Plus className="w-4 h-4" /> Thêm ảnh phòng
-            </label>
-          )}
-          {fileError && <p className="text-[12px] text-[#86402F]">{fileError}</p>}
-          <p className="text-[11px] text-muted-foreground">Tổng ảnh tối đa {MAX_TOTAL}/tin (giới hạn của hệ thống).</p>
-        </Section>
-
-        {error && (
-          <div role="alert" className="flex items-start gap-2 px-3.5 py-2.5 rounded-xl bg-[#F1DDD5] text-[13px] text-[#86402F] dark:bg-[#38221C] dark:text-[#E3AE9F]">
-            <AlertCircle size={15} className="shrink-0 mt-px" /> {error}
-          </div>
-        )}
       </div>
 
       <div className={cn("flex items-center justify-end gap-2 pt-4", scrollBody && "border-t border-border bg-card px-6 py-4")}>

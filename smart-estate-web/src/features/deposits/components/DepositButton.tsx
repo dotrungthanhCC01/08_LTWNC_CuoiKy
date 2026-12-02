@@ -1,7 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { ShieldCheck, Ban } from "lucide-react";
+import { ShieldCheck, Ban, CreditCard, CheckCircle2, Home } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useMyDeposits } from "@/features/rental/api/rental.api";
+import { rememberCheckout } from "@/features/deposits/lib/pendingCheckout";
+import type { CreatedDeposit } from "@/features/deposits/api/deposits.api";
 import type { Property } from "@/features/properties/data/mockProperties";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { useRequireAuth } from "@/features/auth/context/AuthPromptContext";
@@ -24,8 +28,89 @@ export const DepositButton = ({ property, variant = "card", className }: Deposit
   const { user } = useAuth();
   const { requireAuth } = useRequireAuth();
   const [open, setOpen] = useState(false);
+  // Đơn đang giữ chỗ của chính tôi trên tin này → cho thanh toán tiếp thay vì báo "Đã có người thuê"
+  const mine = useMyDeposits(user?.role === "user");
+  const myHold = mine.data?.find((d) => d.listingId === property.id && d.status === "PENDING_PAYMENT" && d.checkoutUrl);
+  // Giữ đơn đang thanh toán tiếp trong lúc hộp mở: trả tiền xong đơn hết "giữ chỗ" nhưng hộp vẫn hiện bước thành công
+  const [resumed, setResumed] = useState<CreatedDeposit | null>(null);
+  const router = useRouter();
+  // Đơn của chính tôi trên tin này đã thanh toán / đang thuê → hiện trạng thái của tôi thay vì "Đã có người thuê"
+  const myDeal = mine.data?.find(
+    (d) => d.listingId === property.id && (d.status === "PAID" || d.status === "REFUND_REQUESTED" || d.status === "RELEASED" || d.status === "WITHDRAWN"),
+  );
 
   if (!canDeposit(property)) return null;
+
+  if (myDeal && !myHold && !open) {
+    const renting = myDeal.status === "RELEASED" || myDeal.status === "WITHDRAWN";
+    const label = renting
+      ? "Bạn đang thuê nhà này"
+      : myDeal.status === "REFUND_REQUESTED"
+        ? "Bạn đã yêu cầu hoàn cọc · Chờ xử lý"
+        : "Bạn đã đặt cọc · Chờ nhận phòng";
+    return (
+      <button
+        type="button"
+        onClick={(e) => {
+          // Nút nằm trong Link của card: không mở trang chi tiết
+          e.preventDefault();
+          e.stopPropagation();
+          router.push(renting ? "/my-properties" : "/payment");
+        }}
+        title={renting ? "Xem ở Quản lý Bất động sản" : "Xem đơn đặt cọc ở trang Thanh toán"}
+        className={cn(
+          "w-full flex items-center justify-center gap-2 font-bold transition-all cursor-pointer",
+          "bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm",
+          variant === "detail" ? "h-13 rounded-2xl text-[14.5px] shadow-md" : "h-10 rounded-xl text-[13px]",
+          className,
+        )}
+      >
+        {renting ? <Home className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
+        {label}
+      </button>
+    );
+  }
+
+  if (myHold || (open && resumed))
+    return (
+      <>
+        <button
+          type="button"
+          onClick={(e) => {
+            // Nút nằm trong Link của card: không mở trang chi tiết
+            e.preventDefault();
+            e.stopPropagation();
+            if (!myHold) return;
+            rememberCheckout(myHold.id);
+            setResumed({
+              depositId: myHold.id,
+              status: myHold.status,
+              listingId: myHold.listingId,
+              amountVnd: myHold.amountVnd,
+              expiresAt: myHold.expiresAt ?? new Date(Date.parse(myHold.createdAt) + 10 * 60_000).toISOString(),
+              holdRemainingSeconds: 600,
+              checkoutUrl: myHold.checkoutUrl!,
+              qrCode: myHold.qrCode ?? "",
+            });
+            setOpen(true);
+          }}
+          className={cn(
+            "w-full flex items-center justify-center gap-2 font-bold transition-all cursor-pointer",
+            "bg-amber-500 text-white hover:bg-amber-600 shadow-sm",
+            variant === "detail" ? "h-13 rounded-2xl text-[14.5px] shadow-md" : "h-10 rounded-xl text-[13px]",
+            className,
+          )}
+        >
+          <CreditCard className="w-4 h-4" /> Bạn đang giữ chỗ · Tiếp tục thanh toán
+        </button>
+        <DepositDialog
+          property={property}
+          open={open}
+          onOpenChange={setOpen}
+          resume={resumed ?? undefined}
+        />
+      </>
+    );
 
   const amount = getDepositAmountVnd(property);
   const available = isAvailable(property);
@@ -62,7 +147,9 @@ export const DepositButton = ({ property, variant = "card", className }: Deposit
         {label}
       </button>
 
-      {available && <DepositDialog property={property} open={open} onOpenChange={setOpen} />}
+      {/* Giữ hộp đặt cọc khi đang mở: tạo đơn xong tin chuyển sang "đã giữ chỗ" (tải lại ngay),
+          nếu gỡ hộp theo `available` thì người đặt mất bước thanh toán */}
+      {(available || open) && <DepositDialog property={property} open={open} onOpenChange={setOpen} />}
     </>
   );
 };

@@ -21,7 +21,8 @@ import {
   Check,
 } from "lucide-react";
 import Link from "next/link";
-import { CITIES, PROPERTY_TYPES_OPTIONS, type PropertyType, type ListingType } from "@/features/properties/data/mockProperties";
+import { useCities, useDistricts } from "@/features/listings/api/listings.api";
+import { PROPERTY_TYPES_OPTIONS, type PropertyType, type ListingType } from "@/features/properties/data/mockProperties";
 
 const STEPS = [
   { id: 1, label: "Loại BĐS", icon: Building2 },
@@ -58,7 +59,7 @@ const INITIAL_FORM: ListingFormData = {
   title: "",
   description: "",
   city: "Hà Nội",
-  district: "Cầu Giấy",
+  district: "",
   address: "",
   images: [],
   price: "",
@@ -83,6 +84,10 @@ export const PostListingPage = () => {
   const [createdListingId, setCreatedListingId] = useState<string>("");
 
   const set = (partial: Partial<ListingFormData>) => setFormData((f) => ({ ...f, ...partial }));
+
+  // Tỉnh / quận theo danh mục BE (GET /cities, GET /districts?cityId=)
+  const cities = useCities();
+  const districts = useDistricts(cities.data?.find((c) => c.name === form.city)?.id);
 
   const propertyTypeLabel = (type: PropertyType) => {
     switch (type) {
@@ -434,11 +439,11 @@ export const PostListingPage = () => {
                   </label>
                   <select
                     value={form.city}
-                    onChange={(e) => set({ city: e.target.value })}
+                    onChange={(e) => set({ city: e.target.value, district: "" })}
                     className="w-full px-4 py-3 rounded-2xl border border-zinc-200 dark:border-zinc-700/80 bg-zinc-50 dark:bg-zinc-800/60 text-[13px] font-semibold text-zinc-900 dark:text-white outline-none"
                   >
-                    {CITIES.map((c) => (
-                      <option key={c} value={c}>{c}</option>
+                    {(cities.data ?? []).map((c) => (
+                      <option key={c.id} value={c.name}>{c.name}</option>
                     ))}
                   </select>
                 </div>
@@ -448,13 +453,17 @@ export const PostListingPage = () => {
                   <label className="block text-[12.5px] font-extrabold text-zinc-700 dark:text-zinc-300 mb-1.5">
                     Quận / Huyện *
                   </label>
-                  <input
-                    type="text"
+                  <select
                     value={form.district}
                     onChange={(e) => set({ district: e.target.value })}
-                    placeholder="VD: Cầu Giấy, Quận 1..."
-                    className="w-full px-4 py-3 rounded-2xl border border-zinc-200 dark:border-zinc-700/80 bg-zinc-50 dark:bg-zinc-800/60 text-[13px] font-semibold text-zinc-900 dark:text-white placeholder:text-zinc-400 outline-none"
-                  />
+                    disabled={!districts.data?.length}
+                    className="w-full px-4 py-3 rounded-2xl border border-zinc-200 dark:border-zinc-700/80 bg-zinc-50 dark:bg-zinc-800/60 text-[13px] font-semibold text-zinc-900 dark:text-white outline-none disabled:opacity-60"
+                  >
+                    <option value="">{districts.isLoading ? "Đang tải…" : "Chọn Quận / Huyện"}</option>
+                    {(districts.data ?? []).map((d) => (
+                      <option key={d.id} value={d.name}>{d.name}</option>
+                    ))}
+                  </select>
                 </div>
               </div>
 

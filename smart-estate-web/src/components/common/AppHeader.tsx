@@ -1,6 +1,7 @@
 import { useState, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
+import { useLastListUrl } from "@/features/properties/lib/listReturn";
 import {
   Building2,
   Sun,
@@ -22,8 +23,6 @@ const NAV_ITEMS = [
   { label: "Thuê BĐS", href: "/properties?type=rent" },
   { label: "Trọ Sinh Viên", href: "/properties?category=student_room&type=rent" },
   { label: "Đăng bán", href: "/post-listing" },
-  { label: "Môi giới", href: "/dashboard/pipeline" },
-  { label: "Bài viết", href: "/blog" },
 ];
 
 export const AppHeader = () => {
@@ -34,13 +33,20 @@ export const AppHeader = () => {
   const [notifOpen, setNotifOpen] = useState(false);
   const bellRef = useRef<HTMLButtonElement>(null);
 
+  // Ở trang chi tiết BĐS → coi như đang ở trang danh sách vừa xem (để mục "Mua BĐS"/"Thuê BĐS" vẫn sáng)
+  const lastListUrl = useLastListUrl();
+  const onPropertyDetail = /^\/properties\/[^/]+$/.test(pathname) && pathname !== "/properties/compare";
+  const [navPath, navSearch] =
+    onPropertyDetail && lastListUrl
+      ? [lastListUrl.split("?")[0], lastListUrl.split("?")[1] ?? ""]
+      : [pathname, currentSearch];
   const isActive = (href: string) => {
     if (href.startsWith("#")) return false;
     const [path, search] = href.split("?");
     if (search) {
-      return pathname === path && currentSearch.includes(search);
+      return navPath === path && navSearch.includes(search);
     }
-    return pathname === path && !currentSearch;
+    return navPath === path && !navSearch;
   };
 
   return (
@@ -94,7 +100,7 @@ export const AppHeader = () => {
 
             {/* Chat Link */}
             <Link
-              href="/chat"
+              href="/messages"
               className="relative w-8 h-8 rounded-full flex items-center justify-center text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-all"
               title="Tin nhắn"
             >

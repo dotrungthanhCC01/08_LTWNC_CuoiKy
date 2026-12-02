@@ -21,13 +21,15 @@ export interface Property {
   price: number;           // VND — in billions for buy, in millions/month for rent
   priceUnit: string;       // "tỷ" | "triệu/tháng" | "nghìn/tháng"
   priceDisplay: string;    // formatted string e.g. "4.5 Tỷ" or "18 Triệu/tháng"
+  priceExact?: string;     // giá đầy đủ đúng số BE trả (trang chi tiết), vd "2.555.555 đ/tháng"
   listingType: ListingType;
   propertyType: PropertyType;
   targetSegment?: TargetSegment;
   status: PropertyStatus;
   area: number;            // m²
-  bedrooms: number;
-  bathrooms: number;
+  // Tin BE có thể chưa khai số phòng (null) → không bắt buộc, giao diện chỉ hiện khi có
+  bedrooms?: number;
+  bathrooms?: number;
   parking?: number;        // garage / parking slots
   floors?: number;
   direction?: string;      // "Đông", "Tây", "Nam", "Bắc", "Đông Nam", "Tây Nam", "Tây Bắc", "Đông Bắc"
@@ -39,8 +41,9 @@ export interface Property {
   address: string;
   lat: number;
   lng: number;
-  rating: number;          // e.g. 4.8, 4.9
-  reviewCount: number;
+  // BE chưa có chức năng đánh giá
+  rating?: number;          // e.g. 4.8, 4.9
+  reviewCount?: number;
   projectedIrr?: string;   // e.g. "12.5%"
   estPayout?: string;      // e.g. "45 Triệu/tháng"
   progressFunded?: string; // e.g. "75%"
@@ -51,13 +54,35 @@ export interface Property {
   isPopular: boolean;
   isNew: boolean;
   posterType?: PosterType;  // "owner" (chính chủ), "broker" (môi giới), "developer" (chủ đầu tư)
-  agentName: string;
-  agentPhone: string;
-  agentAvatar: string;
-  agentTitle: string;
+  // Thông tin chủ trọ: BE chỉ trả ownerId, chưa có tên / SĐT / ảnh
+  agentName?: string;
+  agentPhone?: string;
+  agentAvatar?: string;
+  agentTitle?: string;
   postedAt: string;        // ISO date string
-  viewCount: number;
+  viewCount?: number;       // BE chưa có
   amenities: string[];
+
+  // ── Chỉ có khi tin lấy từ BE (features/properties/api/properties.api.ts) ──
+  /** true: dữ liệu thật từ BE; giao diện hiện nhãn "BE chưa có" cho phần BE thiếu */
+  fromBe?: boolean;
+  ownerId?: string;
+  /** Giá (VND) nguyên gốc */
+  priceVnd?: number;
+  /** Tiền cọc BE tự tính (10% giá thuê); null với tin bán */
+  depositAmountVnd?: number | null;
+  /** AVAILABLE | HELD | DEPOSITED | RENTED */
+  beStatus?: "AVAILABLE" | "HELD" | "DEPOSITED" | "RENTED" | "HIDDEN";
+  /** Nhãn loại theo BE: Phòng trọ / Căn hộ / Nhà nguyên căn */
+  propertyTypeLabel?: string;
+  cityId?: string;
+  districtId?: string;
+  /** Khoảng cách (m) khi tìm theo vị trí */
+  distanceM?: number;
+  /** Mã tiện ích BE (WIFI, PARKING...) */
+  amenityCodes?: string[];
+  /** Tin BE chưa có ảnh → đang dùng ảnh mẫu cùng loại, giao diện gắn nhãn "Ảnh minh họa" */
+  illustrativeImages?: boolean;
 }
 
 export const MOCK_PROPERTIES: Property[] = [
@@ -543,14 +568,11 @@ export const CITIES = [
   "Bình Dương",
 ];
 
+/** Loại BĐS theo BE (propertyType): ROOM → student_room, APARTMENT → apartment, HOUSE → house */
 export const PROPERTY_TYPES_OPTIONS = [
-  { value: "apartment", label: "Căn hộ chung cư" },
-  { value: "house", label: "Nhà phố, nhà riêng" },
-  { value: "villa", label: "Biệt thự, Dinh thự" },
-  { value: "student_room", label: "Trọ sinh viên / Studio mini" },
-  { value: "land", label: "Đất nền dự án" },
-  { value: "office", label: "Văn phòng làm việc" },
-  { value: "shophouse", label: "Mặt bằng, Shophouse" },
+  { value: "student_room", label: "Phòng trọ" },
+  { value: "apartment", label: "Căn hộ" },
+  { value: "house", label: "Nhà nguyên căn" },
 ];
 
 export const PRICE_RANGES_BUY = [

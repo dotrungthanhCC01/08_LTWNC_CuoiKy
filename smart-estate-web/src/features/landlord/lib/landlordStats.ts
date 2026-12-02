@@ -1,3 +1,4 @@
+import { TONE_CLS } from "@/features/rental/lib/labels";
 import type { BeApprovalStatus, BeListingStatus, ManagedProperty } from "@/features/listings/api/listings.api";
 
 /**
@@ -29,18 +30,19 @@ export const APPROVAL_LABEL: Record<BeApprovalStatus, string> = {
  * Màu pill trạng thái — tông trầm, hài hòa với nền be của web (không dùng màu sáng chói):
  * xanh xám nhạt · cát · nâu nhạt · đen · xám ấm.
  */
+/** Nhãn trạng thái tin — cùng bộ màu TONE_CLS dùng chung ở mọi trang */
 export const STATUS_PILL: Record<BeListingStatus, string> = {
-  AVAILABLE: "bg-[#E2EADD] text-[#3E5638] dark:bg-[#263022] dark:text-[#B7CCAD]",
-  HELD: "bg-[#F0E5CE] text-[#765A22] dark:bg-[#352C1A] dark:text-[#DCC28E]",
-  DEPOSITED: "bg-[#E6DFD4] text-[#5A4D3C] dark:bg-[#302A22] dark:text-[#CDBFAB]",
-  RENTED: "bg-[#121212] text-[#F9F8F6] dark:bg-[#F9F8F6] dark:text-[#121212]",
-  HIDDEN: "bg-[#EFECE6] text-[#8A847A] dark:bg-[#262626] dark:text-[#A3A3A3]",
+  AVAILABLE: TONE_CLS.success,
+  HELD: TONE_CLS.warning,
+  DEPOSITED: TONE_CLS.info,
+  RENTED: TONE_CLS.neutral,
+  HIDDEN: TONE_CLS.neutral,
 };
 
 export const APPROVAL_PILL: Record<BeApprovalStatus, string> = {
-  PENDING_REVIEW: "bg-[#E4E6E8] text-[#4B545E] dark:bg-[#24282C] dark:text-[#B4BCC4]",
-  APPROVED: "bg-[#E2EADD] text-[#3E5638] dark:bg-[#263022] dark:text-[#B7CCAD]",
-  REJECTED: "bg-[#F1DDD5] text-[#86402F] dark:bg-[#38221C] dark:text-[#E3AE9F]",
+  PENDING_REVIEW: TONE_CLS.warning,
+  APPROVED: TONE_CLS.success,
+  REJECTED: TONE_CLS.danger,
 };
 
 /** Màu chấm nhỏ đi kèm nhãn (vd. "• Còn trống") */
@@ -125,7 +127,12 @@ export const computeLandlordStats = (items: ManagedProperty[]) => {
 export type LandlordStats = ReturnType<typeof computeLandlordStats>;
 
 export const formatVnd = (n: number) => `${n.toLocaleString("vi-VN")} ₫`;
-export const formatShortVnd = (n: number) =>
-  n >= 1_000_000_000
-    ? `${(n / 1_000_000_000).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} tỷ`
-    : `${(n / 1_000_000).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} tr`;
+/** Số tiền gọn nhưng đúng giá trị: 56k · 500k · 5 tr · 1,25 tr · 2,5 tỷ (dưới 1.000 ₫ giữ nguyên) */
+export const formatShortVnd = (n: number) => {
+  const a = Math.abs(n);
+  const f = (v: number, d: number) => v.toLocaleString("vi-VN", { maximumFractionDigits: d });
+  if (a >= 1_000_000_000) return `${f(n / 1_000_000_000, 2)} tỷ`;
+  if (a >= 1_000_000) return `${f(n / 1_000_000, 2)} tr`;
+  if (a >= 1_000) return `${f(n / 1_000, 1)}k`;
+  return `${n.toLocaleString("vi-VN")} ₫`;
+};

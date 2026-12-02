@@ -1,176 +1,308 @@
 "use client";
 
-import { useState } from "react";
-import { Users, Search, Shield, ChevronLeft, ChevronRight, Loader2, AlertCircle, RefreshCw } from "lucide-react";
-import type { UserRole } from "@/features/auth/types/auth.types";
-import { useAdminUsers } from "@/features/admin/api/admin-users.api";
+import { useMemo, useState } from "react";
+import { Search, ChevronLeft, ChevronRight, AlertCircle, RefreshCw, Copy, Check, Lock, LockOpen, Loader2 } from "lucide-react";
+import { useAllUsers, useUserLock, type BeRole } from "@/features/admin/api/admin.api";
+import type { BackendUser } from "@/features/auth/api/auth.api";
+import type { AccountStatus } from "@/features/auth/types/auth.types";
+import { Avatar, Empty, PageHeader, Tabs, btnDanger, btnGhost, fmtDate, labelCls, panel } from "@/features/admin/components/AdminUi";
+import { Dialog } from "@/components/ui/dialog";
 import { getErrorMessage } from "@/lib/axios";
+import { toast, toastError } from "@/lib/toast";
+import { cn } from "@/lib/utils";
+import { TONE_CLS, type Tone } from "@/features/rental/lib/labels";
+import { StatusPill as TonePill } from "@/features/rental/components/RentalUi";
 
-const PAGE_SIZE = 20;
+type Kind = "TENANT" | "LANDLORD";
+const PAGE_SIZE = 10;
+const DAY = 86_400_000;
 
-const ROLE_LABEL: Record<UserRole, string> = { user: "Người dùng", landlord: "Chủ trọ", admin: "Admin" };
-const ROLE_CLS: Record<UserRole, string> = {
-  user: "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400",
-  landlord: "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400",
-  admin: "bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-400",
+const KIND_LABEL: Record<Kind, string> = { TENANT: "Khách thuê", LANDLORD: "Chủ trọ" };
+
+const STATUS_META: Record<AccountStatus, { label: string; tone: Tone }> = {
+  ACTIVE: { label: "Hoạt động", tone: "success" },
+  PENDING_VERIFICATION: { label: "Chờ xác minh", tone: "warning" },
+  LOCKED: { label: "Đã khóa", tone: "danger" },
 };
 
-const formatDate = (iso?: string) => (iso ? new Date(iso).toLocaleDateString("vi-VN") : "—");
+const QUICK_REASONS = ["Nghi ngờ lừa đảo", "Đăng tin giả / sai sự thật", "Spam, quấy rối người dùng khác", "Theo yêu cầu của chủ tài khoản"];
 
-export const AdminUsersPage = () => {
-  const [search, setSearch] = useState("");
-  const [role, setRole] = useState<UserRole | "">("");
-  const [page, setPage] = useState(1);
+/** Hộp thoại khóa (bắt buộc lý do, ≤ 500 ký tự) hoặc xác nhận mở khóa */
+const LockDialog = ({ user, onClose }: { user: BackendUser; onClose: () => void }) => {
+  const mutate = useUserLock();
+  const locking = user.status !== "LOCKED";
+  const [reason, setReason] = useState("");
 
-  const { data, isLoading, isError, error, isFetching, refetch } = useAdminUsers({
-    page,
-    pageSize: PAGE_SIZE,
-    role: role || undefined,
-  });
-
-  // Backend chưa hỗ trợ tìm kiếm: lọc tên/email trong trang đang xem
-  const keyword = search.trim().toLowerCase();
-  const users = (data?.items ?? []).filter(
-    (u) => !keyword || u.name.toLowerCase().includes(keyword) || u.email.toLowerCase().includes(keyword),
-  );
-  const totalPages = Math.max(data?.totalPages ?? 1, 1);
+  const submit = () => {
+    const r = reason.trim();
+    if (locking && !r) return void toast.error("Thiếu lý do khóa", { description: "Nhập lý do khóa tài khoản." });
+    mutate.mutate(
+      { id: user.id, action: locking ? "lock" : "unlock", reason: locking ? r : undefined },
+      {
+        onSuccess: (u) => {
+          toast.success(locking ? "Đã khóa tài khoản" : "Đã mở khóa tài khoản", { description: u.fullName });
+          onClose();
+        },
+        onError: (e) => toastError(e, locking ? "Không khóa được tài khoản" : "Không mở khóa được tài khoản"),
+      },
+    );
+  };
 
   return (
-    <div className="space-y-6">
-      <div>
-        <div className="flex items-center gap-2 mb-1">
-          <Users size={18} className="text-violet-600 dark:text-violet-400" />
-          <h1 className="text-xl font-bold text-zinc-900 dark:text-zinc-100">Quản Lý Người Dùng</h1>
-        </div>
-        <p className="text-sm text-zinc-500">
-          Quản lý tài khoản người dùng và chủ trọ
-          {data && <> · {data.total} tài khoản</>}
+    <div>
+      <div className="border-b border-border px-6 py-5">
+        <h2 className="text-[17px] font-semibold">{locking ? "Khóa tài khoản" : "Mở khóa tài khoản"}</h2>
+        <p className="mt-1 text-[12.5px] text-muted-foreground">
+          <b>{user.fullName}</b> · {user.email}
         </p>
       </div>
-
-      {/* Toolbar */}
-      <div className="flex items-center gap-3 flex-wrap">
-        <div className="flex items-center gap-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 w-full max-w-xs">
-          <Search size={14} className="text-zinc-400" />
-          <input
-            type="text"
-            placeholder="Tìm theo tên, email..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="bg-transparent outline-none text-sm text-zinc-800 dark:text-zinc-200 placeholder:text-zinc-400 w-full"
-          />
-        </div>
-        <select
-          value={role}
-          onChange={(e) => {
-            setRole(e.target.value as UserRole | "");
-            setPage(1);
-          }}
-          aria-label="Lọc theo vai trò"
-          className="px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-sm font-medium text-zinc-600 dark:text-zinc-400 outline-none cursor-pointer"
-        >
-          <option value="">Tất cả vai trò</option>
-          <option value="user">Người dùng</option>
-          <option value="landlord">Chủ trọ</option>
-          <option value="admin">Admin</option>
-        </select>
-        {isFetching && !isLoading && <Loader2 size={15} className="animate-spin text-zinc-400" />}
-        <button className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-medium transition-colors cursor-pointer ml-auto shadow-[0_2px_8px_rgba(139,92,246,0.35)]">
-          <Shield size={14} />
-          Thêm Admin
+      <div className="space-y-4 px-6 py-5">
+        {locking ? (
+          <>
+            <p className="rounded-xl bg-secondary px-3.5 py-2.5 text-[12.5px] text-muted-foreground">
+              Người dùng sẽ bị đăng xuất khỏi mọi thiết bị và không thể đăng nhập cho tới khi được mở khóa.
+            </p>
+            <div>
+              <p className={labelCls}>Lý do thường gặp</p>
+              <div className="flex flex-wrap gap-2">
+                {QUICK_REASONS.map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => {
+                      setReason(r);
+                    }}
+                    className="rounded-full border border-border bg-background px-3 py-1.5 text-[12px] hover:border-foreground/40 cursor-pointer"
+                  >
+                    {r}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <label className={cn(labelCls, "flex justify-between")}>
+                Lý do khóa * <span className="tabular-nums">{reason.length}/500</span>
+              </label>
+              <textarea
+                autoFocus
+                rows={3}
+                maxLength={500}
+                value={reason}
+                onChange={(e) => {
+                  setReason(e.target.value);
+                }}
+                placeholder="VD: Nhiều người thuê báo cáo tin đăng giả, yêu cầu đặt cọc ngoài hệ thống."
+                className="w-full resize-none rounded-xl border border-border bg-background px-3.5 py-2.5 text-[13.5px] outline-none focus:border-foreground"
+              />
+            </div>
+          </>
+        ) : (
+          <p className="text-[13px] text-muted-foreground">
+            Tài khoản sẽ hoạt động trở lại (hoặc về trạng thái chờ xác minh nếu email chưa được xác minh).
+          </p>
+        )}
+      </div>
+      <div className="flex justify-end gap-2 border-t border-border px-6 py-4">
+        <button type="button" onClick={onClose} className={btnGhost}>
+          Hủy
+        </button>
+        <button type="button" onClick={submit} disabled={mutate.isPending} className={locking ? btnDanger : btnGhost + " bg-secondary"}>
+          {mutate.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : locking ? <Lock className="h-4 w-4" /> : <LockOpen className="h-4 w-4" />}
+          {locking ? "Khóa tài khoản" : "Mở khóa"}
         </button>
       </div>
+    </div>
+  );
+};
 
-      {/* Table */}
-      <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-100 dark:border-zinc-800 shadow-sm overflow-hidden">
-        {isLoading ? (
-          <div className="flex items-center justify-center gap-2 py-16 text-sm text-zinc-500">
-            <Loader2 size={16} className="animate-spin" /> Đang tải danh sách...
+/** Quản lý người dùng: GET /admin/users?role=TENANT|LANDLORD */
+export const AdminUsersPage = () => {
+  const [kind, setKind] = useState<Kind>("TENANT");
+  const [q, setQ] = useState("");
+  const [page, setPage] = useState(1);
+  const [copied, setCopied] = useState<string | null>(null);
+  const [lockTarget, setLockTarget] = useState<BackendUser | null>(null);
+  const [now] = useState(() => Date.now());
+
+  const tenants = useAllUsers("TENANT" satisfies BeRole);
+  const landlords = useAllUsers("LANDLORD" satisfies BeRole);
+  const current = kind === "TENANT" ? tenants : landlords;
+
+  const list = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    return [...(current.data ?? [])]
+      .filter((u) => !s || u.fullName.toLowerCase().includes(s) || u.email.toLowerCase().includes(s))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }, [current.data, q]);
+
+  const pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+  const cur = Math.min(page, pages);
+  const rows = list.slice((cur - 1) * PAGE_SIZE, cur * PAGE_SIZE);
+
+  const stat = (data: { createdAt: string }[] = []) => ({
+    total: data.length,
+    recent: data.filter((u) => now - Date.parse(u.createdAt) < 30 * DAY).length,
+  });
+  const t = stat(tenants.data);
+  const l = stat(landlords.data);
+
+  const switchKind = (k: Kind) => {
+    setKind(k);
+    setPage(1);
+    setQ("");
+  };
+
+  return (
+    <div className="space-y-5">
+      <PageHeader title="Quản lý người dùng" desc="Khách thuê và chủ trọ đã đăng ký trên hệ thống" />
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[
+          { label: "Khách thuê", value: t.total, sub: `+${t.recent} trong 30 ngày` },
+          { label: "Chủ trọ", value: l.total, sub: `+${l.recent} trong 30 ngày` },
+          { label: "Tổng người dùng", value: t.total + l.total, sub: "Không tính nhân viên" },
+          { label: "Tỷ lệ khách / chủ trọ", value: l.total ? (t.total / l.total).toLocaleString("vi-VN", { maximumFractionDigits: 1 }) : "—", sub: "Khách trên mỗi chủ trọ" },
+        ].map((s) => (
+          <div key={s.label} className={cn(panel, "px-5 py-4")}>
+            <p className="text-[12px] text-muted-foreground">{s.label}</p>
+            <p className="mt-2 text-[28px] leading-none tracking-tight tabular-nums">{s.value}</p>
+            <p className="mt-2 text-[11.5px] text-muted-foreground">{s.sub}</p>
           </div>
-        ) : isError ? (
-          <div className="flex flex-col items-center gap-3 py-16 text-sm text-red-600 dark:text-red-400">
-            <div className="flex items-center gap-2">
-              <AlertCircle size={16} /> {getErrorMessage(error)}
-            </div>
-            <button
-              onClick={() => refetch()}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer"
-            >
-              <RefreshCw size={13} /> Thử lại
-            </button>
-          </div>
-        ) : (
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Tabs<Kind>
+          value={kind}
+          onChange={switchKind}
+          items={[
+            { key: "TENANT", label: "Khách thuê", count: t.total },
+            { key: "LANDLORD", label: "Chủ trọ", count: l.total },
+          ]}
+        />
+        <label className="flex h-10 w-full items-center gap-2 rounded-full bg-card px-4 sm:w-72">
+          <Search className="h-4 w-4 text-muted-foreground" />
+          <input
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setPage(1);
+            }}
+            placeholder={`Tìm ${KIND_LABEL[kind].toLowerCase()} theo tên, email`}
+            className="w-full bg-transparent text-[13px] outline-none placeholder:text-muted-foreground"
+          />
+        </label>
+      </div>
+
+      {current.isError ? (
+        <div className={cn(panel, "flex flex-col items-center gap-3 py-14 text-center")}>
+          <AlertCircle className="h-7 w-7 text-[#86402F]" />
+          <p className="text-[13px]">{getErrorMessage(current.error)}</p>
+          <button onClick={() => current.refetch()} className="flex h-10 items-center gap-1.5 rounded-full bg-primary px-4 text-[13px] font-semibold text-primary-foreground cursor-pointer">
+            <RefreshCw className="h-4 w-4" /> Thử lại
+          </button>
+        </div>
+      ) : current.isLoading ? (
+        <div className={cn(panel, "space-y-2 p-4")}>
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} className="h-12 animate-pulse rounded-xl bg-secondary" />
+          ))}
+        </div>
+      ) : rows.length === 0 ? (
+        <Empty>Không tìm thấy {KIND_LABEL[kind].toLowerCase()} nào.</Empty>
+      ) : (
+        <div className={cn(panel, "overflow-hidden")}>
           <div className="overflow-x-auto">
-            <table className="w-full">
+            <table className="w-full min-w-[860px] text-[13px]">
               <thead>
-                <tr className="border-b border-zinc-100 dark:border-zinc-800">
-                  <th className="text-left px-5 py-3.5 text-[11px] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider">Người dùng</th>
-                  <th className="text-left px-5 py-3.5 text-[11px] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider">Vai trò</th>
-                  <th className="text-left px-5 py-3.5 text-[11px] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider hidden md:table-cell">Ngày tham gia</th>
+                <tr className="text-left text-[11.5px] uppercase tracking-wider text-muted-foreground">
+                  <th className="px-5 py-3.5 font-medium">{KIND_LABEL[kind]}</th>
+                  <th className="px-5 py-3.5 font-medium">Email</th>
+                  <th className="px-5 py-3.5 font-medium">Điện thoại</th>
+                  <th className="px-5 py-3.5 font-medium">Trạng thái</th>
+                  <th className="px-5 py-3.5 font-medium">Ngày tham gia</th>
+                  <th className="px-5 py-3.5 font-medium">Mã tài khoản</th>
+                  <th className="px-5 py-3.5 font-medium text-right">Thao tác</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                {users.length === 0 ? (
-                  <tr>
-                    <td colSpan={3} className="px-5 py-12 text-center text-sm text-zinc-500">
-                      Không có người dùng nào
-                    </td>
-                  </tr>
-                ) : (
-                  users.map((u) => (
-                    <tr key={u.id} className="hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition-colors">
-                      <td className="px-5 py-3.5">
+              <tbody>
+                {rows.map((u) => {
+                  const isNew = now - Date.parse(u.createdAt) < 7 * DAY;
+                  return (
+                    <tr key={u.id} className="border-t border-border/70 hover:bg-background/60">
+                      <td className="px-5 py-3">
                         <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-full bg-gradient-to-br from-violet-400 to-indigo-500 flex items-center justify-center text-white text-xs font-bold shrink-0">
-                            {u.name[0]?.toUpperCase()}
-                          </div>
-                          <div className="min-w-0">
-                            <p className="text-sm font-semibold text-zinc-800 dark:text-zinc-200 truncate">{u.name}</p>
-                            <p className="text-[11px] text-zinc-500 truncate">{u.email}</p>
-                          </div>
+                          <Avatar name={u.fullName} />
+                          <span className="font-medium">{u.fullName}</span>
+                          {isNew && <span className={cn("rounded-md px-2 py-0.5 text-[10.5px] font-semibold", TONE_CLS.info)}>Mới</span>}
                         </div>
                       </td>
-                      <td className="px-5 py-3.5">
-                        <span className={`text-[11px] font-semibold px-2.5 py-1 rounded-full whitespace-nowrap ${ROLE_CLS[u.role]}`}>
-                          {ROLE_LABEL[u.role]}
-                        </span>
+                      <td className="px-5 py-3 text-muted-foreground">{u.email}</td>
+                      <td className="px-5 py-3 tabular-nums text-muted-foreground">{u.phone ?? "—"}</td>
+                      <td className="px-5 py-3">
+                        {u.status && (
+                          <TonePill label={STATUS_META[u.status].label} tone={STATUS_META[u.status].tone} />
+                        )}
                       </td>
-                      <td className="px-5 py-3.5 text-sm text-zinc-500 hidden md:table-cell">{formatDate(u.createdAt)}</td>
+                      <td className="px-5 py-3 tabular-nums">{fmtDate(u.createdAt)}</td>
+                      <td className="px-5 py-3">
+                        <button
+                          type="button"
+                          title="Sao chép mã"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(u.id);
+                            setCopied(u.id);
+                            setTimeout(() => setCopied(null), 1200);
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 font-mono text-[11.5px] text-muted-foreground hover:bg-secondary cursor-pointer"
+                        >
+                          {u.id.slice(0, 8)}…
+                          {copied === u.id ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                        </button>
+                      </td>
+                      <td className="px-5 py-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => setLockTarget(u)}
+                          className={cn(
+                            "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold transition-colors cursor-pointer",
+                            u.status === "LOCKED"
+                              ? "bg-secondary hover:bg-secondary/70"
+                              : "text-[#86402F] hover:bg-[#F1DDD5] dark:text-[#E3AE9F] dark:hover:bg-[#38221C]",
+                          )}
+                        >
+                          {u.status === "LOCKED" ? <LockOpen className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
+                          {u.status === "LOCKED" ? "Mở khóa" : "Khóa"}
+                        </button>
+                      </td>
                     </tr>
-                  ))
-                )}
+                  );
+                })}
               </tbody>
             </table>
           </div>
-        )}
-
-        {/* Pagination */}
-        {data && totalPages > 1 && (
-          <div className="flex items-center justify-between px-5 py-3 border-t border-zinc-100 dark:border-zinc-800 text-sm text-zinc-500">
+          <div className="flex items-center justify-between border-t border-border/70 px-5 py-3 text-[12px] text-muted-foreground">
             <span>
-              Trang {page} / {totalPages}
+              {(cur - 1) * PAGE_SIZE + 1}–{Math.min(cur * PAGE_SIZE, list.length)} / {list.length}
             </span>
             <div className="flex items-center gap-1">
-              <button
-                onClick={() => setPage((p) => Math.max(p - 1, 1))}
-                disabled={page <= 1}
-                aria-label="Trang trước"
-                className="p-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-              >
-                <ChevronLeft size={15} />
+              <button disabled={cur <= 1} onClick={() => setPage(cur - 1)} className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-secondary disabled:opacity-40 cursor-pointer" aria-label="Trang trước">
+                <ChevronLeft className="h-4 w-4" />
               </button>
-              <button
-                onClick={() => setPage((p) => Math.min(p + 1, totalPages))}
-                disabled={page >= totalPages}
-                aria-label="Trang sau"
-                className="p-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-              >
-                <ChevronRight size={15} />
+              <span className="px-2 tabular-nums">
+                {cur}/{pages}
+              </span>
+              <button disabled={cur >= pages} onClick={() => setPage(cur + 1)} className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-secondary disabled:opacity-40 cursor-pointer" aria-label="Trang sau">
+                <ChevronRight className="h-4 w-4" />
               </button>
             </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
+
+      <Dialog open={!!lockTarget} onOpenChange={(o) => !o && setLockTarget(null)} className="max-w-lg">
+        {lockTarget && <LockDialog user={lockTarget} onClose={() => setLockTarget(null)} />}
+      </Dialog>
     </div>
   );
 };

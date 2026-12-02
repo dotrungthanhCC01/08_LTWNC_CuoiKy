@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { holdListingRefresh, refreshListings } from "@/features/deposits/lib/refreshListings";
 import { QRCodeSVG } from "qrcode.react";
 import {
   Clock,
@@ -24,6 +25,7 @@ import type { Property } from "@/features/properties/data/mockProperties";
 import { depositApi, DEPOSIT_MOCK, type CreatedDeposit } from "@/features/deposits/api/deposits.api";
 import { formatVnd, getDepositAmountVnd } from "@/features/deposits/utils";
 import { ApiError, getErrorMessage } from "@/lib/axios";
+import { rememberCheckout } from "@/features/deposits/lib/pendingCheckout";
 
 // ─── Lỗi đặt cọc → câu dễ hiểu ───────────────────────────────────────────────
 const depositErrorMessage = (err: unknown) => {
@@ -31,6 +33,9 @@ const depositErrorMessage = (err: unknown) => {
     if (err.code === "LISTING_NOT_AVAILABLE") return "Bất động sản vừa được người khác giữ chỗ hoặc không còn trống.";
     if (err.code === "RENTAL_DEPOSIT_IN_PROGRESS") return "Có người đang đặt cọc căn này, vui lòng thử lại sau ít phút.";
     if (err.code === "LISTING_NOT_FOUND") return "Tin đăng không tồn tại hoặc chưa được duyệt.";
+    // payOS không tạo được link thanh toán (BE: payment → PAYMENT_PROVIDER_UNAVAILABLE, rental → UPSTREAM_UNAVAILABLE)
+    if (err.code === "UPSTREAM_UNAVAILABLE" || err.code === "PAYMENT_PROVIDER_UNAVAILABLE")
+      return "Cổng thanh toán payOS chưa tạo được link thanh toán. Căn này đang được giữ chỗ tạm và sẽ tự mở lại sau 10 phút, vui lòng thử lại sau.";
     if (err.code === "NETWORK_ERROR" || (err.status && err.status >= 500) || err.status === 404)
       return "Dịch vụ đặt cọc đang tạm thời chưa sẵn sàng. Vui lòng thử lại sau.";
   }
@@ -76,7 +81,7 @@ const useCountdown = (expiresAt?: string) => {
 // ─── Bước 1: Xác nhận ────────────────────────────────────────────────────────
 const PROTECTIONS = [
   { icon: Clock, title: "Giữ chỗ 10 phút", body: "Không ai khác đặt được căn này trong lúc bạn thanh toán." },
-  { icon: ShieldCheck, title: "Tiền vào ví trung gian", body: "Smart Estate giữ tiền, chưa chuyển cho chủ trọ." },
+  { icon: ShieldCheck, title: "Thanh toán an toàn qua payOS", body: "Chủ trọ chỉ nhận tiền sau khi bạn nhận phòng." },
   { icon: RotateCcw, title: "Đổi ý trong 48 giờ", body: "Chưa nhận phòng thì được hoàn 70% tiền cọc." },
   { icon: KeyRound, title: "Chuyển cho chủ trọ khi nhận phòng", body: "Khi bạn xác nhận, hoặc tự động sau 3 ngày." },
 ];
@@ -242,6 +247,7 @@ const PayStep = ({ deposit }: { deposit: CreatedDeposit }) => {
 
         <a
           href={deposit.checkoutUrl}
+          onClick={() => rememberCheckout(deposit.depositId)}
           target="_blank"
           rel="noopener noreferrer"
           className="h-10 rounded-xl border border-zinc-200 dark:border-zinc-700 text-[13px] font-bold text-zinc-800 dark:text-zinc-100 flex items-center justify-center gap-1.5 no-underline hover:border-zinc-900 dark:hover:border-white transition-colors"
@@ -273,7 +279,7 @@ const PaidStep = ({ amount, onClose }: { amount: number; onClose: () => void }) 
     </span>
     <h3 className="mt-4 text-[20px] font-extrabold text-zinc-900 dark:text-white">Đặt cọc thành công</h3>
     <p className="mt-1 text-[13px] text-zinc-500 dark:text-zinc-400">
-      {formatVnd(amount)} đang được giữ an toàn trong ví trung gian Smart Estate.
+      Bạn đã thanh toán {formatVnd(amount)} qua payOS. Chủ trọ chỉ nhận tiền sau khi bạn nhận phòng.
     </p>
 
     <ol className="mt-6 space-y-3 text-left">
@@ -330,15 +336,27 @@ const ExpiredStep = ({ onRetry }: { onRetry: () => void }) => (
 );
 
 // ─── Modal ───────────────────────────────────────────────────────────────────
-const DepositFlow = ({ property, onClose }: { property: Property; onClose: () => void }) => {
+const DepositFlow = ({ property, onClose, resume }: { property: Property; onClose: () => void; resume?: CreatedDeposit }) => {
   const amount = getDepositAmountVnd(property);
   // Một khóa cho mỗi lần đặt: bấm lại sau lỗi mạng không tạo đơn trùng (Idempotency-Key)
   const idemKey = useRef<string>(crypto.randomUUID());
 
+  // Tạo đơn / đổi trạng thái → các danh sách (trang Thanh toán, menu, admin) tải lại ngay
+  const qc = useQueryClient();
+  // Đang mở hộp: hoãn làm mới tin đăng tới lúc đóng (tránh thẻ tin biến mất kéo theo hộp)
+  useEffect(() => holdListingRefresh(qc), [qc]);
+  const refreshLists = () => {
+    qc.invalidateQueries({ queryKey: ["rental"] });
+    qc.invalidateQueries({ queryKey: ["payments"] });
+    refreshListings(qc); // tin chuyển sang "Đã có người thuê"
+  };
+
   const create = useMutation({
     mutationFn: () => depositApi.create(property.id, idemKey.current, amount),
+    onSettled: refreshLists,
   });
-  const created = create.data;
+  // Mở lại đơn đang giữ chỗ của tôi → vào thẳng bước thanh toán (mã QR + đếm ngược)
+  const created = create.data ?? resume;
 
   // Hỏi trạng thái mỗi 3 giây trong lúc chờ tiền (payOS báo về BE qua webhook)
   const status = useQuery({
@@ -349,6 +367,15 @@ const DepositFlow = ({ property, onClose }: { property: Property; onClose: () =>
     retry: false,
   });
   const current = status.data?.status ?? created?.status;
+
+  // Đơn đổi trạng thái (đã thanh toán / hết hạn) → làm mới danh sách
+  useEffect(() => {
+    if (current) {
+      qc.invalidateQueries({ queryKey: ["rental"] });
+      qc.invalidateQueries({ queryKey: ["payments"] });
+      refreshListings(qc);
+    }
+  }, [current, qc]);
 
   const retry = () => {
     idemKey.current = crypto.randomUUID();
@@ -396,13 +423,15 @@ interface DepositDialogProps {
   property: Property;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Đơn đang giữ chỗ (chưa thanh toán) để tiếp tục thanh toán */
+  resume?: CreatedDeposit;
 }
 
-export const DepositDialog = ({ property, open, onOpenChange }: DepositDialogProps) => (
+export const DepositDialog = ({ property, open, onOpenChange, resume }: DepositDialogProps) => (
   // Chặn sự kiện nổi lên Link của card (portal vẫn nổi theo cây React)
   <div onClick={(e) => e.stopPropagation()} className="contents">
     <Dialog open={open} onOpenChange={onOpenChange} className="max-w-[580px]">
-      {open && <DepositFlow property={property} onClose={() => onOpenChange(false)} />}
+      {open && <DepositFlow property={property} resume={resume} onClose={() => onOpenChange(false)} />}
     </Dialog>
   </div>
 );

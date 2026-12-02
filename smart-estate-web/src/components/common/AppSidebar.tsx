@@ -1,14 +1,15 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
+import { useLastListUrl } from "@/features/properties/lib/listReturn";
+import { useMyDeposits } from "@/features/rental/api/rental.api";
 import {
+  Bell,
   Building2,
   Home,
   ShoppingBag,
   KeyRound,
   GraduationCap,
-  Kanban,
-  FileText,
   Heart,
   MessageCircle,
   Sun,
@@ -30,6 +31,9 @@ import { authHref, useRequireAuth } from "@/features/auth/context/AuthPromptCont
 import { useFavorites } from "@/features/favorites/context/FavoritesContext";
 import type { UserRole } from "@/features/auth/types/auth.types";
 import { cn } from "@/lib/utils";
+import { useNotifications, useNotificationSocket, type AppNotification } from "@/features/notifications/api/notifications.api";
+import { toast } from "@/lib/toast";
+import { useRefreshListingsOnDepositChange } from "@/features/deposits/lib/refreshListings";
 
 const ACCOUNT_HREF: Record<UserRole, string> = {
   user: "/account",
@@ -49,15 +53,25 @@ interface AppSidebarProps {
   onToggleCollapse?: (collapsed: boolean) => void;
 }
 
+const onNewNotification = (n: AppNotification) => toast.info(n.title, { description: n.body });
+
 export const AppSidebar = ({ onToggleCollapse }: AppSidebarProps) => {
   const [collapsed, setCollapsed] = useState(false);
   const { theme, toggleTheme } = useTheme();
   const pathname = usePathname();
   const { user } = useAuth();
-  // Số tin chat chưa đọc (RE.CHAT v1.3), hiện đỏ ở mục "Chat & Tư vấn"
-  const chatUnread = useChatUnreadTotal(user?.id);
   const { favoriteIds } = useFavorites();
+  // Số đơn cọc cần thao tác (thanh toán tiếp, nhận phòng, yêu cầu hoàn, xác nhận đơn) — admin không có API này
+  const myDeposits = useMyDeposits(!!user && user.role !== "admin");
+  useRefreshListingsOnDepositChange(user?.role === "user" ? myDeposits.data : undefined);
+  const depositTodo = (myDeposits.data ?? []).filter((d) => d.allowedActions.length > 0 || d.status === "PENDING_PAYMENT").length;
   const { openAuthPrompt } = useRequireAuth();
+  // Số tin chat chưa đọc thật (RE.CHAT v1.3), hiện ở mục "Tin nhắn hỗ trợ"
+  const chatUnread = useChatUnreadTotal(user?.id);
+  // Thông báo thật: số chưa đọc trên mục sidebar; tin mới đến qua WebSocket → toast
+  const notifications = useNotifications(!!user);
+  const notifUnread = (notifications.data ?? []).filter((n) => !n.readAt).length;
+  useNotificationSocket(!!user, onNewNotification);
   const currentSearch = useSearchParams().toString();
   const currentPath = `${pathname}${currentSearch ? `?${currentSearch}` : ""}`;
 
@@ -67,19 +81,26 @@ export const AppSidebar = ({ onToggleCollapse }: AppSidebarProps) => {
     onToggleCollapse?.(next);
   };
 
+  // Ở trang chi tiết BĐS → coi như đang ở trang danh sách vừa xem (để mục "Mua BĐS"/"Thuê BĐS" vẫn sáng)
+  const lastListUrl = useLastListUrl();
+  const onPropertyDetail = /^\/properties\/[^/]+$/.test(pathname) && pathname !== "/properties/compare";
+  const [navPath, navSearch] =
+    onPropertyDetail && lastListUrl
+      ? [lastListUrl.split("?")[0], lastListUrl.split("?")[1] ?? ""]
+      : [pathname, currentSearch];
   /**
    * Strictly compare path and search parameters so that:
    * /properties?type=rent doesn't trigger when /properties?category=student_room&type=rent is active!
    */
   const isActive = (href: string) => {
     const [targetPath, targetQuery] = href.split("?");
-    if (pathname !== targetPath) return false;
+    if (navPath !== targetPath) return false;
 
     if (!targetQuery) {
-      return !currentSearch;
+      return !navSearch;
     }
 
-    const currentParams = new URLSearchParams(currentSearch);
+    const currentParams = new URLSearchParams(navSearch);
     const targetParams = new URLSearchParams(targetQuery);
 
     let isMatch = true;
@@ -105,8 +126,6 @@ export const AppSidebar = ({ onToggleCollapse }: AppSidebarProps) => {
     { label: "Thuê BĐS", href: "/properties?type=rent", icon: KeyRound },
     { label: "Trọ Sinh Viên", href: "/properties?category=student_room&type=rent", icon: GraduationCap },
     { label: "So sánh BĐS", href: "/properties/compare", icon: GitCompare },
-    { label: "Môi giới & Deal", href: "/dashboard/pipeline", icon: Kanban },
-    { label: "Bài viết & Tin tức", href: "/blog", icon: FileText },
   ];
 
   const USER_ITEMS = [
@@ -117,14 +136,9 @@ export const AppSidebar = ({ onToggleCollapse }: AppSidebarProps) => {
       icon: Heart,
       badge: user && favoriteIds.length > 0 ? String(favoriteIds.length) : undefined,
     },
-    {
-      label: "Chat & Tư vấn",
-      href: "/chat",
-      icon: MessageCircle,
-      badge: chatUnread > 0 ? (chatUnread > 99 ? "99+" : String(chatUnread)) : undefined,
-      alert: true,
-    },
-    { label: "Thanh toán", href: "/dashboard/payment", icon: CreditCard },
+    { label: "Thông báo", href: "/notifications", icon: Bell, badge: notifUnread > 0 ? (notifUnread > 9 ? "9+" : String(notifUnread)) : undefined },
+    { label: "Tin nhắn hỗ trợ", href: "/messages", icon: MessageCircle, badge: chatUnread > 0 ? String(chatUnread) : undefined },
+    { label: "Thanh toán", href: "/payment", icon: CreditCard, badge: depositTodo > 0 ? String(depositTodo) : undefined },
   ];
 
   // Khách bấm mục Cá nhân → modal mời đăng nhập (đăng nhập xong tới đúng mục đó)
@@ -153,7 +167,7 @@ export const AppSidebar = ({ onToggleCollapse }: AppSidebarProps) => {
     );
   };
 
-  const renderNavLink = (item: { label: string; href: string; icon: React.ComponentType<{ className?: string }>; badge?: string; alert?: boolean }) => {
+  const renderNavLink = (item: { label: string; href: string; icon: React.ComponentType<{ className?: string }>; badge?: string }) => {
     const Icon = item.icon;
     const active = isActive(item.href);
     return (
@@ -176,12 +190,7 @@ export const AppSidebar = ({ onToggleCollapse }: AppSidebarProps) => {
         )}
 
         {!collapsed && item.badge && (
-          <span
-            className={cn(
-              "min-w-5 h-5 px-1 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0",
-              item.alert ? "bg-rose-600 text-white" : "bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200",
-            )}
-          >
+          <span className="w-5 h-5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 text-[10px] font-bold flex items-center justify-center shrink-0">
             {item.badge}
           </span>
         )}

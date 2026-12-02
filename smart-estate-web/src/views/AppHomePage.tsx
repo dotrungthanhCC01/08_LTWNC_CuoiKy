@@ -19,15 +19,61 @@ import {
   Plus,
 } from "lucide-react";
 import {
-  MOCK_PROPERTIES,
-  CITIES,
+  PRICE_RANGES_RENT,
   PROPERTY_TYPES_OPTIONS,
   type Property,
 } from "@/features/properties/data/mockProperties";
 import { Button } from "@/components/ui/button";
 import { useFavorites } from "@/features/favorites/context/FavoritesContext";
 import { DepositButton } from "@/features/deposits/components/DepositButton";
+import { SaleCardFooter } from "@/features/properties/components/SaleCardFooter";
 import { CustomSelect } from "@/components/ui/select";
+import {
+  BE_STATUS_BADGE,
+  imgFallback,
+  typeTagCls,
+  useListingSection,
+  type ListingSectionQuery,
+} from "@/features/properties/api/properties.api";
+import { IllustrativeBadge } from "@/components/common/BeMissing";
+import { useCities } from "@/features/listings/api/listings.api";
+import { EMPTY_FILTERS, filtersToSearchParams } from "@/features/properties/lib/filters";
+import { Loader2 } from "lucide-react";
+
+/**
+ * Tab của mục "Bất động sản nổi bật": `query` gửi BE (listingType) hoặc lọc ở FE (propertyTypes — BE chưa hỗ trợ),
+ * `href` mở trang danh sách với đúng bộ lọc tương ứng.
+ */
+const FEATURED_TABS = [
+  { key: "all", label: "Tất cả", query: {}, href: "/properties" },
+  { key: "room", label: "Phòng", query: { propertyTypes: ["ROOM"] }, href: "/properties?category=student_room" },
+  { key: "apartment", label: "Căn hộ", query: { propertyTypes: ["APARTMENT"] }, href: "/properties?category=apartment" },
+  { key: "house", label: "Nhà nguyên căn", query: { propertyTypes: ["HOUSE"] }, href: "/properties?category=house" },
+  { key: "rent", label: "Cho thuê", query: { listingType: "RENT" }, href: "/properties?type=rent" },
+  { key: "buy", label: "Cần bán", query: { listingType: "SALE" }, href: "/properties?type=buy" },
+] as const satisfies readonly { key: string; label: string; query: ListingSectionQuery; href: string }[];
+type FeaturedTabKey = (typeof FEATURED_TABS)[number]["key"];
+
+/** Lưới 6 tin của một mục: đang tải / rỗng / danh sách */
+const SectionGrid = ({ loading, items, empty }: { loading: boolean; items: Property[]; empty: string }) =>
+  loading ? (
+    <div className="flex items-center justify-center gap-2 py-16 text-[13px] text-zinc-400">
+      <Loader2 className="h-5 w-5 animate-spin" /> Đang tải tin đăng…
+    </div>
+  ) : items.length === 0 ? (
+    <p className="py-12 text-center text-[13.5px] text-zinc-400">{empty}</p>
+  ) : (
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+      {items.map((p) => (
+        <LuxuryPropertyCard key={p.id} property={p} />
+      ))}
+    </div>
+  );
+
+/** Nhãn loại BĐS: tin BE dùng nhãn của BE (Phòng trọ / Căn hộ / Nhà nguyên căn) */
+const typeLabel = (p: Property) =>
+  p.propertyTypeLabel ??
+  (p.propertyType === "apartment" ? "Căn hộ" : p.propertyType === "villa" ? "Biệt thự" : p.propertyType === "student_room" ? "Phòng trọ" : "Nhà nguyên căn");
 
 // ─── Minimalist Luxury Property Card ──────────────────────────────────────────
 const LuxuryPropertyCard = ({ property }: { property: Property }) => {
@@ -42,10 +88,12 @@ const LuxuryPropertyCard = ({ property }: { property: Property }) => {
       {/* Image Banner */}
       <div className="relative aspect-[16/10] overflow-hidden bg-zinc-100 dark:bg-zinc-800">
         <img
+          onError={imgFallback}
           src={property.thumbnailUrl}
           alt={property.title}
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
         />
+      <IllustrativeBadge show={property.illustrativeImages} />
 
         {/* Minimalist Badges (Matching Image 2 Style - No Emojis/Purples) */}
         <div className="absolute top-3.5 left-3.5 flex items-center gap-1.5 z-10">
@@ -55,6 +103,11 @@ const LuxuryPropertyCard = ({ property }: { property: Property }) => {
           {property.isNew && (
             <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-white/90 dark:bg-zinc-900/90 text-zinc-900 dark:text-white backdrop-blur-md">
               Mới
+            </span>
+          )}
+          {property.beStatus && BE_STATUS_BADGE[property.beStatus] && (
+            <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-400/95 text-amber-950 backdrop-blur-md">
+              {BE_STATUS_BADGE[property.beStatus]}
             </span>
           )}
         </div>
@@ -79,17 +132,20 @@ const LuxuryPropertyCard = ({ property }: { property: Property }) => {
       <div className="flex flex-col flex-1 p-5 gap-3">
         {/* Specs bar (Bed, Bath, Area) */}
         <div className="flex items-center gap-4 text-zinc-500 dark:text-zinc-400 text-[12.5px] font-medium border-b border-zinc-100 dark:border-zinc-800/80 pb-3">
-          {property.bedrooms > 0 && (
+          {(property.bedrooms ?? 0) > 0 && (
             <span className="flex items-center gap-1.5">
               <Bed className="w-4 h-4 text-zinc-600 dark:text-zinc-300" />
               Bed - {String(property.bedrooms).padStart(2, "0")}
             </span>
           )}
-          {property.bathrooms > 0 && (
+          {(property.bathrooms ?? 0) > 0 && (
             <span className="flex items-center gap-1.5">
               <Bath className="w-4 h-4 text-zinc-600 dark:text-zinc-300" />
               Bath - {String(property.bathrooms).padStart(2, "0")}
             </span>
+          )}
+          {property.fromBe && property.bedrooms == null && property.bathrooms == null && (
+            <span className="text-[11.5px] text-zinc-400 italic">Chủ trọ chưa khai số phòng</span>
           )}
           <span className="flex items-center gap-1.5 ml-auto">
             <Maximize2 className="w-4 h-4 text-zinc-600 dark:text-zinc-300" />
@@ -109,25 +165,25 @@ const LuxuryPropertyCard = ({ property }: { property: Property }) => {
         </div>
 
         {/* Price & Type */}
-        <div className="flex items-center justify-between pt-1 mt-auto">
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-[20px] font-black text-zinc-900 dark:text-white">
-              {property.priceDisplay}
-            </span>
-            <span className="text-[12px] text-zinc-400 font-medium">
-              · {property.propertyType === "apartment" ? "Căn hộ" : property.propertyType === "villa" ? "Biệt thự" : property.propertyType === "student_room" ? "Trọ / Studio" : "Nhà phố"}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-1 bg-zinc-50 dark:bg-zinc-800/60 px-2 py-1 rounded-md border border-zinc-100 dark:border-zinc-800">
-            <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-            <span className="text-[12px] font-bold text-zinc-800 dark:text-zinc-200">
-              {property.rating.toFixed(1)}
-            </span>
+        <div className="flex items-center justify-between gap-2 pt-1 mt-auto">
+          <span className="text-[20px] font-black text-zinc-900 dark:text-white whitespace-nowrap">
+            {property.priceDisplay}
+          </span>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <span className={typeTagCls}>{typeLabel(property)}</span>
+            {property.rating != null && (
+              <div className="flex items-center gap-1 bg-zinc-50 dark:bg-zinc-800/60 px-2 py-1 rounded-md border border-zinc-100 dark:border-zinc-800">
+                <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                <span className="text-[12px] font-bold text-zinc-800 dark:text-zinc-200">
+                  {property.rating.toFixed(1)}
+                </span>
+              </div>
+            )}
           </div>
         </div>
 
         <DepositButton property={property} />
+        <SaleCardFooter property={property} />
       </div>
     </Link>
   );
@@ -144,16 +200,20 @@ export const AppHomePage = () => {
   const [searchPrice, setSearchPrice] = useState("");
 
   // Filter Tabs state for Featured Section (Matching Image 2 Minimalist style)
-  const [activeTab, setActiveTab] = useState<"all" | "apartment" | "villa" | "rent" | "buy" | "student">("all");
-  const [isExpanded, setIsExpanded] = useState(false);
+  const [activeTab, setActiveTab] = useState<FeaturedTabKey>("all");
 
+  // Tìm kiếm → trang danh sách với cùng định dạng URL của bộ lọc (lib/filters)
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const params = new URLSearchParams();
-    if (searchKeyword) params.set("q", searchKeyword);
-    if (searchType) params.set("category", searchType);
-    if (searchCity) params.set("city", searchCity);
-    if (searchPrice) params.set("price", searchPrice);
+    const params = filtersToSearchParams({
+      ...EMPTY_FILTERS,
+      keyword: searchKeyword.trim(),
+      propertyType: searchType,
+      cityId: searchCity,
+      priceRange: searchPrice,
+      // Khoảng giá ở đây là giá thuê / tháng
+      listingType: searchPrice ? "rent" : "",
+    });
     router.push(`/properties?${params.toString()}`);
   };
 
@@ -163,33 +223,27 @@ export const AppHomePage = () => {
     ...PROPERTY_TYPES_OPTIONS.map((t) => ({ value: t.value, label: t.label })),
   ];
 
+  // Tỉnh / thành từ BE (GET /cities)
+  const cities = useCities();
   const cityOptions = [
     { value: "", label: "Toàn quốc (Tất cả)" },
-    ...CITIES.map((c) => ({ value: c, label: c })),
+    ...(cities.data ?? []).map((c) => ({ value: c.id, label: c.name })),
   ];
 
   const priceOptions = [
     { value: "", label: "Tất cả mức giá" },
-    { value: "0-5", label: "Dưới 5 Triệu / Tỷ" },
-    { value: "5-15", label: "5 – 15 Triệu / Tỷ" },
-    { value: "15-30", label: "15 – 30 Tỷ" },
-    { value: "30-999", label: "Trên 30 Tỷ" },
+    ...PRICE_RANGES_RENT.map((r) => ({ value: `${r.min}-${r.max}`, label: `Thuê: ${r.label}` })),
   ];
 
-  // Filtered Properties for Featured section
-  const filteredFeatured = MOCK_PROPERTIES.filter((p) => {
-    if (activeTab === "all") return true;
-    if (activeTab === "apartment") return p.propertyType === "apartment";
-    if (activeTab === "villa") return p.propertyType === "villa";
-    if (activeTab === "rent") return p.listingType === "rent";
-    if (activeTab === "buy") return p.listingType === "buy";
-    if (activeTab === "student") return p.propertyType === "student_room" || p.targetSegment === "student";
-    return true;
-  });
+  // Mỗi mục một lời gọi GET /listings, tối đa 6 tin; muốn xem thêm thì sang trang danh sách
+  const featuredTab = FEATURED_TABS.find((t) => t.key === activeTab) ?? FEATURED_TABS[0];
+  const featured = useListingSection(featuredTab.query);
+  const student = useListingSection({ listingType: "RENT", propertyTypes: ["ROOM"] });
+  const family = useListingSection({ propertyTypes: ["APARTMENT", "HOUSE"] });
 
-  const displayProperties = isExpanded ? filteredFeatured : filteredFeatured.slice(0, 6);
-  const studentProperties = MOCK_PROPERTIES.filter((p) => p.targetSegment === "student" || p.propertyType === "student_room");
-  const familyProperties = MOCK_PROPERTIES.filter((p) => p.targetSegment === "family");
+  const displayProperties = featured.data?.items ?? [];
+  const studentProperties = student.data?.items ?? [];
+  const familyProperties = family.data?.items ?? [];
 
   return (
     <div className="min-h-screen bg-[#F9F8F6] dark:bg-[#0c0c0e] text-zinc-900 dark:text-zinc-100 selection:bg-zinc-900 selection:text-white">
@@ -356,17 +410,10 @@ export const AppHomePage = () => {
 
           {/* Minimalist Filter Pills Container (Image 2 Style - No Emojis) */}
           <div className="inline-flex items-center gap-1.5 p-1.5 rounded-full bg-[#EFEFEF] dark:bg-zinc-800 border border-zinc-200/60 dark:border-zinc-700/60">
-            {[
-              { key: "all", label: "Tất cả" },
-              { key: "apartment", label: "Căn hộ" },
-              { key: "villa", label: "Biệt thự" },
-              { key: "rent", label: "Cho thuê" },
-              { key: "buy", label: "Cần mua" },
-              { key: "student", label: "Trọ sinh viên" },
-            ].map((tab) => (
+            {FEATURED_TABS.map((tab) => (
               <button
                 key={tab.key}
-                onClick={() => setActiveTab(tab.key as typeof activeTab)}
+                onClick={() => setActiveTab(tab.key)}
                 className={`px-4 py-2 rounded-full text-[13px] font-semibold transition-all ${
                   activeTab === tab.key
                     ? "bg-white dark:bg-zinc-950 text-zinc-950 dark:text-white font-bold shadow-xs"
@@ -379,25 +426,18 @@ export const AppHomePage = () => {
           </div>
         </div>
 
-        {/* Properties Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {displayProperties.map((property) => (
-            <LuxuryPropertyCard key={property.id} property={property} />
-          ))}
-        </div>
 
-        {/* Expand or View All Trigger */}
+        {/* Properties Grid — tối đa 6 tin */}
+        <SectionGrid loading={featured.isLoading} items={displayProperties} empty="Chưa có tin nào thuộc mục này." />
+
+        {/* Xem đầy đủ ở trang danh sách (đúng bộ lọc của tab) */}
         <div className="text-center mt-10 flex items-center justify-center gap-4">
-          <Button
-            onClick={() => setIsExpanded((prev) => !prev)}
-            variant="outline"
-            size="lg"
-            className="rounded-full px-8 font-bold border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-[13.5px]"
-          >
-            {isExpanded ? "Thu gọn danh sách" : `Xem thêm (${filteredFeatured.length - displayProperties.length} BĐS nữa)`}
-          </Button>
-
-          <Link href="/properties">
+          {featured.data && featured.data.total > displayProperties.length && (
+            <span className="text-[13px] text-zinc-500">
+              Đang hiện {displayProperties.length} / {featured.data.total} tin
+            </span>
+          )}
+          <Link href={featuredTab.href}>
             <Button
               size="lg"
               className="rounded-full px-8 font-extrabold bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 hover:bg-zinc-800 dark:hover:bg-zinc-200 text-[13.5px] shadow-sm"
@@ -412,7 +452,7 @@ export const AppHomePage = () => {
       {/* ══════════════════════════════════════════════════════════
           SECTION 2 — PHÒNG TRỌ SINH VIÊN & NGƯỜI ĐI LÀM (No Purple Badges)
       ══════════════════════════════════════════════════════════ */}
-      {studentProperties.length > 0 && (
+      {(student.isLoading || studentProperties.length > 0) && (
         <section className="py-14 px-6 sm:px-10 lg:px-16 max-w-[1440px] mx-auto border-t border-zinc-200/80 dark:border-zinc-800/80">
           <div className="flex items-end justify-between mb-8">
             <div>
@@ -426,24 +466,20 @@ export const AppHomePage = () => {
 
             <Link href="/properties?category=student_room&type=rent">
               <Button variant="outline" className="rounded-full text-[12.5px] font-bold">
-                Xem tất cả ({studentProperties.length})
+                Xem tất cả ({student.data?.total ?? 0})
                 <ArrowRight className="w-3.5 h-3.5 ml-1" />
               </Button>
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {studentProperties.map((prop) => (
-              <LuxuryPropertyCard key={prop.id} property={prop} />
-            ))}
-          </div>
+          <SectionGrid loading={student.isLoading} items={studentProperties} empty="Chưa có phòng trọ nào." />
         </section>
       )}
 
       {/* ══════════════════════════════════════════════════════════
           SECTION 3 — CĂN HỘ GIA ĐÌNH TRẺ
       ══════════════════════════════════════════════════════════ */}
-      {familyProperties.length > 0 && (
+      {(family.isLoading || familyProperties.length > 0) && (
         <section className="py-14 px-6 sm:px-10 lg:px-16 max-w-[1440px] mx-auto border-t border-zinc-200/80 dark:border-zinc-800/80">
           <div className="flex items-end justify-between mb-8">
             <div>
@@ -455,19 +491,15 @@ export const AppHomePage = () => {
               </h2>
             </div>
 
-            <Link href="/properties?type=buy">
+            <Link href="/properties?category=family">
               <Button variant="outline" className="rounded-full text-[12.5px] font-bold">
-                Xem thêm
+                Xem tất cả ({family.data?.total ?? 0})
                 <ArrowRight className="w-3.5 h-3.5 ml-1" />
               </Button>
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {familyProperties.map((prop) => (
-              <LuxuryPropertyCard key={prop.id} property={prop} />
-            ))}
-          </div>
+          <SectionGrid loading={family.isLoading} items={familyProperties} empty="Chưa có căn hộ / nhà nào." />
         </section>
       )}
 
