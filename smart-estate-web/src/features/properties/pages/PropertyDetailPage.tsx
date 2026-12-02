@@ -810,14 +810,6 @@ export const PropertyDetailPage = () => {
                     </span>
                   )}
                 </div>
-                {fromBe && (
-                  <BeMissing
-                    className="-mt-1 self-start"
-                    label="Chat trực tiếp"
-                    detail="service notification / chat (/conversations, /ws) chưa được viết"
-                  />
-                )}
-
                 {chatNote && (
                   <p className="text-[12px] text-amber-600 dark:text-amber-400 text-center">{chatNote}</p>
                 )}
