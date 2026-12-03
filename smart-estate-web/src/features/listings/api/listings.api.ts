@@ -1,20 +1,24 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
-import { markDeleted, syncOwnerListings } from "@/features/admin/api/admin.api";
-import { useAuth } from "@/features/auth/context/AuthContext";
 import { api } from "@/lib/axios";
+import type { Dto } from "@/types/api";
 /**
  * API BĐS (service listing của BE, qua gateway /api/v1/listings).
  * BE gọi một BĐS là `listing` = sản phẩm cho thuê (không phải bài blog).
  * Hiện chỉ khu chủ trọ dùng; các trang người dùng vẫn chạy dữ liệu giả.
  */
 
-// ─── Kiểu dữ liệu BE ─────────────────────────────────────────────────────────
-export type BeListingType = "ROOM" | "APARTMENT" | "HOUSE";
-export type BeListingKind = "RENT" | "SALE";
-export type BeListingStatus = "AVAILABLE" | "HELD" | "DEPOSITED" | "RENTED" | "HIDDEN";
-export type BeApprovalStatus = "PENDING_REVIEW" | "APPROVED" | "REJECTED";
+// ─── Kiểu dữ liệu BE (sinh từ OpenAPI của service listing, xem src/types/api) ─
+type ListingDto = Dto<"listing", "ListingDto">;
+type ListingSummaryDto = Dto<"listing", "ListingSummaryDto">;
 
+export type BeListingType = ListingDto["propertyType"];
+export type BeListingKind = ListingDto["listingType"];
+export type BeListingStatus = ListingDto["status"];
+export type BeApprovalStatus = ListingDto["approvalStatus"];
+export type BeAmenity = ListingDto["amenities"][number];
+
+/** Thứ tự hiện trong form; `satisfies` + kiểm tra dưới bắt BE thêm/bớt tiện ích mà web chưa cập nhật */
 export const BE_AMENITIES = [
   "AIR_CONDITIONER",
   "WATER_HEATER",
@@ -27,8 +31,10 @@ export const BE_AMENITIES = [
   "BALCONY",
   "FURNISHED",
   "PET_ALLOWED",
-] as const;
-export type BeAmenity = (typeof BE_AMENITIES)[number];
+] as const satisfies readonly BeAmenity[];
+// BE có tiện ích mà danh sách trên thiếu → lỗi biên dịch ở đây
+const _allAmenitiesListed: Exclude<BeAmenity, (typeof BE_AMENITIES)[number]> extends never ? true : never = true;
+void _allAmenitiesListed;
 
 export const AMENITY_LABEL: Record<BeAmenity, string> = {
   AIR_CONDITIONER: "Điều hòa",
@@ -50,66 +56,19 @@ export const LISTING_TYPE_LABEL: Record<BeListingType, string> = {
   HOUSE: "Nhà nguyên căn",
 };
 
-/** Trường chung của tìm kiếm (ListingSummaryDto) và chi tiết (ListingDto) */
-export interface BeListing {
-  id: string;
-  ownerId: string;
-  /** v2.0: RENT (cho thuê) | SALE (cần bán) */
-  listingType: BeListingKind;
-  title: string;
-  description?: string | null;
-  propertyType: BeListingType;
-  /** RENT: giá thuê tháng; SALE: giá bán */
-  priceVnd: number;
-  /** BE tự tính 10% giá thuê; null khi SALE */
-  depositAmountVnd: number | null;
-  areaM2: number;
-  /** null = chưa khai */
-  bedrooms: number | null;
-  bathrooms: number | null;
-  address: string | null;
-  cityId: string;
-  city: string;
-  districtId: string;
-  district: string;
-  amenities: BeAmenity[];
-  lat: number;
-  lng: number;
-  status: BeListingStatus;
-  createdAt: string;
-  updatedAt?: string;
-  /** Chi tiết, "của tôi" */
-  approvalStatus?: BeApprovalStatus;
-  rejectReason?: string | null;
-  images?: { id: string; url: string; sortOrder?: number }[];
-  /** Tìm kiếm */
-  coverImageUrl?: string | null;
-  distanceM?: number;
-}
+/**
+ * Một tin từ BE: tìm kiếm trả `ListingSummaryDto` (có ảnh bìa, khoảng cách), chi tiết / "của tôi" trả `ListingDto`
+ * (có mô tả, ảnh, trạng thái duyệt). Cùng một hàm chuyển đổi đọc cả hai nên các trường riêng là tùy chọn.
+ */
+export type BeListing = Omit<ListingSummaryDto, "coverImageUrl"> &
+  Partial<Pick<ListingSummaryDto, "coverImageUrl">> &
+  Partial<Omit<ListingDto, keyof ListingSummaryDto>>;
 
 /**
- * Body POST /listings (CreateListingDto). PATCH nhận một phần các trường này, trừ `listingType`.
+ * Body POST /listings (`CreateListingDto`). PATCH nhận một phần các trường này, trừ `listingType`.
  * KHÔNG gửi tiền cọc (BE tự tính 10% giá thuê); tỉnh / quận gửi id (GET /cities, /districts).
  */
-export interface ListingInput {
-  /** Chỉ đặt khi tạo, không sửa được */
-  listingType?: BeListingKind;
-  title: string;
-  description?: string;
-  propertyType: BeListingType;
-  /** RENT: giá thuê tháng ≥ 500.000; SALE: giá bán */
-  priceVnd: number;
-  areaM2: number;
-  /** 0–50; null (khi sửa) = xóa giá trị */
-  bedrooms?: number | null;
-  bathrooms?: number | null;
-  address: string;
-  cityId: string;
-  districtId: string;
-  amenities?: BeAmenity[];
-  lat: number;
-  lng: number;
-}
+export type ListingInput = Dto<"listing", "CreateListingDto">;
 
 /** Giá thuê tối thiểu của BE (tin RENT) */
 export const MIN_RENT_PRICE_VND = 500_000;
@@ -223,15 +182,8 @@ export interface ListingSearchParams {
 }
 
 // ─── Danh mục tỉnh / quận (GET /cities, GET /districts?cityId=) ─────────────
-export interface City {
-  id: string;
-  name: string;
-}
-export interface District {
-  id: string;
-  cityId: string;
-  name: string;
-}
+export type City = Dto<"listing", "CityDto">;
+export type District = Dto<"listing", "DistrictDto">;
 
 export const useCities = () =>
   useQuery({
@@ -268,7 +220,7 @@ export const fetchAllListings = async (params: ListingSearchParams = {}) => {
 
 export const fetchListing = async (id: string) => toProperty((await api.get<BeListing>(`/listings/${id}`)).data);
 
-/** id của BE là UUID; id cũ của dữ liệu mẫu ("1", "2"...) bỏ qua để khỏi gọi API lỗi 400 */
+/** id của BE là UUID; id khác (link sai) bỏ qua để khỏi gọi API lỗi 400 */
 export const isListingId = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 
 // ─── Hook: người thuê / khách ───────────────────────────────────────────────
@@ -301,7 +253,6 @@ export const useListingsByIds = (ids: string[]) => {
 const MINE_KEY = ["listings", "mine"] as const;
 
 export const useMyListings = () => {
-  const { user } = useAuth();
   return useQuery({
     queryKey: MINE_KEY,
     queryFn: async () => {
@@ -311,8 +262,6 @@ export const useMyListings = () => {
         all.push(...res.data.map(toProperty));
         if (page >= (res.meta.totalPages ?? 1)) break;
       }
-      // Hàng đợi duyệt của admin (lưu ở trình duyệt) lấy ảnh mới + biết tin nào đã bị xóa
-      if (user) syncOwnerListings({ id: user.id, fullName: user.name, email: user.email }, all);
       return all;
     },
   });
@@ -329,23 +278,20 @@ export const useListingAction = () => {
   return useMutation({
     mutationFn: ({ id, action }: { id: string; action: "hide" | "unhide" | "delete" }) =>
       action === "delete" ? api.delete(`/listings/${id}`) : api.post(`/listings/${id}/${action}`),
-    onSuccess: (_res, { id, action }) => {
-      if (action === "delete") markDeleted(id);
-      return invalidate();
-    },
+    onSuccess: () => invalidate(),
   });
 };
 
 /** Tải một ảnh: xin presigned URL → PUT thẳng lên S3 → báo BE xác nhận */
 export const uploadListingImage = async (listingId: string, file: File) => {
   const { uploadUrl, key } = (
-    await api.post<{ uploadUrl: string; key: string }>(`/listings/${listingId}/images/upload-url`, {
+    await api.post<Dto<"listing", "UploadUrlResponseDto">>(`/listings/${listingId}/images/upload-url`, {
       contentType: file.type,
     })
   ).data;
   await axios.put(uploadUrl, file, { headers: { "Content-Type": file.type } });
   // BE trả ảnh vừa xác nhận { id, url, sortOrder } (url là presigned GET)
-  return (await api.post<{ id: string; url: string; sortOrder: number }>(`/listings/${listingId}/images`, { key })).data;
+  return (await api.post<Dto<"listing", "ListingImageDto">>(`/listings/${listingId}/images`, { key })).data;
 };
 
 /**
@@ -402,7 +348,7 @@ export const useCreateListing = () => {
         }
       }
       // POST /listings trả về lúc chưa có ảnh → gắn ảnh vừa tải để bản ghi trả ra (hàng đợi duyệt của admin) có ảnh
-      const images = [...(created.images ?? []), ...uploaded].sort((a, b) => a.sortOrder - b.sortOrder);
+      const images = [...(created.images ?? []), ...uploaded].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
       const withImages: BeListing = { ...created, images, coverImageUrl: created.coverImageUrl ?? images[0]?.url ?? null };
       return { listing: toProperty(withImages), failedImages: failed };
     },

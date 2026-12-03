@@ -18,11 +18,10 @@ import {
   TimerOff,
   ScanLine,
   Check,
-  FlaskConical,
 } from "lucide-react";
 import { Dialog, DialogClose } from "@/components/ui/dialog";
-import type { Property } from "@/features/properties/data/mockProperties";
-import { depositApi, DEPOSIT_MOCK, type CreatedDeposit } from "@/features/deposits/api/deposits.api";
+import type { Property } from "@/features/properties/model";
+import { depositApi, type CreatedDeposit } from "@/features/deposits/api/deposits.api";
 import { formatVnd, getDepositAmountVnd } from "@/features/deposits/utils";
 import { ApiError, getErrorMessage } from "@/lib/axios";
 import { rememberCheckout } from "@/features/deposits/lib/pendingCheckout";
@@ -255,16 +254,6 @@ const PayStep = ({ deposit }: { deposit: CreatedDeposit }) => {
           Mở trang thanh toán payOS <ExternalLink className="w-3.5 h-3.5" />
         </a>
 
-        {DEPOSIT_MOCK && depositApi.simulatePaid && (
-          <button
-            type="button"
-            onClick={() => depositApi.simulatePaid?.(deposit.depositId)}
-            className="w-full h-9 rounded-xl border border-dashed border-amber-400 text-[12px] font-semibold text-amber-700 dark:text-amber-400 flex items-center justify-center gap-1.5 hover:bg-amber-50 dark:hover:bg-amber-950/30 cursor-pointer"
-          >
-            <FlaskConical className="w-3.5 h-3.5" /> Chế độ demo: giả lập đã thanh toán
-          </button>
-        )}
-
         <p className="text-[11px] text-zinc-400">Mã đơn: {deposit.depositId.slice(0, 8).toUpperCase()} · Đóng cửa sổ không hủy giữ chỗ.</p>
       </div>
     </div>
@@ -352,7 +341,7 @@ const DepositFlow = ({ property, onClose, resume }: { property: Property; onClos
   };
 
   const create = useMutation({
-    mutationFn: () => depositApi.create(property.id, idemKey.current, amount),
+    mutationFn: () => depositApi.create(property.id, idemKey.current),
     onSettled: refreshLists,
   });
   // Mở lại đơn đang giữ chỗ của tôi → vào thẳng bước thanh toán (mã QR + đếm ngược)
@@ -393,12 +382,6 @@ const DepositFlow = ({ property, onClose, resume }: { property: Property; onClos
         </div>
         <DialogClose onClick={onClose} />
       </div>
-
-      {DEPOSIT_MOCK && step < 2 && (
-        <p className="px-6 pt-3 text-[11px] font-semibold text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
-          <FlaskConical className="w-3.5 h-3.5" /> Chế độ demo — chưa kết nối dịch vụ đặt cọc thật, không trừ tiền.
-        </p>
-      )}
 
       {step === 0 && (
         <ConfirmStep

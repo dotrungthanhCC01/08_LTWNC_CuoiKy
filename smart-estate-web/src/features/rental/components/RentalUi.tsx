@@ -108,6 +108,7 @@ export const ConfirmDialog = ({
   withNote,
   noteRequired,
   notePlaceholder,
+  notePresets,
   children,
   onConfirm,
 }: {
@@ -120,6 +121,7 @@ export const ConfirmDialog = ({
   withNote?: boolean;
   noteRequired?: boolean;
   notePlaceholder?: string;
+  notePresets?: string[];
   children?: ReactNode;
   onConfirm: (note: string) => Promise<unknown>;
 }) => {
@@ -139,14 +141,35 @@ export const ConfirmDialog = ({
         {description && <div className="mt-1.5 text-[13px] leading-relaxed text-zinc-500 dark:text-zinc-400">{description}</div>}
         {children && <div className="mt-4">{children}</div>}
         {withNote && (
-          <textarea
-            rows={3}
-            value={note}
-            maxLength={500}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder={notePlaceholder ?? (noteRequired ? "Lý do (bắt buộc)" : "Ghi chú (không bắt buộc)")}
-            className="mt-4 w-full resize-none rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-[13.5px] outline-none focus:border-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:focus:border-white"
-          />
+          <div className="mt-4 space-y-2.5">
+            {notePresets && notePresets.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {notePresets.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setNote(preset)}
+                    className={cn(
+                      "rounded-full border px-2.5 py-1 text-left text-[11.5px] transition-colors cursor-pointer",
+                      note === preset
+                        ? "border-zinc-900 bg-zinc-900 text-white dark:border-white dark:bg-white dark:text-zinc-900"
+                        : "border-zinc-200 text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800",
+                    )}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+            )}
+            <textarea
+              rows={3}
+              value={note}
+              maxLength={500}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder={notePlaceholder ?? (noteRequired ? "Lý do (bắt buộc)" : "Ghi chú (không bắt buộc)")}
+              className="w-full resize-none rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-[13.5px] outline-none focus:border-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:focus:border-white"
+            />
+          </div>
         )}
       </div>
       <div className="flex justify-end gap-2 border-t border-zinc-100 px-6 py-4 dark:border-zinc-800">

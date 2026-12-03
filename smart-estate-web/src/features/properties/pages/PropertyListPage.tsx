@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, useMemo, useRef, useEffect } from "react";
+import { memo, useState, useMemo, useRef, useEffect } from "react";
+import { useDebounce } from "@/hooks/useDebounce";
+import { useCompareStore } from "@/features/properties/store/compare.store";
 import { rememberListUrl } from "@/features/properties/lib/listReturn";
 import Link from "next/link";
 import {
@@ -26,10 +28,10 @@ import {
   Loader2,
   AlertCircle,
 } from "lucide-react";
-import { type Property } from "@/features/properties/data/mockProperties";
+import { type Property } from "@/features/properties/model";
 import { BE_STATUS_BADGE, imgFallback, typeTagCls, useSearchProperties } from "@/features/properties/api/properties.api";
 import { AMENITY_LABEL, useCities, useDistricts } from "@/features/listings/api/listings.api";
-import { PROPERTY_TYPES_OPTIONS } from "@/features/properties/data/mockProperties";
+import { PROPERTY_TYPES_OPTIONS } from "@/features/properties/model";
 import {
   EMPTY_FILTERS,
   countActiveFilters,
@@ -38,7 +40,6 @@ import {
   toBeParams,
   type SortKey,
 } from "@/features/properties/lib/filters";
-import { IllustrativeBadge } from "@/components/common/BeMissing";
 import { getErrorMessage } from "@/lib/axios";
 import { CustomSelect } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
@@ -59,7 +60,7 @@ const typeLabel = (p: Property) =>
   (p.propertyType === "apartment" ? "Căn hộ" : p.propertyType === "villa" ? "Biệt thự" : p.propertyType === "student_room" ? "Phòng trọ" : "Nhà nguyên căn");
 
 // ─── Property Grid Card — đồng bộ LuxuryPropertyCard ───────────────────────────
-const PropertyGridCard = ({
+const PropertyGridCard = memo(function PropertyGridCard({
   property,
   isHovered,
   onHover,
@@ -71,7 +72,7 @@ const PropertyGridCard = ({
   onHover?: (id: string | null) => void;
   isComparing?: boolean;
   onToggleCompare?: (id: string) => void;
-}) => {
+}) {
   const { isFavorite, toggleFavorite } = useFavorites();
   const liked = isFavorite(property.id);
 
@@ -94,7 +95,6 @@ const PropertyGridCard = ({
           alt={property.title}
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
         />
-      <IllustrativeBadge show={property.illustrativeImages} />
 
         {/* Badges */}
         <div className="absolute top-3.5 left-3.5 flex items-center gap-1.5 z-10">
@@ -207,10 +207,10 @@ const PropertyGridCard = ({
       </div>
     </Link>
   );
-};
+});
 
 // ─── Property List Card (Compact) ────────────────────────────────────────────
-const PropertyListCard = ({
+const PropertyListCard = memo(function PropertyListCard({
   property,
   isHovered,
   onHover,
@@ -222,7 +222,7 @@ const PropertyListCard = ({
   onHover?: (id: string | null) => void;
   isComparing?: boolean;
   onToggleCompare?: (id: string) => void;
-}) => {
+}) {
   const { isFavorite, toggleFavorite } = useFavorites();
   const liked = isFavorite(property.id);
 
@@ -245,7 +245,6 @@ const PropertyListCard = ({
           alt={property.title}
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
         />
-      <IllustrativeBadge show={property.illustrativeImages} />
         <div className="absolute top-3 left-3 flex items-center gap-1.5 z-10">
           <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wide uppercase bg-zinc-900/85 text-white backdrop-blur-md">
             {property.listingType === "buy" ? "Cần bán" : "Cho thuê"}
@@ -346,7 +345,7 @@ const PropertyListCard = ({
       </div>
     </Link>
   );
-};
+});
 
 // ─── Main PropertyListPage ──────────────────────────────────────────────────────
 export const PropertyListPage = () => {
@@ -361,7 +360,13 @@ export const PropertyListPage = () => {
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [sortBy, setSortBy] = useState<SortKey>("newest");
   const [hoveredPropertyId, setHoveredPropertyId] = useState<string | null>(null);
-  const [compareIds, setCompareIds] = useState<string[]>([]);
+  // So sánh BĐS: state toàn cục (Zustand), chọn ở thẻ BĐS, hiển thị ở CompareBar
+  const compareIds = useCompareStore((s) => s.ids);
+  const handleToggleCompare = useCompareStore((s) => s.toggle);
+  const removeCompare = useCompareStore((s) => s.remove);
+  const clearCompare = useCompareStore((s) => s.clear);
+  // Rời trang danh sách thì bỏ lựa chọn (giữ hành vi như khi còn là state cục bộ)
+  useEffect(() => clearCompare, [clearCompare]);
   // Số trang nằm trong URL (?page=2) → bấm vào tin rồi quay lại vẫn đúng trang đang xem
   const currentPage = Math.max(1, Number(searchParams.get("page")) || 1);
   const itemsPerPage = 6;
@@ -381,14 +386,6 @@ export const PropertyListPage = () => {
   useEffect(() => {
     rememberListUrl(listUrl);
   }, [listUrl]);
-
-  const handleToggleCompare = (id: string) => {
-    setCompareIds((prev) => {
-      if (prev.includes(id)) return prev.filter((i) => i !== id);
-      if (prev.length >= 3) return prev;
-      return [...prev, id];
-    });
-  };
 
   const [filters, setFilters] = useState<PropertyFilterValues>(() => filtersFromSearchParams(searchParams));
 
@@ -419,6 +416,9 @@ export const PropertyListPage = () => {
 
   const resetFilters = () => applyFilters(EMPTY_FILTERS);
 
+  // Ô từ khoá hiện chữ ngay, nhưng chỉ lọc lại danh sách khi ngừng gõ 300ms
+  const keyword = useDebounce(filters.keyword, 300);
+
   // Phần BE chưa lọc được: loại BĐS (propertyType), từ khoá (q), sắp xếp theo diện tích
   const filteredProperties = useMemo(() => {
     let list = [...source];
@@ -428,15 +428,15 @@ export const PropertyListPage = () => {
           ? ["apartment", "house", "villa"].includes(p.propertyType)
           : p.propertyType === filters.propertyType,
       );
-    if (filters.keyword.trim()) {
-      const kw = filters.keyword.trim().toLowerCase();
+    if (keyword.trim()) {
+      const kw = keyword.trim().toLowerCase();
       list = list.filter((p) =>
         [p.title, p.address, p.description, p.district, p.city].some((s) => s?.toLowerCase().includes(kw)),
       );
     }
     if (sortBy === "area") list.sort((a, b) => b.area - a.area);
     return list;
-  }, [filters.propertyType, filters.keyword, sortBy, source]);
+  }, [filters.propertyType, keyword, sortBy, source]);
 
   const totalPages = Math.ceil(filteredProperties.length / itemsPerPage) || 1;
   const paginatedProperties = useMemo(() => {
@@ -597,8 +597,8 @@ export const PropertyListPage = () => {
             {compareProperties.length > 0 && (
               <CompareBar
                 selectedProperties={compareProperties}
-                onRemove={(id) => setCompareIds((prev) => prev.filter((i) => i !== id))}
-                onClear={() => setCompareIds([])}
+                onRemove={removeCompare}
+                onClear={clearCompare}
               />
             )}
 

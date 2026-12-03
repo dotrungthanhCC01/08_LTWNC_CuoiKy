@@ -1,4 +1,4 @@
-import { Banknote, Bell, CalendarDays, CircleAlert, Hand, Undo2, Wallet, XCircle } from "lucide-react";
+import { Banknote, Bell, CalendarDays, CheckCircle2, CircleAlert, Hand, ShieldAlert, Undo2, Wallet, Wrench, XCircle } from "lucide-react";
 import { dt, type Tone } from "@/features/rental/lib/labels";
 
 /** Icon + màu theo loại thông báo (bộ màu chung TONE_CLS) */
@@ -22,6 +22,11 @@ export const TYPE_META: Record<string, { icon: typeof Bell; tone: Tone }> = {
   WITHDRAWAL_REQUESTED: { icon: Banknote, tone: "warning" },
   WITHDRAWAL_COMPLETED: { icon: Banknote, tone: "success" },
   WITHDRAWAL_FAILED: { icon: XCircle, tone: "danger" },
+  MAINTENANCE_CREATED: { icon: Wrench, tone: "warning" },
+  MAINTENANCE_CONFIRMED: { icon: Wrench, tone: "info" },
+  MAINTENANCE_COMPLETED: { icon: CheckCircle2, tone: "success" },
+  MAINTENANCE_REPORTED: { icon: ShieldAlert, tone: "danger" },
+  MAINTENANCE_RESOLVED: { icon: ShieldAlert, tone: "danger" },
 };
 export const metaOf = (type: string) => TYPE_META[type] ?? { icon: Bell, tone: "neutral" as Tone };
 

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Building2, ArrowUpRight, Phone, MapPin, Clock } from "lucide-react";
+import { Building2, ArrowUpRight, MapPin, Clock } from "lucide-react";
 
 export const Footer = () => {
   return (
@@ -39,20 +39,15 @@ export const Footer = () => {
                 <h5 className="text-xs font-bold uppercase tracking-widest text-zinc-400 dark:text-zinc-500">Đường dẫn nhanh</h5>
                 <ul className="space-y-2.5 text-xs font-medium text-zinc-600 dark:text-zinc-400">
                   <li><Link href="/properties" className="hover:text-zinc-950 dark:hover:text-white transition">Danh mục Bất động sản</Link></li>
-                  <li><Link href="/properties" className="hover:text-zinc-950 dark:hover:text-white transition">Biệt thự & Căn hộ cao cấp</Link></li>
-                  <li><Link href="/dashboard" className="hover:text-zinc-950 dark:hover:text-white transition">Kênh Môi giới & Cố vấn</Link></li>
-                  <li><Link href="/dashboard/appointments" className="hover:text-zinc-950 dark:hover:text-white transition">Đặt lịch hẹn tư vấn</Link></li>
+                  <li><Link href="/home" className="hover:text-zinc-950 dark:hover:text-white transition">Trang chủ</Link></li>
+                  <li><Link href="/auth/login" className="hover:text-zinc-950 dark:hover:text-white transition">Đăng nhập</Link></li>
                 </ul>
               </div>
             </div>
 
             {/* Bottom Copyright */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-black/10 dark:border-white/10 pt-6 text-xs text-zinc-500 font-medium">
+            <div className="border-t border-black/10 dark:border-white/10 pt-6 text-xs text-zinc-500 font-medium">
               <p>© 2026 SmartEstate. All rights reserved.</p>
-              <div className="flex items-center gap-6">
-                <a href="#" className="hover:text-zinc-800 dark:hover:text-zinc-300 transition">Điều khoản dịch vụ</a>
-                <a href="#" className="hover:text-zinc-800 dark:hover:text-zinc-300 transition">Chính sách bảo mật</a>
-              </div>
             </div>
           </div>
 
@@ -84,20 +79,11 @@ export const Footer = () => {
             </div>
 
             {/* Info Badges */}
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <div className="p-3 rounded-xl bg-black/5 dark:bg-white/5 border border-black/5 dark:border-white/5 space-y-1">
-                <div className="flex items-center gap-1.5 text-zinc-500 font-medium text-[10px] uppercase tracking-wider">
-                  <Clock className="w-3 h-3" /> Giờ Làm Việc
-                </div>
-                <p className="font-bold text-zinc-900 dark:text-white text-xs">8:00 - 20:00 (T2 - CN)</p>
+            <div className="p-3 rounded-xl bg-black/5 dark:bg-white/5 border border-black/5 dark:border-white/5 space-y-1 text-xs">
+              <div className="flex items-center gap-1.5 text-zinc-500 font-medium text-[10px] uppercase tracking-wider">
+                <Clock className="w-3 h-3" /> Giờ Làm Việc
               </div>
-
-              <div className="p-3 rounded-xl bg-black/5 dark:bg-white/5 border border-black/5 dark:border-white/5 space-y-1">
-                <div className="flex items-center gap-1.5 text-zinc-500 font-medium text-[10px] uppercase tracking-wider">
-                  <Phone className="w-3 h-3" /> Hotline Tư Vấn
-                </div>
-                <p className="font-bold text-zinc-900 dark:text-white text-xs">+84 1900 6868</p>
-              </div>
+              <p className="font-bold text-zinc-900 dark:text-white text-xs">8:00 - 20:00 (T2 - CN)</p>
             </div>
           </div>
 

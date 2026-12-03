@@ -13,32 +13,10 @@ import {
   type ListingSearchParams,
 } from "@/features/listings/api/listings.api";
 import {
-  MOCK_PROPERTIES,
   type Property,
   type PropertyStatus,
   type PropertyType,
-} from "@/features/properties/data/mockProperties";
-
-// ─── Ảnh minh họa ────────────────────────────────────────────────────────────
-// Tin BE chưa có ảnh (hoặc ảnh lỗi, vd. key cũ không có trên kho R2) → mượn bộ ảnh mẫu cùng loại BĐS,
-// cố định theo id tin, và giao diện gắn nhãn "Ảnh minh họa".
-const POOL_TYPES: Record<BeListingType, PropertyType[]> = {
-  ROOM: ["student_room"],
-  APARTMENT: ["apartment"],
-  HOUSE: ["house", "villa"],
-};
-
-const hashId = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
-
-const illustrativeFor = (id: string, type: BeListingType) => {
-  const pool = MOCK_PROPERTIES.filter((p) => POOL_TYPES[type].includes(p.propertyType) && p.images.length);
-  const list = pool.length ? pool : MOCK_PROPERTIES;
-  const pick = list[hashId(id) % list.length];
-  return { images: pick.images, thumbnailUrl: pick.thumbnailUrl };
-};
-
-/** Ảnh thật của BE → ảnh minh họa thay thế khi ảnh thật không tải được */
-const fallbackBySrc = new Map<string, string>();
+} from "@/features/properties/model";
 
 /**
  * Tin đăng công khai từ BE (GET /listings, GET /listings/:id) đổi sang kiểu `Property`
@@ -84,15 +62,11 @@ const formatPrice = (l: BeListing) => {
 
 const WEEK_MS = 7 * 24 * 3600 * 1000;
 
-/** Ảnh thật nếu có; không có thì ảnh minh họa (đánh dấu illustrativeImages). Ghi nhớ ảnh thay thế cho từng ảnh thật. */
-const withImages = (l: BeListing, real: string[]) => {
-  const ill = illustrativeFor(l.id, l.propertyType);
-  if (!real.length) return { images: ill.images, thumbnailUrl: ill.thumbnailUrl, illustrativeImages: true };
-  real.forEach((src, i) => fallbackBySrc.set(src, ill.images[i % ill.images.length]));
-  const thumbnailUrl = l.coverImageUrl ?? real[0];
-  fallbackBySrc.set(thumbnailUrl, ill.thumbnailUrl);
-  return { images: real, thumbnailUrl, illustrativeImages: false };
-};
+/** Chỉ ảnh thật của BE; tin chưa có ảnh → ảnh giữ chỗ trung tính (không mượn ảnh nhà khác) */
+const withImages = (l: BeListing, real: string[]) =>
+  real.length
+    ? { images: real, thumbnailUrl: l.coverImageUrl ?? real[0] }
+    : { images: [LISTING_PLACEHOLDER], thumbnailUrl: LISTING_PLACEHOLDER };
 
 export const beToProperty = (l: BeListing): Property => {
   const images = l.images?.length
@@ -152,13 +126,15 @@ const fetchPublicProperties = async (): Promise<Property[]> => {
 export const usePublicProperties = () =>
   useQuery({ queryKey: ["properties", "public"], queryFn: fetchPublicProperties, staleTime: 60_000 });
 
-/** Chi tiết một tin. id không phải UUID (link dữ liệu mẫu cũ) thì không gọi BE. */
+/** Chi tiết một tin. id không phải UUID (link sai) thì không gọi BE. */
 export const useBeProperty = (id: string | undefined) =>
   useQuery({
     queryKey: ["properties", "detail", id],
     queryFn: async () => beToProperty((await api.get<BeListing>(`/listings/${id}`)).data),
     enabled: !!id && isListingId(id),
     retry: false,
+    // Chủ trọ có thể vừa sửa tin (ảnh, giá…): quá 30 giây thì lần mở sau (mở rộng lịch hẹn, vào trang chi tiết) tải lại
+    staleTime: 30_000,
   });
 
 /** Tin tương tự: cùng quận/huyện, cùng loại thuê/bán */
@@ -188,15 +164,12 @@ export const BE_STATUS_BADGE: Partial<Record<NonNullable<Property["beStatus"]>, 
 };
 
 /** Ảnh không tải được (vd. key ảnh cũ không có trên kho R2 → 404) thì thay bằng ảnh placeholder */
+/** Ảnh lỗi (vd. key không còn trên kho R2) → ảnh giữ chỗ trung tính */
 export const imgFallback = (e: React.SyntheticEvent<HTMLImageElement>) => {
   const img = e.currentTarget;
   if (img.dataset.fallback === "placeholder") return;
-  const original = img.dataset.fallback ? undefined : img.getAttribute("src") ?? "";
-  const ill = original ? fallbackBySrc.get(original) : undefined;
-  img.dataset.fallback = ill ? "illustrative" : "placeholder";
-  img.src = ill ?? LISTING_PLACEHOLDER;
-  // Hiện nhãn "Ảnh minh họa" đặt sẵn (ẩn) cạnh ảnh
-  if (ill) img.parentElement?.querySelector<HTMLElement>("[data-illustrative-badge]")?.removeAttribute("hidden");
+  img.dataset.fallback = "placeholder";
+  img.src = LISTING_PLACEHOLDER;
 };
 
 // ─── Mục ở trang chủ: mỗi mục một lời gọi GET /listings, lấy tối đa `limit` tin ─────────
@@ -232,8 +205,8 @@ export const typeTagCls =
   "inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-zinc-100 px-2.5 py-0.5 text-[11.5px] font-semibold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200";
 
 /**
- * Nhiều tin theo id (so sánh, yêu thích): id UUID → GET /listings/:id, id cũ ("prop-001") → dữ liệu mẫu.
- * Tin lỗi / không còn công khai thì bỏ qua. Giữ đúng thứ tự `ids`.
+ * Nhiều tin theo id (so sánh, yêu thích): GET /listings/:id. Id không hợp lệ, tin lỗi / không còn công khai
+ * thì bỏ qua. Giữ đúng thứ tự `ids`.
  */
 export const usePropertiesByIds = (ids: string[]) =>
   useQuery({
@@ -242,11 +215,9 @@ export const usePropertiesByIds = (ids: string[]) =>
     staleTime: 60_000,
     queryFn: async () => {
       const results = await Promise.allSettled(
-        ids.map(async (id) =>
-          isListingId(id)
-            ? beToProperty((await api.get<BeListing>(`/listings/${id}`)).data)
-            : MOCK_PROPERTIES.find((p) => p.id === id),
-        ),
+        ids
+          .filter(isListingId)
+          .map(async (id) => beToProperty((await api.get<BeListing>(`/listings/${id}`)).data)),
       );
       return results.flatMap((r) => (r.status === "fulfilled" && r.value ? [r.value] : []));
     },
@@ -275,7 +246,7 @@ export const useSearchProperties = (params: ListingSearchParams) =>
     },
   });
 
-/** Giá VND thật của một BĐS (tin BE có priceVnd; dữ liệu mẫu: bán tính tỷ, thuê tính triệu) */
+/** Giá VND thật của một BĐS (priceVnd từ BE; thiếu thì quy đổi từ price: bán tính tỷ, thuê tính triệu) */
 export const priceVndOf = (p: Property): number =>
   p.priceVnd ?? (p.listingType === "buy" ? p.price * 1e9 : p.price * 1e6);
 

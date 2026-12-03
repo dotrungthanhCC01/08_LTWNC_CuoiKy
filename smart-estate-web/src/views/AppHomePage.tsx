@@ -22,7 +22,7 @@ import {
   PRICE_RANGES_RENT,
   PROPERTY_TYPES_OPTIONS,
   type Property,
-} from "@/features/properties/data/mockProperties";
+} from "@/features/properties/model";
 import { Button } from "@/components/ui/button";
 import { useFavorites } from "@/features/favorites/context/FavoritesContext";
 import { DepositButton } from "@/features/deposits/components/DepositButton";
@@ -35,10 +35,10 @@ import {
   useListingSection,
   type ListingSectionQuery,
 } from "@/features/properties/api/properties.api";
-import { IllustrativeBadge } from "@/components/common/BeMissing";
 import { useCities } from "@/features/listings/api/listings.api";
 import { EMPTY_FILTERS, filtersToSearchParams } from "@/features/properties/lib/filters";
 import { Loader2 } from "lucide-react";
+import { usePostListingEntry } from "@/features/landlord/lib/usePostListingEntry";
 
 /**
  * Tab của mục "Bất động sản nổi bật": `query` gửi BE (listingType) hoặc lọc ở FE (propertyTypes — BE chưa hỗ trợ),
@@ -93,7 +93,6 @@ const LuxuryPropertyCard = ({ property }: { property: Property }) => {
           alt={property.title}
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
         />
-      <IllustrativeBadge show={property.illustrativeImages} />
 
         {/* Minimalist Badges (Matching Image 2 Style - No Emojis/Purples) */}
         <div className="absolute top-3.5 left-3.5 flex items-center gap-1.5 z-10">
@@ -192,6 +191,8 @@ const LuxuryPropertyCard = ({ property }: { property: Property }) => {
 // ─── Main AppHomePage Component ───────────────────────────────────────────────
 export const AppHomePage = () => {
   const router = useRouter();
+  // Chỉ chủ trọ vào được form đăng tin; khách / người thuê nhận toast nhắc
+  const goPostListing = usePostListingEntry();
 
   // Search Bar state
   const [searchKeyword, setSearchKeyword] = useState("");
@@ -274,8 +275,8 @@ export const AppHomePage = () => {
             </div>
 
             <h1 className="text-white text-4xl sm:text-6xl lg:text-[64px] font-black leading-[1.08] tracking-tight mb-5">
-              Smart Ways to Grow <br className="hidden sm:inline" />
-              <span className="font-light italic text-zinc-200">Your Property Portfolio</span>
+              Tìm nơi an cư <br className="hidden sm:inline" />
+              <span className="font-light italic text-zinc-200">Đúng nhu cầu của bạn</span>
             </h1>
 
             <p className="text-white/80 text-[15px] sm:text-[16.5px] leading-relaxed max-w-[540px] mb-8">
@@ -316,9 +317,7 @@ export const AppHomePage = () => {
           <div className="flex items-center justify-between">
             <h2 className="text-[15.5px] font-extrabold text-zinc-900 dark:text-white tracking-tight">
               Tìm kiếm Bất động sản phù hợp
-            </h2>
-            <span className="text-[12px] text-zinc-400 font-medium hidden sm:inline">Hơn 50,000+ tin đăng đã duyệt</span>
-          </div>
+            </h2>          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
             {/* Field 1: Keyword */}
@@ -590,15 +589,14 @@ export const AppHomePage = () => {
           </div>
 
           <div className="relative z-10 shrink-0">
-            <Link href="/post-listing">
-              <Button
-                size="lg"
-                className="rounded-full bg-white text-zinc-950 hover:bg-zinc-200 font-extrabold px-8 py-6 text-[14.5px] shadow-xl hover:scale-105 transition-transform"
-              >
-                <Plus className="w-4.5 h-4.5 mr-2" />
-                Đăng tin ngay
-              </Button>
-            </Link>
+            <Button
+              size="lg"
+              onClick={goPostListing}
+              className="rounded-full bg-white text-zinc-950 hover:bg-zinc-200 font-extrabold px-8 py-6 text-[14.5px] shadow-xl hover:scale-105 transition-transform cursor-pointer"
+            >
+              <Plus className="w-4.5 h-4.5 mr-2" />
+              Đăng tin ngay
+            </Button>
           </div>
         </div>
       </section>
@@ -624,7 +622,7 @@ export const AppHomePage = () => {
           <div className="flex items-center gap-6 text-[13px] font-semibold text-zinc-500 dark:text-zinc-400">
             <Link href="/properties?type=buy" className="hover:text-zinc-900 dark:hover:text-white transition-colors">Mua BĐS</Link>
             <Link href="/properties?type=rent" className="hover:text-zinc-900 dark:hover:text-white transition-colors">Thuê BĐS</Link>
-            <Link href="/post-listing" className="hover:text-zinc-900 dark:hover:text-white transition-colors">Đăng tin</Link>
+            <button type="button" onClick={goPostListing} className="hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer">Đăng tin</button>
           </div>
         </div>
       </footer>

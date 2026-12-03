@@ -18,6 +18,7 @@ import {
   Undo2,
   RotateCcw,
   FileText,
+  LogOut,
 } from "lucide-react";
 import { CustomSelect } from "@/components/ui/select";
 import { toast, toastError } from "@/lib/toast";
@@ -29,6 +30,7 @@ import {
   useHandOverDeposit,
   useMyDeposits,
   useRequestRefund,
+  hasDepositPageAction,
   type DepositStatus,
   type RentalDeposit,
 } from "@/features/rental/api/rental.api";
@@ -52,6 +54,8 @@ import { ConfirmDialog } from "@/features/rental/components/RentalUi";
 import { cn } from "@/lib/utils";
 import { rememberCheckout } from "@/features/deposits/lib/pendingCheckout";
 import { useBankAccount } from "@/features/user/api/bank-account.api";
+import { RESTRICTED_HINT, useLandlordRestricted } from "@/features/maintenance/components/MaintenanceRestrictionBanner";
+import { useTablePaging } from "@/hooks/useTablePaging";
 
 // ─── Trạng thái đơn (đúng 8 trạng thái API rental) ───────────────────────────
 const STATUS: Record<DepositStatus, { label: string; tone: Tone }> = {
@@ -486,31 +490,7 @@ const RefundStatusCell = ({
 };
 
 // ─── Khung chung: bộ lọc + bảng + trống + phân trang ─────────────────────────
-/** Phân trang dùng chung (bảng đơn cọc, giao dịch, hoàn / rút / ví của admin) */
-export function useTablePaging<T>(items: T[], resetKey: string, initialPageSize = 7) {
-  const [pageSize, setPageSize] = useState(initialPageSize);
-  const [page, setPage] = useState(1);
-  const [prevKey, setPrevKey] = useState(resetKey);
-  if (prevKey !== resetKey) {
-    setPrevKey(resetKey);
-    setPage(1);
-  }
-  const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
-  const current = Math.min(page, totalPages);
-  return {
-    pageSize,
-    setPageSize: (n: number) => {
-      setPageSize(n);
-      setPage(1);
-    },
-    page: current,
-    setPage,
-    totalPages,
-    pageItems: items.slice((current - 1) * pageSize, current * pageSize),
-    from: items.length ? (current - 1) * pageSize + 1 : 0,
-    to: Math.min(current * pageSize, items.length),
-  };
-}
+/** Phân trang dùng chung: hook generic ở src/hooks/useTablePaging.ts */
 
 export const Pagination = ({ p, total, unit }: { p: { page: number; setPage: (n: number) => void; totalPages: number; from: number; to: number }; total: number; unit: string }) =>
   total === 0 ? null : (
@@ -798,9 +778,12 @@ export const DepositTable = ({
   mode,
   role,
   onGoTab,
+  listingId,
 }: {
   mode: "deposit" | "refund" | "all";
   role: Role;
+  /** Chỉ hiện đơn của một tin (trang Sản phẩm của chủ trọ) */
+  listingId?: string;
   /** Admin: mở tab Hoàn cọc / Rút tiền để xử lý (bảng này chỉ để xem) */
   onGoTab?: (tab: "refund" | "withdraw") => void;
 }) => {
@@ -835,13 +818,19 @@ export const DepositTable = ({
   const refund = useRequestRefund();
   const ack = useAcknowledgeDeposit();
   const withdraw = useCreateWithdrawal();
+  const { blocked: restricted } = useLandlordRestricted();
 
   // Người thuê vẫn thấy đơn WITHDRAWN (chủ trọ đã rút tiền) — hiển thị là "Đã nhận phòng" qua viewStatus
   const tabStatuses = mode === "deposit" ? DEPOSIT_TAB_STATUSES : mode === "refund" ? REFUND_TAB_STATUSES : ALL_STATUSES;
   // Tab hoàn: kể cả đơn bị admin từ chối hoàn (đơn quay về trạng thái cũ nhưng vẫn có yêu cầu hoàn)
   const base = useMemo(
-    () => (q.data ?? []).filter((d) => tabStatuses.includes(d.status) || (mode === "refund" && refundByDeposit.has(d.id))),
-    [q.data, tabStatuses, mode, refundByDeposit],
+    () =>
+      (q.data ?? []).filter(
+        (d) =>
+          (!listingId || d.listingId === listingId) &&
+          (tabStatuses.includes(d.status) || (mode === "refund" && refundByDeposit.has(d.id))),
+      ),
+    [q.data, tabStatuses, mode, refundByDeposit, listingId],
   );
   // Lọc theo đúng nhãn trạng thái đang hiện trong bảng
   const [status, setStatus] = useState<string>("all");
@@ -893,7 +882,7 @@ export const DepositTable = ({
     part === "tenant" ? refundShare(d.amountVnd) : part === "owner" ? ownerShareAfterRefund(d.amountVnd) : amountOf(d);
   /** Dòng cần người xem làm gì đó (để sắp "Cần xử lý trước") */
   const needsAction = ({ d }: TableRow) =>
-    d.allowedActions.length > 0 || (role === "landlord" && (d.status === "RELEASED" || d.status === "REFUNDED") && !withdrawnIds.has(d.id));
+    hasDepositPageAction(d) || (role === "landlord" && (d.status === "RELEASED" || d.status === "REFUNDED") && !withdrawnIds.has(d.id));
 
   // Mọi trạng thái bảng này có thể hiện (theo vai trò + tab), luôn đủ trên bộ lọc dù chưa có đơn nào
   const statusOptions = possibleLabels(role, tabStatuses);
@@ -1049,6 +1038,17 @@ export const DepositTable = ({
                         <Clock className="w-3 h-3" /> Còn {remaining(d.expiresAt)} để thanh toán
                       </span>
                     )}
+                    {d.movedOutAt ? (
+                      <span className="flex items-center gap-1 text-[11.5px] text-zinc-500 dark:text-zinc-400">
+                        <LogOut className="w-3 h-3" /> Đã trả phòng · {dt(d.movedOutAt)}
+                      </span>
+                    ) : (
+                      d.moveOutRequestedAt && (
+                        <span className="flex items-center gap-1 text-[11.5px] font-medium text-amber-600 dark:text-amber-400">
+                          <LogOut className="w-3 h-3" /> {role === "landlord" ? "Người thuê yêu cầu trả phòng — xác nhận ở trang Sản phẩm" : role === "tenant" ? "Bạn đã yêu cầu trả phòng" : "Người thuê yêu cầu trả phòng"} · {dt(d.moveOutRequestedAt)}
+                        </span>
+                      )
+                    )}
                     {role === "tenant" && acts.includes("REQUEST_REFUND") && remaining(d.refundDeadlineAt) && (
                       <span className={cn("flex items-center gap-1 text-[11.5px]", noBank ? "text-zinc-400 dark:text-zinc-500" : "text-zinc-500 dark:text-zinc-400")}>
                         <Undo2 className="w-3 h-3" />
@@ -1199,7 +1199,7 @@ export const DepositTable = ({
                           )}
                           {acts.includes("HAND_OVER") && <ActionBtn primary onClick={() => setPending({ kind: "handover", d })}>Xác nhận đã nhận tiền</ActionBtn>}
                           {canWithdraw && (
-                            <ActionBtn primary onClick={() => requestWithdraw(d)}>
+                            <ActionBtn primary disabled={restricted} title={restricted ? RESTRICTED_HINT : undefined} onClick={() => requestWithdraw(d)}>
                               <Banknote className="w-3.5 h-3.5" />
                               {failedW
                                 ? "Tạo lệnh rút lại"

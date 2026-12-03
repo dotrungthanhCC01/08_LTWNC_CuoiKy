@@ -2,8 +2,9 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, ArrowUp, CheckCheck, Headphones, Loader2, MessageSquare, Search, X } from "lucide-react";
+import { ArrowLeft, ArrowUp, CheckCheck, Headphones, Loader2, MessageSquare, Phone, Search, X } from "lucide-react";
 import { useAuth } from "@/features/auth/context/AuthContext";
+import { PUBLIC_USER_ROLE_LABEL, usePublicUser, usePublicUsers, type PublicUser } from "@/features/user/api/public-user.api";
 import { useChatSocket, useTypingSender } from "@/features/chat/context/ChatSocketProvider";
 import {
   useConversations,
@@ -67,12 +68,22 @@ const dayLabel = (iso: string) => {
   return d.toLocaleDateString("vi-VN", { weekday: "long", day: "2-digit", month: "2-digit" });
 };
 
-/** Tên hiển thị của hội thoại theo góc nhìn người đang xem. */
-const titleOf = (c: Conversation, meId: string | undefined, isAdmin: boolean) => {
+/** Tên hiển thị của hội thoại theo góc nhìn người đang xem, ưu tiên hồ sơ công khai mới nhất từ identity. */
+const titleOf = (
+  c: Conversation,
+  meId: string | undefined,
+  isAdmin: boolean,
+  publicUsers?: Map<string, PublicUser>,
+) => {
   const others = c.participants.filter((p) => p.userId !== meId);
   if (c.type === "SUPPORT" && !isAdmin) return "Bộ phận hỗ trợ";
   if (others.length === 0) return c.type === "SUPPORT" ? "Yêu cầu hỗ trợ" : "Hội thoại";
-  return others.map((p) => p.fullName).join(", ");
+  return others
+    .map((p) => {
+      const pub = publicUsers?.get(p.userId);
+      return pub?.fullName || p.fullName;
+    })
+    .join(", ");
 };
 
 const Avatar = ({
@@ -136,14 +147,27 @@ export const ChatPage = ({ variant }: { variant: ChatVariant }) => {
       ),
     [conversations, isAdmin, selectedId],
   );
+
+  // Nạp hồ sơ công khai cho đối phương trong danh sách hội thoại để luôn hiện đúng tên thật + SĐT người đăng tin
+  const partnerIds = useMemo(
+    () =>
+      scoped.flatMap((c) =>
+        c.type === "SUPPORT" && !isAdmin
+          ? []
+          : c.participants.filter((p) => p.userId !== user?.id).map((p) => p.userId),
+      ),
+    [scoped, user?.id, isAdmin],
+  );
+  const { byId: publicUsers } = usePublicUsers(partnerIds);
+
   const visible = useMemo(() => {
     const term = q.trim().toLowerCase();
     return scoped.filter(
       (c) =>
         (filter === "all" || c.type === filter) &&
-        (!term || titleOf(c, user?.id, isAdmin).toLowerCase().includes(term)),
+        (!term || titleOf(c, user?.id, isAdmin, publicUsers).toLowerCase().includes(term)),
     );
-  }, [scoped, filter, q, user?.id, isAdmin]);
+  }, [scoped, filter, q, user?.id, isAdmin, publicUsers]);
   const selected = scoped.find((c) => c.id === selectedId) ?? null;
 
   // Link "Nhắn tin" từ trang khác (vd /admin/chat?with=<userId> ở trang đặt cọc): mở hội thoại hỗ trợ của người đó.
@@ -267,7 +291,7 @@ export const ChatPage = ({ variant }: { variant: ChatVariant }) => {
               </p>
             )}
             {visible.map((c) => {
-              const name = titleOf(c, user?.id, isAdmin);
+              const name = titleOf(c, user?.id, isAdmin, publicUsers);
               const active = c.id === selectedId;
               const unread = !active && c.unreadCount > 0;
               return (
@@ -325,7 +349,7 @@ export const ChatPage = ({ variant }: { variant: ChatVariant }) => {
           <ChatWindow
             key={selected.id}
             conversation={selected}
-            title={titleOf(selected, user?.id, isAdmin)}
+            title={titleOf(selected, user?.id, isAdmin, publicUsers)}
             supportAvatar={selected.type === "SUPPORT" && !isAdmin}
             meId={user?.id}
             onBack={() => router.replace(pathname)}
@@ -374,6 +398,12 @@ const ChatWindow = ({
   const [text, setText] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
   const lastId = messages.at(-1)?.id;
+
+  const primaryOther = !supportAvatar
+    ? conversation.participants.find((p) => p.userId !== meId)
+    : undefined;
+  const { data: partnerProfile } = usePublicUser(primaryOther?.userId);
+  const displayTitle = !supportAvatar && partnerProfile?.fullName ? partnerProfile.fullName : title;
 
   // "Đang nhập": bên mình báo đi khi gõ; bên kia hiện bong bóng ba chấm
   const { typingIn } = useChatSocket();
@@ -449,13 +479,29 @@ const ChatWindow = ({
         >
           <ArrowLeft className="w-4 h-4" />
         </button>
-        <Avatar name={title} support={supportAvatar} online={!supportAvatar && partnerOnline} size="sm" />
+        <Avatar name={displayTitle} support={supportAvatar} online={!supportAvatar && partnerOnline} size="sm" />
         <div className="min-w-0 flex-1">
-          <p className="font-medium text-[14.5px] truncate">{title}</p>
-          {!supportAvatar && partnerOnline && (
-            <p className="text-[11.5px] text-[#4C9A52]">Đang hoạt động</p>
-          )}
-          <div className="mt-0.5 flex items-center gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <p className="font-medium text-[14.5px] truncate">{displayTitle}</p>
+            {!supportAvatar && partnerProfile?.role && (
+              <span className="shrink-0 px-2 py-0.5 rounded-full bg-secondary text-[10.5px] font-medium text-foreground">
+                {PUBLIC_USER_ROLE_LABEL[partnerProfile.role]}
+              </span>
+            )}
+          </div>
+          <div className="mt-0.5 flex flex-wrap items-center gap-2">
+            {!supportAvatar && partnerOnline && (
+              <span className="text-[11.5px] text-[#4C9A52]">Đang hoạt động</span>
+            )}
+            {!supportAvatar && partnerProfile?.phone && (
+              <a
+                href={`tel:${partnerProfile.phone}`}
+                className="inline-flex items-center gap-1 text-[11.5px] text-muted-foreground hover:text-foreground transition-colors tabular-nums"
+              >
+                <Phone className="w-3 h-3" />
+                {partnerProfile.phone}
+              </a>
+            )}
             <span className={cn("px-2 py-0.5 rounded-full text-[11px] font-medium", TYPE_PILL[conversation.type])}>
               {conversation.type === "SUPPORT" ? "Kênh hỗ trợ" : "Người thuê – chủ trọ"}
             </span>

@@ -3,29 +3,50 @@
 import { RefreshButton } from "@/components/common/RefreshButton";
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight, Clock, Loader2, MapPin, StickyNote, UserRound } from "lucide-react";
+import { ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight, Clock, Loader2, MapPin, MessageSquareWarning, StickyNote, UserRound } from "lucide-react";
 import { CustomSelect } from "@/components/ui/select";
 import { toast, toastError } from "@/lib/toast";
 import {
   useCancelViewing,
-  useConfirmViewed,
   useMyViewings,
   type Viewing,
   type ViewingStatus,
 } from "@/features/rental/api/rental.api";
 import { imgFallback, useBeProperty } from "@/features/properties/api/properties.api";
+import { LISTING_PLACEHOLDER } from "@/features/listings/api/listings.api";
 import { ConfirmDialog } from "@/features/rental/components/RentalUi";
 
 /**
- * Lịch xem nhà của người thuê — giữ giao diện bảng cũ (lọc tháng / trạng thái / số dòng, hàng mở rộng, phân trang),
- * dữ liệu thật từ GET /viewings/mine. BE không có giờ hẹn (hai bên thống nhất qua chat) → cột Ngày / Giờ là lúc gửi yêu cầu.
+ * Lịch hẹn xem nhà của người thuê — giữ nguyên giao diện bảng, bộ lọc, hàng mở rộng, phân trang.
+ * Luồng trạng thái:
+ * - REQUESTED: Đợi chủ trọ xác nhận (hủy → hủy luôn)
+ * - CONFIRMED: Đã đặt lịch hẹn (hủy → chuyển chờ chủ trọ xác nhận hủy)
+ * - CANCEL_REQUESTED: Chờ xác nhận hủy
+ * - DECLINED: Chủ trọ từ chối (hiển thị lý do)
+ * - CANCELLED: Đã hủy
  */
 
-// Tông đen – trắng – xám của web, chấm tròn có màu để phân biệt nhanh (như giao diện cũ)
 const STATUS: Record<ViewingStatus, { label: string; className: string; dot: string }> = {
-  REQUESTED: { label: "Đã đặt lịch", className: "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900", dot: "bg-amber-400" },
-  CONFIRMED: { label: "Đã đến xem", className: "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200", dot: "bg-emerald-500" },
-  DECLINED: { label: "Chủ trọ từ chối", className: "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300", dot: "bg-rose-500" },
+  REQUESTED: {
+    label: "Đợi chủ trọ xác nhận",
+    className: "bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300",
+    dot: "bg-amber-500",
+  },
+  CONFIRMED: {
+    label: "Đã đặt lịch hẹn",
+    className: "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900",
+    dot: "bg-emerald-500",
+  },
+  CANCEL_REQUESTED: {
+    label: "Chờ xác nhận hủy",
+    className: "bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300",
+    dot: "bg-sky-500",
+  },
+  DECLINED: {
+    label: "Chủ trọ từ chối",
+    className: "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300",
+    dot: "bg-rose-500",
+  },
   CANCELLED: {
     label: "Đã hủy",
     className: "border border-dashed border-zinc-300 text-zinc-400 dark:border-zinc-600 dark:text-zinc-500",
@@ -68,15 +89,16 @@ const StatusPill = ({ status }: { status: ViewingStatus }) => {
 const ViewingDetail = ({
   v,
   onCancel,
-  onViewed,
 }: {
   v: Viewing;
   onCancel: () => void;
-  onViewed: () => void;
 }) => {
   const listing = useBeProperty(v.listingId);
   const property = listing.data;
-  const gallery = property ? (property.images.length ? property.images : [property.thumbnailUrl]).slice(0, 4) : [];
+  // Chỉ ảnh thật của tin; tin chưa có ảnh thì không hiện dải ảnh (ảnh placeholder kéo giãn bị vỡ)
+  const gallery = (property?.images ?? []).filter((u) => u !== LISTING_PLACEHOLDER).slice(0, 4);
+
+  const canCancel = v.status === "REQUESTED" || v.status === "CONFIRMED";
 
   const info = [
     { icon: Clock, label: "Gửi yêu cầu lúc", value: `${timeOf(v.createdAt)} · ${dateOf(v.createdAt)}` },
@@ -87,6 +109,15 @@ const ViewingDetail = ({
     },
     { icon: UserRound, label: "Thời gian xem", value: "Thống nhất với chủ trọ qua tin nhắn" },
     ...(v.note ? [{ icon: StickyNote, label: "Ghi chú của bạn", value: v.note }] : []),
+    ...(v.status === "DECLINED" && v.responseNote
+      ? [{ icon: MessageSquareWarning, label: "Lý do chủ trọ từ chối", value: v.responseNote, danger: true }]
+      : []),
+    ...(v.status === "CONFIRMED" && v.responseNote
+      ? [{ icon: StickyNote, label: "Phản hồi của chủ trọ", value: v.responseNote }]
+      : []),
+    ...(v.status === "CANCEL_REQUESTED"
+      ? [{ icon: Clock, label: "Trạng thái hủy", value: "Đã gửi yêu cầu hủy — đợi chủ trọ xác nhận" }]
+      : []),
     ...(v.cancelReason === "LISTING_DEPOSITED"
       ? [{ icon: StickyNote, label: "Lý do hủy", value: "Căn đã có người đặt cọc" }]
       : []),
@@ -98,33 +129,34 @@ const ViewingDetail = ({
         <div className="grid sm:grid-cols-2 gap-x-6 gap-y-3">
           {info.map((row) => (
             <div key={row.label} className="flex items-start gap-2.5 min-w-0">
-              <row.icon className="w-4 h-4 mt-0.5 text-zinc-400 shrink-0" />
+              <row.icon
+                className={`w-4 h-4 mt-0.5 shrink-0 ${"danger" in row && row.danger ? "text-rose-500" : "text-zinc-400"}`}
+              />
               <div className="min-w-0">
                 <p className="text-[11.5px] text-zinc-400">{row.label}</p>
-                <p className="text-[13px] font-semibold text-zinc-900 dark:text-white truncate">{row.value}</p>
+                <p
+                  className={`text-[13px] font-semibold break-words ${
+                    "danger" in row && row.danger
+                      ? "text-rose-600 dark:text-rose-400"
+                      : "text-zinc-900 dark:text-white"
+                  }`}
+                >
+                  {row.value}
+                </p>
               </div>
             </div>
           ))}
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-2 mt-4 pt-4 border-t border-zinc-200/70 dark:border-zinc-700/60">
-          {v.status === "REQUESTED" && (
-            <>
-              <button
-                type="button"
-                onClick={onCancel}
-                className="px-4 h-9 rounded-md border border-zinc-300 dark:border-zinc-600 text-[13px] font-semibold text-zinc-600 dark:text-zinc-300 hover:border-zinc-900 hover:text-zinc-900 dark:hover:border-white dark:hover:text-white transition-colors cursor-pointer"
-              >
-                Hủy lịch hẹn
-              </button>
-              <button
-                type="button"
-                onClick={onViewed}
-                className="px-4 h-9 rounded-md bg-zinc-900 dark:bg-white text-[13px] font-semibold text-white dark:text-zinc-900 hover:opacity-90 transition-opacity cursor-pointer"
-              >
-                Đã đến xem
-              </button>
-            </>
+          {canCancel && (
+            <button
+              type="button"
+              onClick={onCancel}
+              className="px-4 h-9 rounded-md border border-zinc-300 dark:border-zinc-600 text-[13px] font-semibold text-zinc-600 dark:text-zinc-300 hover:border-zinc-900 hover:text-zinc-900 dark:hover:border-white dark:hover:text-white transition-colors cursor-pointer"
+            >
+              Hủy lịch hẹn
+            </button>
           )}
           <Link
             href={`/properties/${v.listingId}`}
@@ -142,7 +174,8 @@ const ViewingDetail = ({
         </div>
       ) : (
         gallery.length > 0 && (
-          <div className="flex h-40 sm:h-44 gap-1">
+          // Mỗi ảnh chiếm 1/4 khung: tin ít ảnh không bị kéo giãn hết chiều ngang rồi cắt mất phần lớn
+          <div className="flex h-40 sm:h-44 gap-1" style={{ width: `${gallery.length * 25}%` }}>
             {gallery.map((src, i) => (
               <Link
                 key={i}
@@ -180,7 +213,6 @@ const ListingPlace = ({ listingId }: { listingId: string }) => {
 export const TenantViewingsTable = () => {
   const q = useMyViewings();
   const cancel = useCancelViewing();
-  const viewed = useConfirmViewed();
   const all = useMemo(() => q.data ?? [], [q.data]);
 
   const [statusFilter, setStatusFilter] = useState<"all" | ViewingStatus>("all");
@@ -188,11 +220,13 @@ export const TenantViewingsTable = () => {
   const [pageSize, setPageSize] = useState(5);
   const [page, setPage] = useState(1);
   const [expanded, setExpanded] = useState<string | null | undefined>(undefined);
-  const [pending, setPending] = useState<{ kind: "cancel" | "viewed"; v: Viewing } | null>(null);
+  const [pendingCancel, setPendingCancel] = useState<Viewing | null>(null);
 
   const statusCount = useMemo(() => {
     const c = Object.fromEntries(STATUS_KEYS.map((k) => [k, 0])) as Record<ViewingStatus, number>;
-    all.forEach((v) => c[v.status]++);
+    all.forEach((v) => {
+      if (v.status in c) c[v.status]++;
+    });
     return c;
   }, [all]);
 
@@ -223,17 +257,25 @@ export const TenantViewingsTable = () => {
   const from = visible.length === 0 ? 0 : (currentPage - 1) * pageSize + 1;
   const to = Math.min(currentPage * pageSize, visible.length);
 
-  // Mặc định mở lịch đang chờ đầu tiên (tới khi người dùng tự bấm)
-  const expandedId = expanded === undefined ? (all.find((v) => v.status === "REQUESTED")?.id ?? null) : expanded;
+  // Mặc định mở lịch đang hoạt động đầu tiên (tới khi người dùng tự bấm)
+  const expandedId =
+    expanded === undefined
+      ? (all.find((v) => v.status === "REQUESTED" || v.status === "CONFIRMED" || v.status === "CANCEL_REQUESTED")?.id ?? null)
+      : expanded;
 
-  const run = async () => {
-    if (!pending) return;
+  const runCancel = async () => {
+    if (!pendingCancel) return;
     try {
-      if (pending.kind === "cancel") await cancel.mutateAsync({ id: pending.v.id });
-      else await viewed.mutateAsync({ id: pending.v.id });
-      toast.success(pending.kind === "cancel" ? "Đã hủy lịch hẹn" : "Đã xác nhận đến xem");
+      const updated = await cancel.mutateAsync({ id: pendingCancel.id });
+      if (updated.status === "CANCEL_REQUESTED") {
+        toast.success("Đã gửi yêu cầu hủy lịch hẹn", {
+          description: "Đợi chủ trọ xác nhận để hoàn tất hủy lịch.",
+        });
+      } else {
+        toast.success("Đã hủy lịch hẹn");
+      }
     } catch (err) {
-      toastError(err, "Không thực hiện được");
+      toastError(err, "Không hủy được lịch hẹn");
       throw err;
     }
   };
@@ -243,7 +285,7 @@ export const TenantViewingsTable = () => {
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div className="flex items-center gap-3">
           <h2 className="text-[1.15rem] font-extrabold text-zinc-900 dark:text-white">Lịch hẹn xem nhà</h2>
-          <RefreshButton keys={[["rental", "viewings"]]} className="h-8 px-3" />
+          <RefreshButton keys={[["rental", "viewings"], ["properties", "detail"]]} className="h-8 px-3" />
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {STATUS_KEYS.map((s) => (
@@ -285,7 +327,7 @@ export const TenantViewingsTable = () => {
       </div>
 
       {/* Bảng */}
-      <div className="hidden md:grid grid-cols-[110px_80px_1fr_150px_44px] gap-4 px-1 pb-3 text-[12px] font-medium text-zinc-400 border-b border-zinc-100 dark:border-zinc-800">
+      <div className="hidden md:grid grid-cols-[110px_80px_1fr_180px_44px] gap-4 px-1 pb-3 text-[12px] font-medium text-zinc-400 border-b border-zinc-100 dark:border-zinc-800">
         <span>Ngày gửi</span>
         <span>Giờ gửi</span>
         <span>Bất động sản</span>
@@ -315,7 +357,7 @@ export const TenantViewingsTable = () => {
                 <button
                   type="button"
                   onClick={() => setExpanded(open ? null : v.id)}
-                  className="w-full grid grid-cols-[1fr_auto] md:grid-cols-[110px_80px_1fr_150px_44px] items-center gap-x-4 gap-y-1 px-1 py-3.5 text-left cursor-pointer group"
+                  className="w-full grid grid-cols-[1fr_auto] md:grid-cols-[110px_80px_1fr_180px_44px] items-center gap-x-4 gap-y-1 px-1 py-3.5 text-left cursor-pointer group"
                 >
                   <span className="text-[13px] font-semibold text-zinc-900 dark:text-white tabular-nums">
                     {dateOf(v.createdAt)}
@@ -351,8 +393,7 @@ export const TenantViewingsTable = () => {
                 {open && (
                   <ViewingDetail
                     v={v}
-                    onCancel={() => setPending({ kind: "cancel", v })}
-                    onViewed={() => setPending({ kind: "viewed", v })}
+                    onCancel={() => setPendingCancel(v)}
                   />
                 )}
               </li>
@@ -403,13 +444,17 @@ export const TenantViewingsTable = () => {
       )}
 
       <ConfirmDialog
-        open={!!pending}
-        onOpenChange={(o) => !o && setPending(null)}
-        title={pending?.kind === "cancel" ? "Hủy lịch hẹn này?" : "Xác nhận bạn đã đến xem nhà?"}
-        description={pending?.v.listingTitle}
-        confirmLabel={pending?.kind === "cancel" ? "Hủy lịch hẹn" : "Đã đến xem"}
-        danger={pending?.kind === "cancel"}
-        onConfirm={run}
+        open={!!pendingCancel}
+        onOpenChange={(o) => !o && setPendingCancel(null)}
+        title={pendingCancel?.status === "CONFIRMED" ? "Gửi yêu cầu hủy lịch hẹn?" : "Hủy lịch hẹn này?"}
+        description={
+          pendingCancel?.status === "CONFIRMED"
+            ? `${pendingCancel.listingTitle} — Lịch hẹn này đã được chủ trọ xác nhận nên sẽ chuyển sang trạng thái Chờ chủ trọ xác nhận hủy.`
+            : pendingCancel?.listingTitle
+        }
+        confirmLabel={pendingCancel?.status === "CONFIRMED" ? "Gửi yêu cầu hủy" : "Hủy lịch hẹn"}
+        danger
+        onConfirm={runCancel}
       />
     </div>
   );

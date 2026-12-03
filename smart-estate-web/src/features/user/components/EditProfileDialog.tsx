@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { User, Mail, Phone, MapPin, Check, Loader2 } from "lucide-react";
+import { User, Mail, Phone, Check, Loader2 } from "lucide-react";
 import { PHONE_RE } from "@/features/auth/api/auth.api";
 import { toast, toastError } from "@/lib/toast";
 import {
@@ -14,14 +14,6 @@ import {
   DialogClose,
 } from "@/components/ui/dialog";
 import type { EditableProfile } from "@/features/auth/types/auth.types";
-import { CustomSelect } from "@/components/ui/select";
-import { useCities, useDistricts } from "@/features/listings/api/listings.api";
-
-const parseAddress = (address: string) => {
-  const parts = address.split(",").map((s) => s.trim()).filter(Boolean);
-  if (parts.length >= 2) return { district: parts[0], city: parts[parts.length - 1] };
-  return { district: "", city: parts[0] ?? "" };
-};
 
 interface EditProfileDialogProps {
   open: boolean;
@@ -82,19 +74,6 @@ const EditProfileForm = ({
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
 
-  // address lưu dạng "Quận, Tỉnh" → tách ra để điền sẵn 2 ô chọn
-  const parsed = parseAddress(initial.address ?? "");
-  const [city, setCity] = useState(parsed.city);
-  const [district, setDistrict] = useState(parsed.district);
-  // Tỉnh / quận lấy từ danh mục của BE (GET /cities, GET /districts?cityId=)
-  const cities = useCities();
-  const cityId = cities.data?.find((c) => c.name === city)?.id;
-  const districts = useDistricts(cityId);
-  const cityOptions = (cities.data ?? []).map((c) => ({ value: c.name, label: c.name }));
-  // Địa chỉ cũ có tỉnh ngoài danh mục BE → vẫn giữ để không mất dữ liệu
-  if (city && !cityOptions.some((o) => o.value === city)) cityOptions.push({ value: city, label: city });
-  const districtOptions = (districts.data ?? []).map((d) => ({ value: d.name, label: d.name }));
-
   const set = (key: keyof EditableProfile) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setValues((v) => ({ ...v, [key]: e.target.value }));
 
@@ -112,7 +91,6 @@ const EditProfileForm = ({
         name: values.name.trim(),
         email: initial.email,
         phone: (values.phone ?? "").replace(/\s/g, ""),
-        address: city ? (district ? `${district}, ${city}` : city) : "",
       });
       toast.success("Đã lưu thông tin cá nhân");
       onClose();
@@ -132,8 +110,7 @@ const EditProfileForm = ({
         <DialogClose onClick={onClose} />
       </DialogHeader>
 
-      {/* overflow-visible: để danh sách của ô chọn khu vực không bị cắt trong khung cuộn */}
-      <DialogContent className="space-y-4 overflow-visible max-h-none">
+      <DialogContent className="space-y-4">
         <Field icon={User} label="Họ và tên" value={values.name} onChange={set("name")} error={errors.name} maxLength={200} />
         <div className="grid sm:grid-cols-2 gap-4">
           {/* Email là tên đăng nhập, không đổi được */}
@@ -151,31 +128,6 @@ const EditProfileForm = ({
             onChange={set("phone")}
             error={errors.phone}
           />
-        </div>
-        {/* Khu vực sinh sống: chọn Tỉnh/Thành rồi Quận/Huyện */}
-        <div>
-          <span className="flex items-center gap-1.5 text-[12px] font-semibold text-zinc-600 dark:text-zinc-300">
-            <MapPin className="w-3.5 h-3.5 text-zinc-400" /> Khu vực sinh sống
-          </span>
-          <div className="mt-1.5 grid sm:grid-cols-2 gap-3">
-            <CustomSelect
-              placement="top"
-              placeholder="Chọn Tỉnh / Thành phố"
-              options={cityOptions}
-              value={city}
-              onChange={(v) => {
-                setCity(v);
-                setDistrict(""); // đổi tỉnh thì chọn lại quận
-              }}
-            />
-            <CustomSelect
-              placement="top"
-              placeholder={districtOptions.length ? "Chọn Quận / Huyện" : city ? "Đang tải quận / huyện…" : "Chọn Tỉnh / Thành phố trước"}
-              options={districtOptions}
-              value={district}
-              onChange={setDistrict}
-            />
-          </div>
         </div>
       </DialogContent>
 

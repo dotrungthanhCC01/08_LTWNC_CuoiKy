@@ -1,26 +1,12 @@
 import { api } from "@/lib/axios";
-import type { AccountStatus, AuthUser, RegisterInput, UserRole } from "@/features/auth/types/auth.types";
+import type { Dto } from "@/types/api";
+import type { AuthUser, RegisterInput, UserRole } from "@/features/auth/types/auth.types";
 
-// ─── Kiểu dữ liệu của identity-service ───────────────────────────────────────
-export type BackendRole = "TENANT" | "LANDLORD" | "ADMIN";
-
-export interface BackendUser {
-  id: string;
-  email: string;
-  fullName: string;
-  role: BackendRole;
-  status: AccountStatus;
-  /** null khi chưa khai */
-  phone: string | null;
-  createdAt: string;
-}
-
-export interface AuthTokens {
-  accessToken: string;
-  refreshToken: string;
-  tokenType: "Bearer";
-  expiresIn: number;
-}
+// ─── Kiểu dữ liệu của identity-service (sinh từ OpenAPI, src/types/api) ──────
+/** `phone`: null khi chưa khai */
+export type BackendUser = Dto<"identity", "UserDto">;
+export type BackendRole = BackendUser["role"];
+export type AuthTokens = Dto<"identity", "AuthTokensDto">;
 
 /** Mã lỗi identity mà giao diện cần xử lý riêng */
 export const AUTH_ERROR = {
@@ -60,6 +46,7 @@ export const toAuthUser = (u: BackendUser): AuthUser => ({
   email: u.email,
   role: ROLE_FROM_BACKEND[u.role],
   status: u.status,
+  isSuperAdmin: u.isSuperAdmin,
   phone: u.phone ?? undefined,
   createdAt: u.createdAt,
 });
@@ -102,7 +89,7 @@ export const authApi = {
   me: () => api.get<BackendUser>("/auth/me").then((r) => toAuthUser(r.data)),
 
   /** Sửa hồ sơ: fullName, phone (null để xóa số) */
-  updateMe: (input: { fullName?: string; phone?: string | null }) =>
+  updateMe: (input: Dto<"identity", "UpdateProfileDto">) =>
     api.patch<BackendUser>("/users/me", input).then((r) => toAuthUser(r.data)),
 
   logout: (refreshToken: string) => api.post<void>("/auth/logout", { refreshToken }),

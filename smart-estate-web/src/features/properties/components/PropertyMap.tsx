@@ -4,12 +4,13 @@ import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import Link from "next/link";
 import { Star, MapPin, Bed, Bath, Maximize2, ExternalLink, Heart, X } from "lucide-react";
-import type { Property } from "@/features/properties/data/mockProperties";
+import type { Property } from "@/features/properties/model";
 import { imgFallback } from "@/features/properties/api/properties.api";
 import {
   findCityGeometry,
   findDistrictGeometry,
   outerRingsLatLng,
+  WORLD_RING,
   useAdminBoundaries,
 } from "@/features/properties/lib/adminBoundaries";
 
@@ -34,11 +35,22 @@ const MapController = ({
   const map = useMap();
 
   useEffect(() => {
-    if (bounds && bounds.isValid()) {
-      map.flyToBounds(bounds, { padding: [40, 40], duration: 1.2 });
-    } else {
-      map.flyTo(center, zoom, { duration: 1.2 });
-    }
+    // Khung bản đồ chưa có kích thước (đang ẩn / chưa dàn trang xong) mà gọi flyTo thì Leaflet tính ra
+    // tọa độ NaN và ném "Invalid LatLng object: (NaN, NaN)" làm sập cả trang → đợi khung có kích thước rồi mới bay
+    const fly = () => {
+      const size = map.getSize();
+      if (size.x <= 0 || size.y <= 0) return false;
+      if (bounds && bounds.isValid()) map.flyToBounds(bounds, { padding: [40, 40], duration: 1.2 });
+      else map.flyTo(center, zoom, { duration: 1.2 });
+      return true;
+    };
+    if (fly()) return;
+    const ro = new ResizeObserver(() => {
+      map.invalidateSize();
+      if (fly()) ro.disconnect();
+    });
+    ro.observe(map.getContainer());
+    return () => ro.disconnect();
   }, [center, zoom, bounds, map]);
 
   return null;
@@ -91,14 +103,6 @@ const createPricePillIcon = (priceDisplay: string, isSelected: boolean) => {
     iconAnchor: [44, 38],
   });
 };
-
-/** Vòng bao cả bản đồ — dùng làm nền cho lớp làm mờ bên ngoài vùng đang lọc */
-const WORLD_RING: [number, number][] = [
-  [-85, -180],
-  [-85, 180],
-  [85, 180],
-  [85, -180],
-];
 
 interface PropertyMapProps {
   properties: Property[];

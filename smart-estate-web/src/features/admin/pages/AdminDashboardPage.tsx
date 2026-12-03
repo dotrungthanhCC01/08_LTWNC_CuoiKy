@@ -6,7 +6,7 @@ import { ArrowRight, ArrowDownLeft, ArrowUpRight, FileCheck2, Send, Undo2, Walle
 import { buildLedger } from "@/features/payments/lib/ledger";
 import { MONEY_CLS, dt, vnd } from "@/features/rental/lib/labels";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
-import { useAllUsers, usePublicListingStats, useReviewQueue } from "@/features/admin/api/admin.api";
+import { useAllUsers, usePublicListingStats, useAdminListings } from "@/features/admin/api/admin.api";
 import { useAdminDeposits } from "@/features/rental/api/rental.api";
 import { useAdminRefunds, useAdminWallet, useAdminWithdrawals } from "@/features/payments/api/payments.api";
 import { DEPOSIT_STATUS } from "@/features/rental/lib/labels";
@@ -71,7 +71,7 @@ const listingConfig = {
 export const AdminDashboardPage = () => {
   const users = useAllUsers();
   const listings = usePublicListingStats();
-  const queue = useReviewQueue();
+  const adminListings = useAdminListings();
   const depositsQ = useAdminDeposits();
   const refundsQ = useAdminRefunds();
   const withdrawalsQ = useAdminWithdrawals();
@@ -122,7 +122,7 @@ export const AdminDashboardPage = () => {
     .filter((d) => d.count > 0);
 
   // Tin đăng
-  const qItems = Object.values(queue);
+  const qItems = adminListings.items;
   const pendingReview = qItems.filter((i) => i.listing.approvalStatus === "PENDING_REVIEW").length;
   const rejected = qItems.filter((i) => i.listing.approvalStatus === "REJECTED").length;
   const publicTotal = listings.data?.total ?? 0;

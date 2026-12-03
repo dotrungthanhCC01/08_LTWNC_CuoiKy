@@ -9,26 +9,26 @@ import { useTheme } from "../store/theme.context";
 // ─── Data ─────────────────────────────────────────────────────────────────────
 const founders = [
   {
-    name: "Nguyễn Văn An",
+    name: "Đỗ Trung Thành",
     title: "CEO & Co-Founder",
     company: "Smart Estate Vietnam",
-    avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&q=80",
+    avatar: "/images/founders/thanh.svg",
     quote:
       '"Smart Estate giúp tôi quản lý danh mục bất động sản toàn quốc và thực hiện giao dịch an toàn chỉ trong vài phút. Nền tảng hoàn hảo cho thị trường Việt Nam."',
   },
   {
-    name: "Trần Thị Minh",
+    name: "Đỗ Trung Thông",
     title: "CTO & Co-Founder",
     company: "Smart Estate Vietnam",
-    avatar: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=200&q=80",
+    avatar: "/images/founders/thong.svg",
     quote:
       '"Chúng tôi xây dựng Smart Estate với tầm nhìn kết nối người mua, người bán và môi giới trên một nền tảng minh bạch, hiện đại và đáng tin cậy nhất Việt Nam."',
   },
   {
-    name: "Lê Hoàng Phúc",
+    name: "Lưu Việt Hoàng",
     title: "CPO & Co-Founder",
     company: "Smart Estate Vietnam",
-    avatar: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=200&q=80",
+    avatar: "/images/founders/hoang.svg",
     quote:
       '"Với Smart Estate, chúng tôi mang đến trải nghiệm tìm kiếm và giao dịch bất động sản tốt nhất, giúp mọi người dễ dàng sở hữu ngôi nhà mơ ước."',
   },
@@ -165,13 +165,9 @@ export const AuthLayout = ({ children }: { children: ReactNode }) => {
           {/* Glass card with fixed height so it never moves */}
           <div className="relative w-full h-[260px] rounded-2xl border border-white/[0.18] dark:border-white/[0.14] pt-[58px] pb-5 px-[22px] bg-black/[0.55] dark:bg-black/[0.72] backdrop-blur-xl shadow-[0_16px_50px_rgba(0,0,0,0.5)] dark:shadow-[0_20px_60px_rgba(0,0,0,0.85)] flex flex-col justify-between">
 
-            {/* Avatar — square, rounded corners, real person photo, overlaps card top */}
+            {/* Avatar minh họa (không dùng ảnh người thật), đè lên mép trên thẻ */}
             <div className="absolute -left-[40px] -top-25 w-[140px] h-[140px] rounded-sm overflow-hidden border-[3px] border-white/90 dark:border-white/80 shadow-[0_12px_32px_rgba(0,0,0,0.6),0_0_16px_rgba(255,255,255,0.1)]">
-              <img
-                src={founder.avatar}
-                alt={founder.name}
-                className="w-full h-full object-cover block"
-              />
+              <img src={founder.avatar} alt={founder.name} className="w-full h-full object-cover block" />
             </div>
 
             {/* Quote icon badge */}

@@ -1,20 +1,11 @@
-import type { Property } from "@/features/properties/data/mockProperties";
+import type { Property } from "@/features/properties/model";
 
 /** BE chỉ đặt cọc cho tin cho thuê còn trống (BR-05) */
 export const canDeposit = (p: Property) => p.listingType === "rent";
 export const isAvailable = (p: Property) => p.status === "active";
 
-/**
- * Tiền cọc (VND). BE: chủ trọ đặt `depositAmountVnd` cho từng tin (BR-04).
- * Dữ liệu mẫu của web chưa có trường này → tạm tính bằng 1 tháng tiền thuê.
- */
-export const getDepositAmountVnd = (p: Property & { depositAmountVnd?: number }) => {
-  if (p.depositAmountVnd) return p.depositAmountVnd;
-  const unit = p.priceUnit.toLowerCase();
-  if (unit.startsWith("triệu")) return Math.round(p.price * 1_000_000);
-  if (unit.startsWith("nghìn")) return Math.round(p.price * 1_000);
-  return Math.round(p.price);
-};
+/** Tiền cọc (VND) do BE tính cho tin (10% giá thuê, BR-04); tin bán / chưa có thì 0 */
+export const getDepositAmountVnd = (p: Property) => p.depositAmountVnd ?? 0;
 
 export const formatVnd = (n: number) => `${n.toLocaleString("vi-VN")} ₫`;
 

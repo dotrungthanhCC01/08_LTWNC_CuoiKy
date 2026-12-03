@@ -13,7 +13,8 @@ import {
   type AppNotification,
 } from "@/features/notifications/api/notifications.api";
 import { ago, metaOf } from "@/features/notifications/lib/notificationMeta";
-import { Pagination, useTablePaging } from "@/features/rental/components/PaymentTable";
+import { Pagination } from "@/features/rental/components/PaymentTable";
+import { useTablePaging } from "@/hooks/useTablePaging";
 import { TONE_CLS } from "@/features/rental/lib/labels";
 import { cn } from "@/lib/utils";
 

@@ -11,8 +11,6 @@ import {
   Minus,
   Building,
   Key,
-  Volume2,
-  VolumeX,
 } from "lucide-react";
 import { Header } from "@/components/common/Header";
 import { Footer } from "@/components/common/Footer";
@@ -104,17 +102,9 @@ const FAQS = [
 // ─── Main Component ─────────────────────────────────────────────────────────
 export const HomePage = () => {
   const [activeSection, setActiveSection] = useState("hero");
-  const [isMuted, setIsMuted] = useState(true);
-  const [activePortfolioTab, setActivePortfolioTab] = useState<"Căn hộ" | "Biệt thự" | "Cho thuê">("Căn hộ");
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
-
-  useEffect(() => {
-    if (videoRef.current) {
-      videoRef.current.muted = isMuted;
-    }
-  }, [isMuted]);
 
   useEffect(() => {
     if (videoRef.current) {
@@ -214,7 +204,7 @@ export const HomePage = () => {
                 ref={videoRef}
                 autoPlay
                 loop
-                muted={isMuted}
+                muted
                 playsInline
                 className="w-full h-full object-cover "
                 poster="https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=1200&q=80"
@@ -226,13 +216,6 @@ export const HomePage = () => {
               </video>
 
               <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/20 pointer-events-none" />
-              <button
-                onClick={() => setIsMuted(!isMuted)}
-                className="absolute top-5 right-5 z-20 w-9 h-9 rounded-full bg-white/90 dark:bg-zinc-900/90 text-zinc-900 dark:text-white flex items-center justify-center backdrop-blur-md shadow-md hover:scale-110 transition-transform"
-                title={isMuted ? "Bật âm thanh" : "Tắt âm thanh"}
-              >
-                {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-              </button>
 
               <div className="absolute bottom-6 left-6 z-20 max-w-xs space-y-1">
                 <span className="text-[10px] font-bold text-white/70 tracking-widest uppercase">Khu Đô Thị Hạng Sang</span>
@@ -257,23 +240,6 @@ export const HomePage = () => {
               <h2 className="text-4xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
                 Bộ Sưu Tập Bất Động Sản Nổi Bật
               </h2>
-
-              {/* Category Filter Pills */}
-              <div className="flex gap-1 p-1 rounded-full bg-black/5 dark:bg-white/10 border border-black/10 dark:border-white/10 w-fit">
-                {(["Căn hộ", "Biệt thự", "Cho thuê"] as const).map((tab) => (
-                  <button
-                    key={tab}
-                    onClick={() => setActivePortfolioTab(tab)}
-                    className={`px-5 py-2 rounded-full text-xs font-semibold transition-all ${
-                      activePortfolioTab === tab
-                        ? "bg-white dark:bg-zinc-900 text-zinc-950 dark:text-white shadow-sm"
-                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
-                    }`}
-                  >
-                    {tab}
-                  </button>
-                ))}
-              </div>
             </div>
 
             {/* 2 Large Rounded Cards with HOVER FADE-UP REVEAL */}
@@ -281,22 +247,13 @@ export const HomePage = () => {
               {PORTFOLIO_PROPERTIES.map((prop) => (
                 <div
                   key={prop.id}
-                  className="relative rounded-[2.5rem] overflow-hidden h-[480px] group border border-black/10 dark:border-white/10 shadow-xl cursor-pointer transition-all duration-500"
+                  className="relative rounded-[2.5rem] overflow-hidden h-[480px] group border border-black/10 dark:border-white/10 shadow-xl transition-all duration-500"
                 >
                   <img
                     src={prop.image}
                     alt={prop.title}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
                   />
-
-                  <div className="absolute top-6 right-6 z-20">
-                    <Link
-                      href="/properties/1"
-                      className="w-12 h-12 rounded-full bg-white text-zinc-900 flex items-center justify-center shadow-lg hover:scale-110 transition-transform"
-                    >
-                      <ArrowUpRight className="w-5 h-5 stroke-[2.5]" />
-                    </Link>
-                  </div>
 
                   <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent z-10" />
 
@@ -388,21 +345,21 @@ export const HomePage = () => {
 
               {/* Huge Numbers Stats with Pop-Up / Scale Effects */}
               <div className="space-y-4 border-t border-black/10 dark:border-white/10 pt-6">
-                <div className="transition-[transform,color] duration-300 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:scale-[1.02] hover:translate-x-[4px] cursor-pointer flex items-baseline justify-between gap-4 border-b border-black/5 dark:border-white/5 pb-3 group">
+                <div className="transition-[transform,color] duration-300 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:scale-[1.02] hover:translate-x-[4px] flex items-baseline justify-between gap-4 border-b border-black/5 dark:border-white/5 pb-3 group">
                   <span className="text-5xl font-black tracking-tight text-zinc-900 dark:text-white group-hover:text-zinc-500 transition-colors">42+</span>
                   <span className="text-xs font-semibold text-zinc-600 dark:text-zinc-400 text-right max-w-[220px]">
                     Giao Dịch Thành Công Mỗi Tháng
                   </span>
                 </div>
 
-                <div className="transition-[transform,color] duration-300 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:scale-[1.02] hover:translate-x-[4px] cursor-pointer flex items-baseline justify-between gap-4 border-b border-black/5 dark:border-white/5 pb-3 group">
+                <div className="transition-[transform,color] duration-300 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:scale-[1.02] hover:translate-x-[4px] flex items-baseline justify-between gap-4 border-b border-black/5 dark:border-white/5 pb-3 group">
                   <span className="text-5xl font-black tracking-tight text-zinc-900 dark:text-white group-hover:text-zinc-500 transition-colors">99.4%</span>
                   <span className="text-xs font-semibold text-zinc-600 dark:text-zinc-400 text-right max-w-[220px]">
                     Tỷ Lệ Hài Lòng Từ Khách Hàng
                   </span>
                 </div>
 
-                <div className="transition-[transform,color] duration-300 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:scale-[1.02] hover:translate-x-[4px] cursor-pointer flex items-baseline justify-between gap-4 group">
+                <div className="transition-[transform,color] duration-300 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:scale-[1.02] hover:translate-x-[4px] flex items-baseline justify-between gap-4 group">
                   <span className="text-5xl font-black tracking-tight text-zinc-900 dark:text-white group-hover:text-zinc-500 transition-colors">210+</span>
                   <span className="text-xs font-semibold text-zinc-600 dark:text-zinc-400 text-right max-w-[220px]">
                     Bất Động Sản Độc Quyền Sẵn Sàng Giao Dịch
@@ -468,20 +425,13 @@ export const HomePage = () => {
               {PROPERTY_TYPES.map((type) => (
                 <div
                   key={type.id}
-                  className={`relative rounded-3xl overflow-hidden group border border-black/10 dark:border-white/10 shadow-lg h-[400px] cursor-pointer transition-transform duration-500 ${type.offset}`}
+                  className={`relative rounded-3xl overflow-hidden group border border-black/10 dark:border-white/10 shadow-lg h-[400px] transition-transform duration-500 ${type.offset}`}
                 >
                   <img
                     src={type.image}
                     alt={type.name}
                     className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
                   />
-
-                  {/* Floating Top Right Arrow */}
-                  <div className="absolute top-4 right-4 z-20">
-                    <div className="w-9 h-9 rounded-full bg-white/90 text-zinc-900 flex items-center justify-center shadow-md group-hover:scale-110 transition-transform">
-                      <ArrowUpRight className="w-4 h-4 stroke-[2.5]" />
-                    </div>
-                  </div>
 
                   <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent z-10" />
 

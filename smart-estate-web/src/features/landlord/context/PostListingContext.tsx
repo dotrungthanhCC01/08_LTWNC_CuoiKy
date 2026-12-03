@@ -4,8 +4,10 @@ import { createContext, useCallback, useContext, useState, type ReactNode } from
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Clock3, ArrowRight, Plus, AlertTriangle, BadgeCheck } from "lucide-react";
 import { Dialog, DialogClose } from "@/components/ui/dialog";
+import { useAuth } from "@/features/auth/context/AuthContext";
 import { PostListingForm, type PostListingResult } from "@/features/landlord/components/PostListingForm";
 import type { ManagedProperty } from "@/features/listings/api/listings.api";
+import { toast } from "@/lib/toast";
 
 /**
  * Modal đăng tin / sửa tin của khu chủ trọ.
@@ -77,6 +79,7 @@ const ResultView = ({
 };
 
 export const PostListingProvider = ({ children }: { children: ReactNode }) => {
+  const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<ManagedProperty | null>(null);
   const [result, setResult] = useState<PostListingResult | null>(null);
@@ -84,11 +87,17 @@ export const PostListingProvider = ({ children }: { children: ReactNode }) => {
   const [formKey, setFormKey] = useState(0);
 
   const openPostListing = useCallback(() => {
+    if (!user?.phone?.trim()) {
+      toast.error("Chưa khai báo số điện thoại", {
+        description: "Bạn phải khai báo số điện thoại trong hồ sơ để người dùng có thể liên hệ trước khi đăng tin.",
+      });
+      return;
+    }
     setEditing(null);
     setResult(null);
     setFormKey((k) => k + 1);
     setOpen(true);
-  }, []);
+  }, [user?.phone]);
   const openEditListing = useCallback((listing: ManagedProperty) => {
     setEditing(listing);
     setResult(null);

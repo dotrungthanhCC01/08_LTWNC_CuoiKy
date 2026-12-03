@@ -6,6 +6,11 @@ import { usePathname, useRouter } from "next/navigation";
 import { Building2, Sun, Moon, Plus, LogOut, UserRound } from "lucide-react";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { useChatUnreadTotal } from "@/features/chat/api/chat.api";
+import { useMyMaintenance } from "@/features/maintenance/api/maintenance.api";
+import { useMyDeposits, useMyViewings } from "@/features/rental/api/rental.api";
+import { useMyWithdrawals } from "@/features/payments/api/payments.api";
+import { NavBadge } from "@/components/common/NavBadge";
+import { MaintenanceRestrictionBanner } from "@/features/maintenance/components/MaintenanceRestrictionBanner";
 import { useTheme } from "@/store/theme.context";
 import { PostListingProvider, usePostListing } from "@/features/landlord/context/PostListingContext";
 import { cn } from "@/lib/utils";
@@ -57,6 +62,32 @@ const LandlordShell = ({ children }: { children: ReactNode }) => {
   const { user, logout } = useAuth();
   // Số tin chat chưa đọc (RE.CHAT v1.3), hiện ở mục "Tin nhắn"
   const chatUnread = useChatUnreadTotal(user?.id);
+  const maintenanceQuery = useMyMaintenance(undefined, !!user);
+  const pendingMaintenance = (maintenanceQuery.data ?? []).filter(
+    (r) => r.status === "PENDING_LANDLORD" || r.status === "REPORTED",
+  ).length;
+  // Lịch xem cần trả lời: yêu cầu mới (xác nhận / từ chối) + người thuê xin hủy (xác nhận hủy)
+  const viewings = useMyViewings(!!user);
+  const pendingViewings = (viewings.data ?? []).filter((v) => v.status === "REQUESTED" || v.status === "CANCEL_REQUESTED").length;
+  // Đặt cọc cần thao tác — chỉ đếm việc có nút thật ở trang Đặt cọc & rút tiền (cùng điều kiện với bảng đơn):
+  //  · đơn rút được mà chưa có lệnh rút đang chạy (Yêu cầu rút tiền / Rút 30% / Tạo lệnh rút lại)
+  //  · tiền admin đã chuyển, chờ bạn xác nhận đã nhận
+  // Không đếm theo allowedActions: ACKNOWLEDGE (xác nhận đơn) không còn nút trên web, CONFIRM_MOVE_OUT làm ở trang Sản phẩm
+  const deposits = useMyDeposits(!!user);
+  const withdrawals = useMyWithdrawals(!!user);
+  const activeWithdrawalIds = new Set((withdrawals.data ?? []).filter((w) => w.status !== "FAILED").map((w) => w.depositId));
+  const depositTodo =
+    (deposits.data ?? []).filter((d) => (d.status === "RELEASED" || d.status === "REFUNDED") && !activeWithdrawalIds.has(d.id)).length +
+    (withdrawals.data ?? []).filter((w) => w.status === "COMPLETED" && !w.ownerConfirmedAt).length;
+  // Người thuê chờ xác nhận trả phòng → nhắc ở mục Sản phẩm
+  const moveOutTodo = (deposits.data ?? []).filter((d) => d.allowedActions.includes("CONFIRM_MOVE_OUT")).length;
+  const badges: Record<string, { count: number; hint: string }> = {
+    "/landlord/rooms": { count: moveOutTodo, hint: "người thuê chờ bạn xác nhận trả phòng" },
+    "/landlord/viewings": { count: pendingViewings, hint: "lịch xem chờ bạn phản hồi" },
+    "/landlord/deposits": { count: depositTodo, hint: "việc đặt cọc / rút tiền cần bạn xử lý" },
+    "/landlord/maintenance": { count: pendingMaintenance, hint: "yêu cầu bảo trì chờ xử lý" },
+    "/landlord/chat": { count: chatUnread, hint: "tin nhắn chưa đọc" },
+  };
   const { theme, toggleTheme } = useTheme();
   const pathname = usePathname();
   const router = useRouter();
@@ -94,9 +125,13 @@ const LandlordShell = ({ children }: { children: ReactNode }) => {
                   )}
                 >
                   {item.label}
-                  {item.href === "/landlord/chat" && chatUnread > 0 && (
-                    <span className="ml-1.5 min-w-5 rounded-full bg-[#C9A253] px-1.5 text-center text-[11px] font-semibold leading-5 text-[#121212] tabular-nums">{chatUnread}</span>
-                  )}
+                  <NavBadge
+                    count={badges[item.href]?.count}
+                    hint={badges[item.href]?.hint}
+                    active={isActive(item.href, item.exact)}
+                    side="bottom"
+                    className="ml-1.5"
+                  />
                 </Link>
               ))}
             </div>
@@ -160,7 +195,10 @@ const LandlordShell = ({ children }: { children: ReactNode }) => {
         </div>
       </header>
 
-      <main className="max-w-[1440px] mx-auto px-4 sm:px-6 pt-3 pb-10">{children}</main>
+      <main className="max-w-[1440px] mx-auto px-4 sm:px-6 pt-3 pb-10">
+        <MaintenanceRestrictionBanner className="mb-4" />
+        {children}
+      </main>
     </div>
   );
 };

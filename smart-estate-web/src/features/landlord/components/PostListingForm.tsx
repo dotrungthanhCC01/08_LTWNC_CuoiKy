@@ -13,15 +13,15 @@ import {
   Ruler,
   Info,
 } from "lucide-react";
-import { MapContainer, TileLayer, Marker, useMap, useMapEvents } from "react-leaflet";
+import { MapContainer, TileLayer, Marker, Polygon, useMap, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
-import { VIETNAM_CITIES } from "@/features/properties/data/vietnamLocations";
 import {
   findCityGeometry,
   findDistrictGeometry,
   outerRingsLatLng,
   useAdminBoundaries,
+  WORLD_RING,
   type AdminGeometry,
 } from "@/features/properties/lib/adminBoundaries";
 import {
@@ -40,10 +40,10 @@ import {
   type ManagedProperty,
 } from "@/features/listings/api/listings.api";
 import { useAuth } from "@/features/auth/context/AuthContext";
-import { recordForReview } from "@/features/admin/api/admin.api";
 import { toast, toastError } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { CustomSelect } from "@/components/ui/select";
+import { RESTRICTED_HINT, useLandlordRestricted } from "@/features/maintenance/components/MaintenanceRestrictionBanner";
 
 // Icon ghim mặc định của Leaflet (đường dẫn ảnh bị hỏng khi đóng gói)
 delete (L.Icon.Default.prototype as unknown as { _getIconUrl?: unknown })._getIconUrl;
@@ -100,12 +100,28 @@ const MapClick = ({ onPick }: { onPick: (p: [number, number]) => void }) => {
   useMapEvents({ click: (e) => onPick([+e.latlng.lat.toFixed(6), +e.latlng.lng.toFixed(6)]) });
   return null;
 };
+/** Khung bản đồ 0×0 (chưa dàn trang xong) mà thu phóng thì Leaflet tính ra tọa độ NaN và ném lỗi → bỏ qua */
+const hasSize = (map: L.Map) => {
+  const s = map.getSize();
+  return s.x > 0 && s.y > 0;
+};
+/** Ghim ra ngoài khung đang xem (vd. mở form sửa tin) thì đưa bản đồ tới ghim; bấm trong khung thì không nhảy */
 const MapRecenter = ({ pos }: { pos: [number, number] }) => {
   const map = useMap();
   const [lat, lng] = pos;
   useEffect(() => {
-    map.setView([lat, lng], Math.max(map.getZoom(), 14));
+    if (!hasSize(map)) return;
+    if (!map.getBounds().contains([lat, lng])) map.setView([lat, lng], Math.max(map.getZoom(), 14));
   }, [map, lat, lng]);
+  return null;
+};
+/** Vừa chọn tỉnh / quận (fitKey đổi) → thu phóng vừa khít vùng đó */
+const MapFitRegion = ({ rings, fitKey }: { rings: [number, number][][] | null; fitKey: number }) => {
+  const map = useMap();
+  useEffect(() => {
+    if (!fitKey || !rings?.length || !hasSize(map)) return;
+    map.fitBounds(L.latLngBounds(rings.flat()), { padding: [16, 16], maxZoom: 15 });
+  }, [map, fitKey, rings]);
   return null;
 };
 
@@ -131,14 +147,6 @@ const geometryCenter = (g: AdminGeometry): [number, number] => {
   return [(Math.min(...lats) + Math.max(...lats)) / 2, (Math.min(...lngs) + Math.max(...lngs)) / 2];
 };
 
-/** Tọa độ tâm cũ ở FE — chỉ dùng dự phòng khi chưa tải xong file ranh giới */
-const norm = (s: string) => s.toLowerCase().replace(/^(tp\.?|thành phố|tỉnh|quận|huyện|thị xã)\s*/u, "").trim();
-const fallbackCenter = (cityName?: string, districtName?: string): [number, number] | undefined => {
-  const city = VIETNAM_CITIES.find((c) => norm(c.name) === norm(cityName ?? ""));
-  const district = city?.districts.find((d) => norm(d.name) === norm(districtName ?? ""));
-  return district?.center ?? city?.center;
-};
-
 export interface PostListingResult {
   listing: ManagedProperty;
   failedImages: string[];
@@ -161,16 +169,17 @@ interface PostListingFormProps {
  */
 export const PostListingForm = ({ onSuccess, onCancel, scrollBody, initial }: PostListingFormProps) => {
   const create = useCreateListing();
+  const { blocked } = useLandlordRestricted();
+  const restricted = blocked && !initial;
   const update = useUpdateListing();
-  const { user } = useAuth();
   const mutation = initial ? update : create;
   const existingImages = (initial?.images ?? []).filter((u) => !u.includes("listing-placeholder"));
 
-  // Chọn tỉnh / quận → bản đồ bay tới tâm vùng thật (đủ 79 quận/huyện của BE); chưa tải xong thì dùng tọa độ cũ
+  // Chọn tỉnh / quận → bản đồ bay tới tâm vùng thật (đủ 79 quận/huyện của BE); file ranh giới chưa tải xong thì bản đồ đứng yên
   const boundaries = useAdminBoundaries();
   const centerOf = (cityName?: string, districtName?: string): [number, number] | undefined => {
     const g = findDistrictGeometry(boundaries.data, cityName, districtName) ?? findCityGeometry(boundaries.data, cityName);
-    return g ? geometryCenter(g) : fallbackCenter(cityName, districtName);
+    return g ? geometryCenter(g) : undefined;
   };
 
   const [listingType, setListingType] = useState<BeListingKind>(initial?.listingType ?? "RENT");
@@ -195,6 +204,18 @@ export const PostListingForm = ({ onSuccess, onCancel, scrollBody, initial }: Po
   const cityId = pickedCityId || (initial ? "" : (cities.data?.find((c) => c.name === "Hà Nội")?.id ?? cities.data?.[0]?.id ?? ""));
   const districts = useDistricts(cityId || undefined);
 
+  // Khoanh vùng trên bản đồ: quận đang chọn (viền đậm, ngoài vùng làm mờ) + viền tỉnh nét đứt
+  const cityName = cities.data?.find((c) => c.id === cityId)?.name;
+  const districtName = districts.data?.find((d) => d.id === districtId)?.name;
+  const cityGeom = findCityGeometry(boundaries.data, cityName);
+  const regionGeom = findDistrictGeometry(boundaries.data, cityName, districtName) ?? cityGeom;
+  const regionRings = useMemo(() => (regionGeom ? outerRingsLatLng(regionGeom) : null), [regionGeom]);
+  const cityRings = useMemo(
+    () => (cityGeom && regionGeom !== cityGeom ? outerRingsLatLng(cityGeom) : null),
+    [cityGeom, regionGeom],
+  );
+  const [fitKey, setFitKey] = useState(0);
+
   const slots = MAX_IMAGES - existingImages.length - files.length;
   const priceVnd = Number(price) || 0;
   const deposit = listingType === "RENT" ? Math.round(priceVnd * DEPOSIT_RATE) : null;
@@ -210,9 +231,15 @@ export const PostListingForm = ({ onSuccess, onCancel, scrollBody, initial }: Po
     setFiles((prev) => [...prev, ...picked.filter(validImage)].slice(0, prev.length + Math.max(0, slots)));
   };
 
+  const { user } = useAuth();
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const fail = (title: string, description?: string) => void toast.error(title, { description });
+    if (!initial && !user?.phone?.trim())
+      return fail(
+        "Chưa khai báo số điện thoại",
+        "Bạn phải khai báo số điện thoại trong hồ sơ để người dùng có thể liên hệ trước khi đăng tin.",
+      );
     if (title.trim().length < 5) return fail("Tiêu đề quá ngắn", "Tiêu đề cần 5–200 ký tự.");
     if (!propertyType) return fail("Chưa chọn loại BĐS");
     if (!cityId || !districtId) return fail("Chưa chọn khu vực", "Chọn tỉnh / thành và quận / huyện.");
@@ -239,7 +266,6 @@ export const PostListingForm = ({ onSuccess, onCancel, scrollBody, initial }: Po
     };
 
     const done = (result: PostListingResult) => {
-      if (user) recordForReview(result.listing, { id: user.id, fullName: user.name, email: user.email });
       if (result.failedImages.length)
         toast.warning("Một số ảnh chưa tải lên được", { description: result.failedImages.join(", ") });
       onSuccess(result);
@@ -403,6 +429,7 @@ export const PostListingForm = ({ onSuccess, onCancel, scrollBody, initial }: Po
                   setDistrictId("");
                   const c = centerOf(cities.data?.find((x) => x.id === v)?.name);
                   if (c) setPos(c);
+                  setFitKey((k) => k + 1);
                 }}
                 options={(cities.data ?? []).map((c) => ({ value: c.id, label: c.name }))}
               />
@@ -415,9 +442,9 @@ export const PostListingForm = ({ onSuccess, onCancel, scrollBody, initial }: Po
                 placeholder={!cityId ? "Chọn tỉnh trước" : districts.isLoading ? "Đang tải..." : "Chọn quận..."}
                 onChange={(v) => {
                   setDistrictId(v);
-                  const cityName = cities.data?.find((x) => x.id === cityId)?.name;
                   const c = centerOf(cityName, districts.data?.find((x) => x.id === v)?.name);
                   if (c) setPos(c);
+                  setFitKey((k) => k + 1);
                 }}
                 options={(districts.data ?? []).map((d) => ({ value: d.id, label: d.name }))}
               />
@@ -433,11 +460,39 @@ export const PostListingForm = ({ onSuccess, onCancel, scrollBody, initial }: Po
             <label className={labelCls}>
               <Crosshair size={11} /> Vị trí trên bản đồ * — bấm vào bản đồ để đặt ghim
             </label>
-            <MapContainer center={pos} zoom={14} className="h-52 w-full rounded-xl z-0" scrollWheelZoom>
+            <MapContainer center={pos} zoom={14} className="h-64 w-full rounded-xl z-0" scrollWheelZoom>
               <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="&copy; OpenStreetMap" />
+              {regionRings && (
+                <>
+                  {/* Làm mờ phần ngoài vùng đang chọn */}
+                  <Polygon
+                    key={`mask-${cityName}-${districtName}`}
+                    positions={[WORLD_RING, ...regionRings]}
+                    interactive={false}
+                    pathOptions={{ stroke: false, fillColor: "#18181b", fillOpacity: 0.18 }}
+                  />
+                  {/* Viền tỉnh nét đứt khi đang chọn một quận */}
+                  {cityRings && (
+                    <Polygon
+                      key={`city-${cityName}`}
+                      positions={cityRings}
+                      interactive={false}
+                      pathOptions={{ color: "#18181b", weight: 1.2, opacity: 0.45, dashArray: "4, 6", fill: false }}
+                    />
+                  )}
+                  {/* Viền vùng đang chọn */}
+                  <Polygon
+                    key={`region-${cityName}-${districtName}`}
+                    positions={regionRings}
+                    interactive={false}
+                    pathOptions={{ color: "#e11d48", weight: 2.5, opacity: 0.9, fill: false, lineJoin: "round" }}
+                  />
+                </>
+              )}
               <Marker position={pos} />
               <MapClick onPick={setPos} />
               <MapRecenter pos={pos} />
+              <MapFitRegion rings={regionRings} fitKey={fitKey} />
             </MapContainer>
             <p className="mt-1 text-[11px] text-muted-foreground tabular-nums">
               {pos[0]}, {pos[1]}
@@ -519,9 +574,10 @@ export const PostListingForm = ({ onSuccess, onCancel, scrollBody, initial }: Po
             Hủy
           </button>
         )}
+        {restricted && <p className="mr-auto max-w-sm text-[12px] text-rose-600 dark:text-rose-300">{RESTRICTED_HINT}</p>}
         <button
           type="submit"
-          disabled={mutation.isPending}
+          disabled={mutation.isPending || restricted}
           className="flex items-center justify-center gap-2 px-6 h-11 rounded-full bg-primary text-primary-foreground text-[13.5px] font-semibold hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-60"
         >
           {mutation.isPending && <Loader2 size={16} className="animate-spin" />}

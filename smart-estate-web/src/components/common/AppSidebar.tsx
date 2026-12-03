@@ -2,7 +2,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useLastListUrl } from "@/features/properties/lib/listReturn";
-import { useMyDeposits } from "@/features/rental/api/rental.api";
+import { hasDepositPageAction, useMyDeposits } from "@/features/rental/api/rental.api";
 import {
   Bell,
   Building2,
@@ -61,10 +61,10 @@ export const AppSidebar = ({ onToggleCollapse }: AppSidebarProps) => {
   const pathname = usePathname();
   const { user } = useAuth();
   const { favoriteIds } = useFavorites();
-  // Số đơn cọc cần thao tác (thanh toán tiếp, nhận phòng, yêu cầu hoàn, xác nhận đơn) — admin không có API này
+  // Số đơn cọc cần thao tác (thanh toán tiếp, nhận phòng, yêu cầu hoàn) — admin không có API này
   const myDeposits = useMyDeposits(!!user && user.role !== "admin");
   useRefreshListingsOnDepositChange(user?.role === "user" ? myDeposits.data : undefined);
-  const depositTodo = (myDeposits.data ?? []).filter((d) => d.allowedActions.length > 0 || d.status === "PENDING_PAYMENT").length;
+  const depositTodo = (myDeposits.data ?? []).filter((d) => hasDepositPageAction(d) || d.status === "PENDING_PAYMENT").length;
   const { openAuthPrompt } = useRequireAuth();
   // Số tin chat chưa đọc thật (RE.CHAT v1.3), hiện ở mục "Tin nhắn hỗ trợ"
   const chatUnread = useChatUnreadTotal(user?.id);
@@ -150,6 +150,7 @@ export const AppSidebar = ({ onToggleCollapse }: AppSidebarProps) => {
         type="button"
         onClick={() => openAuthPrompt({ reason: "personal", title: `Đăng nhập để dùng ${item.label}`, next: item.href })}
         title={collapsed ? `${item.label} (cần đăng nhập)` : undefined}
+        data-tooltip-side="right"
         className={cn(
           "group relative flex items-center gap-3 px-2.5 py-2 rounded-xl text-[12.5px] font-semibold transition-all duration-200 whitespace-nowrap text-left cursor-pointer",
           "text-zinc-400 dark:text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800/60",
@@ -174,7 +175,8 @@ export const AppSidebar = ({ onToggleCollapse }: AppSidebarProps) => {
       <Link
         key={item.href}
         href={item.href}
-        title={collapsed ? item.label : undefined}
+        title={collapsed ? (item.badge ? `${item.label} · ${item.badge}` : item.label) : undefined}
+        data-tooltip-side="right"
         className={cn(
           "group relative flex items-center gap-3 px-2.5 py-2 rounded-xl text-[12.5px] font-semibold transition-all duration-200 whitespace-nowrap",
           collapsed && "justify-center px-0",
@@ -195,11 +197,9 @@ export const AppSidebar = ({ onToggleCollapse }: AppSidebarProps) => {
           </span>
         )}
 
-        {/* Tooltip for collapsed mode */}
-        {collapsed && (
-          <div className="absolute left-full ml-3 px-2.5 py-1.5 bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 text-[11px] font-bold rounded-xl shadow-xl whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity duration-150 z-50">
-            {item.label}
-          </div>
+        {/* Thu gọn: chấm báo có số cần xem (số cụ thể nằm trong tooltip) */}
+        {collapsed && item.badge && (
+          <span className="absolute top-1 right-1.5 w-2 h-2 rounded-full bg-[#C9A253] ring-2 ring-white dark:ring-[#0c0c0e]" />
         )}
       </Link>
     );
@@ -259,7 +259,8 @@ export const AppSidebar = ({ onToggleCollapse }: AppSidebarProps) => {
         {/* Theme Toggle */}
         <button
           onClick={toggleTheme}
-          title={collapsed ? (theme === "dark" ? "Chế độ sáng" : "Chế độ tối") : undefined}
+          title={collapsed ? (theme === "dark" ? "Giao diện sáng" : "Giao diện tối") : undefined}
+          data-tooltip-side="right"
           className={cn(
             "w-full flex items-center gap-3 px-2.5 py-2 rounded-xl text-[12.5px] font-semibold text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-all whitespace-nowrap",
             collapsed && "justify-center px-0"
@@ -278,6 +279,7 @@ export const AppSidebar = ({ onToggleCollapse }: AppSidebarProps) => {
           <Link
             href={ACCOUNT_HREF[user.role]}
             title={collapsed ? user.name : undefined}
+            data-tooltip-side="right"
             className={cn(
               "flex items-center gap-2.5 px-1.5 py-1 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-all whitespace-nowrap",
               collapsed && "justify-center px-0"
@@ -298,6 +300,7 @@ export const AppSidebar = ({ onToggleCollapse }: AppSidebarProps) => {
           <Link
             href={authHref("login", currentPath)}
             title="Đăng nhập / Đăng ký"
+            data-tooltip-side="right"
             className="flex items-center justify-center py-1 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-all"
           >
             <div className="w-8 h-8 rounded-xl border-2 border-dashed border-zinc-300 dark:border-zinc-600 flex items-center justify-center">
@@ -341,6 +344,7 @@ export const AppSidebar = ({ onToggleCollapse }: AppSidebarProps) => {
             collapsed && "px-0"
           )}
           title={collapsed ? "Mở rộng sidebar" : "Thu gọn sidebar"}
+          data-tooltip-side="right"
         >
           {collapsed ? (
             <ChevronRight className="w-4 h-4" />
