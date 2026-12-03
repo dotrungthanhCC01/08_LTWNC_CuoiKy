@@ -1,5 +1,7 @@
 "use client";
 
+import { useConfirmDialog } from "@/components/common/useConfirmDialog";
+
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -9,7 +11,6 @@ import {
   Bed,
   Bath,
   Maximize2,
-  Star,
   Search,
   Trash2,
   Plus,
@@ -19,8 +20,10 @@ import {
   KeyRound,
   MapPinned,
   Sparkles,
+  Loader2,
 } from "lucide-react";
-import { MOCK_PROPERTIES, type Property } from "@/features/properties/data/mockProperties";
+import type { Property } from "@/features/properties/model";
+import { imgFallback } from "@/features/properties/api/properties.api";
 import { CustomSelect } from "@/components/ui/select";
 import { useFavorites } from "@/features/favorites/context/FavoritesContext";
 
@@ -36,12 +39,12 @@ const SORT_OPTIONS = [
 
 const PROPERTY_TYPE_LABEL: Record<string, string> = {
   apartment: "Căn hộ",
-  house: "Nhà phố",
+  house: "Nhà nguyên căn",
   villa: "Biệt thự",
   land: "Đất nền",
   office: "Văn phòng",
   shophouse: "Shophouse",
-  student_room: "Trọ / Studio",
+  student_room: "Phòng trọ",
 };
 
 // ─── Hình minh họa cho trạng thái trống (SVG inline, tự đổi màu theo light/dark) ──
@@ -158,79 +161,82 @@ const RingButton = ({
   );
 };
 
-// ─── Card nhỏ gọn (5 card / hàng), hover nghiêng sang phải ────────────────────
-const CompactCard = ({ property, onRemove }: { property: Property; onRemove: () => void }) => (
-  <Link
-    href={`/properties/${property.id}`}
-    className="group flex flex-col bg-white dark:bg-[#1a1a1e] rounded-xl overflow-hidden border border-zinc-200/80 dark:border-zinc-800 no-underline
-      origin-bottom-left transition-all duration-300 ease-out
-      hover:rotate-2 hover:-translate-y-1.5 hover:shadow-[0_18px_40px_-12px_rgba(0,0,0,0.25)] hover:border-zinc-300 dark:hover:border-zinc-700"
-  >
-    {/* Ảnh */}
-    <div className="relative aspect-4/3 overflow-hidden bg-zinc-100 dark:bg-zinc-800">
-      <img
-        src={property.thumbnailUrl}
-        alt={property.title}
-        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-      />
-      <div className="absolute inset-x-0 bottom-0 h-12 bg-linear-to-t from-black/45 to-transparent" />
+// ─── Card nhỏ gọn (5 card / hàng), hover nghiêng sang phải — chỉ hiện trường API thật trả về ──
+const CompactCard = ({ property, onRemove }: { property: Property; onRemove: () => void }) => {
+  const locationText = [property.district, property.city].filter(Boolean).join(", ");
+  const typeLabel = property.propertyTypeLabel ?? PROPERTY_TYPE_LABEL[property.propertyType];
 
-      {/* Tag Bán/Thuê: góc trên trái */}
-      <span className="absolute top-2 left-2 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide bg-zinc-900/85 text-white backdrop-blur-md">
-        {property.listingType === "buy" ? "Cần bán" : "Cho thuê"}
-      </span>
+  return (
+    <Link
+      href={`/properties/${property.id}`}
+      className="group flex flex-col bg-white dark:bg-[#1a1a1e] rounded-xl overflow-hidden border border-zinc-200/80 dark:border-zinc-800 no-underline
+        origin-bottom-left transition-all duration-300 ease-out
+        hover:rotate-2 hover:-translate-y-1.5 hover:shadow-[0_18px_40px_-12px_rgba(0,0,0,0.25)] hover:border-zinc-300 dark:hover:border-zinc-700"
+    >
+      {/* Ảnh */}
+      <div className="relative aspect-4/3 overflow-hidden bg-zinc-100 dark:bg-zinc-800">
+        <img
+          src={property.thumbnailUrl}
+          onError={imgFallback}
+          alt={property.title}
+          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+        />
+        <div className="absolute inset-x-0 bottom-0 h-12 bg-linear-to-t from-black/45 to-transparent" />
 
-      {/* Tim đỏ: góc trên phải (giống card trang chủ) – bấm để bỏ lưu */}
-      <button
-        onClick={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          onRemove();
-        }}
-        title="Bỏ yêu thích"
-        className="absolute top-2 right-2 w-8 h-8 rounded-full bg-white/90 dark:bg-zinc-900/90 backdrop-blur-md flex items-center justify-center shadow-md hover:scale-110 active:scale-95 transition-all cursor-pointer"
-      >
-        <Heart className="w-4 h-4 fill-rose-500 text-rose-500" />
-      </button>
-
-      <span className="absolute bottom-2 right-2 flex items-center gap-0.5 text-[11px] font-bold text-white">
-        <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-        {property.rating.toFixed(1)}
-      </span>
-    </div>
-
-    {/* Thông tin */}
-    <div className="flex flex-col gap-1 p-3">
-      <span className="text-[15px] font-extrabold text-zinc-900 dark:text-white">{property.priceDisplay}</span>
-      <h3 className="text-[13px] font-semibold text-zinc-800 dark:text-zinc-100 line-clamp-1">{property.title}</h3>
-      <p className="flex items-center gap-1 text-[11.5px] text-zinc-400 truncate">
-        <MapPin className="w-3 h-3 shrink-0" />
-        <span className="truncate">
-          {property.district}, {property.city}
+        {/* Tag Bán/Thuê: góc trên trái */}
+        <span className="absolute top-2 left-2 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide bg-zinc-900/85 text-white backdrop-blur-md">
+          {property.listingType === "buy" ? "Cần bán" : "Cho thuê"}
         </span>
-      </p>
-      <div className="flex items-center gap-2.5 mt-1.5 pt-2 border-t border-zinc-100 dark:border-zinc-800 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-        {property.bedrooms > 0 && (
-          <span className="flex items-center gap-1">
-            <Bed className="w-3 h-3" />
-            {property.bedrooms}
-          </span>
-        )}
-        {property.bathrooms > 0 && (
-          <span className="flex items-center gap-1">
-            <Bath className="w-3 h-3" />
-            {property.bathrooms}
-          </span>
-        )}
-        <span className="flex items-center gap-1">
-          <Maximize2 className="w-3 h-3" />
-          {property.area}m²
-        </span>
-        <span className="ml-auto text-zinc-400">{PROPERTY_TYPE_LABEL[property.propertyType] ?? "Khác"}</span>
+
+        {/* Tim đỏ: góc trên phải – bấm để bỏ lưu */}
+        <button
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onRemove();
+          }}
+          title="Bỏ yêu thích"
+          className="absolute top-2 right-2 w-8 h-8 rounded-full bg-white/90 dark:bg-zinc-900/90 backdrop-blur-md flex items-center justify-center shadow-md hover:scale-110 active:scale-95 transition-all cursor-pointer"
+        >
+          <Heart className="w-4 h-4 fill-rose-500 text-rose-500" />
+        </button>
       </div>
-    </div>
-  </Link>
-);
+
+      {/* Thông tin thật từ API */}
+      <div className="flex flex-col gap-1 p-3">
+        <span className="text-[15px] font-extrabold text-zinc-900 dark:text-white">{property.priceDisplay}</span>
+        <h3 className="text-[13px] font-semibold text-zinc-800 dark:text-zinc-100 line-clamp-1">{property.title}</h3>
+        {locationText && (
+          <p className="flex items-center gap-1 text-[11.5px] text-zinc-400 truncate">
+            <MapPin className="w-3 h-3 shrink-0" />
+            <span className="truncate">{locationText}</span>
+          </p>
+        )}
+        <div className="flex items-center gap-2.5 mt-1.5 pt-2 border-t border-zinc-100 dark:border-zinc-800 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+          {(property.bedrooms ?? 0) > 0 && (
+            <span className="flex items-center gap-1">
+              <Bed className="w-3 h-3" />
+              {property.bedrooms}
+            </span>
+          )}
+          {(property.bathrooms ?? 0) > 0 && (
+            <span className="flex items-center gap-1">
+              <Bath className="w-3 h-3" />
+              {property.bathrooms}
+            </span>
+          )}
+          {property.area > 0 && (
+            <span className="flex items-center gap-1">
+              <Maximize2 className="w-3 h-3" />
+              {property.area}m²
+            </span>
+          )}
+          {typeLabel && <span className="ml-auto text-zinc-400 truncate">{typeLabel}</span>}
+        </div>
+      </div>
+    </Link>
+  );
+};
 
 // ─── Card trống viền nét đứt có dấu + (thêm BĐS) ─────────────────────────────
 const AddMoreCard = () => (
@@ -279,22 +285,14 @@ const PAGE_SIZE_OPTIONS = [
   { value: "20", label: "20 / trang" },
 ];
 
-// ─── Trang Favorites ─────────────────────────────────────────────────────────
+// ─── Trang Favorites (API thật: GET /api/v1/favorites) ───────────────────────
 export const FavoritesPage = () => {
-  const { favoriteIds, removeFavorite, clearFavorites } = useFavorites();
+  const { favorites: saved, isLoading, removeFavorite, clearFavorites } = useFavorites();
+  const [ask, confirmDialog] = useConfirmDialog();
   const [filter, setFilter] = useState<ListingFilter>("all");
   const [sort, setSort] = useState<SortKey>("recent");
   const [pageSize, setPageSize] = useState(10);
   const [page, setPage] = useState(1);
-
-  // Giữ đúng thứ tự favoriteIds (mới lưu nằm đầu)
-  const saved = useMemo(
-    () =>
-      favoriteIds
-        .map((id) => MOCK_PROPERTIES.find((p) => p.id === id))
-        .filter((p): p is Property => Boolean(p)),
-    [favoriteIds]
-  );
 
   const buyList = saved.filter((p) => p.listingType === "buy");
   const rentList = saved.filter((p) => p.listingType === "rent");
@@ -302,22 +300,22 @@ export const FavoritesPage = () => {
 
   const visible = useMemo(() => {
     const list = filter === "all" ? [...saved] : saved.filter((p) => p.listingType === filter);
-    if (sort === "price_asc") list.sort((a, b) => a.price - b.price);
-    if (sort === "price_desc") list.sort((a, b) => b.price - a.price);
+    if (sort === "price_asc") list.sort((a, b) => (a.priceVnd ?? a.price) - (b.priceVnd ?? b.price));
+    if (sort === "price_desc") list.sort((a, b) => (b.priceVnd ?? b.price) - (a.priceVnd ?? a.price));
     if (sort === "area_desc") list.sort((a, b) => b.area - a.area);
     return list;
   }, [saved, filter, sort]);
 
   // Phân trang
   const totalPages = Math.max(1, Math.ceil(visible.length / pageSize));
-  const currentPage = Math.min(page, totalPages); // bỏ lưu bớt → không bị kẹt ở trang rỗng
+  const currentPage = Math.min(page, totalPages);
   const pageItems = visible.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const from = visible.length === 0 ? 0 : (currentPage - 1) * pageSize + 1;
   const to = Math.min(currentPage * pageSize, visible.length);
 
-  // Số liệu
-  const cities = new Set(saved.map((p) => p.city));
-  const districts = new Set(saved.map((p) => `${p.district}-${p.city}`));
+  // Số liệu từ dữ liệu API thật
+  const cities = new Set(saved.map((p) => p.city).filter(Boolean));
+  const districts = new Set(saved.map((p) => `${p.district}-${p.city}`).filter((s) => s !== "-"));
   const newCount = saved.filter((p) => p.isNew).length;
 
   const tabs: { value: ListingFilter; label: string }[] = [
@@ -328,6 +326,7 @@ export const FavoritesPage = () => {
 
   return (
     <div className="max-w-[1400px] mx-auto w-full py-4 space-y-6">
+      {confirmDialog}
       {/* ── Header ── */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-4">
@@ -365,8 +364,8 @@ export const FavoritesPage = () => {
             <RingButton
               tone="danger"
               title="Xóa tất cả"
-              onClick={() => {
-                if (window.confirm("Xóa toàn bộ danh sách yêu thích?")) clearFavorites();
+              onClick={async () => {
+                if (await ask({ title: "Xóa toàn bộ danh sách yêu thích?", description: "Mọi tin đã lưu sẽ bị bỏ khỏi danh sách.", confirmLabel: "Xóa tất cả", danger: true })) clearFavorites();
               }}
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -375,7 +374,11 @@ export const FavoritesPage = () => {
         )}
       </div>
 
-      {saved.length === 0 ? (
+      {isLoading && saved.length === 0 ? (
+        <div className="flex items-center justify-center gap-2 py-24 rounded-3xl bg-white dark:bg-[#151518] border border-zinc-200/80 dark:border-zinc-800/80 text-[13.5px] text-zinc-400">
+          <Loader2 className="w-5 h-5 animate-spin" /> Đang tải danh sách yêu thích…
+        </div>
+      ) : saved.length === 0 ? (
         <EmptyState />
       ) : (
         <>
@@ -464,6 +467,7 @@ export const FavoritesPage = () => {
               />
             </div>
           </section>
+
           {/* ── Số liệu ── */}
           <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <StatTile
@@ -491,7 +495,6 @@ export const FavoritesPage = () => {
               hint="Trong danh sách của bạn"
             />
           </section>
-
         </>
       )}
     </div>

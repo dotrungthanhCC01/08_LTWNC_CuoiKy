@@ -27,8 +27,9 @@ export const TONE_CLS: Record<Tone, string> = {
 };
 
 export const VIEWING_STATUS: Record<ViewingStatus, { label: string; tone: Tone }> = {
-  REQUESTED: { label: "Chờ xem", tone: "info" },
-  CONFIRMED: { label: "Đã xem", tone: "success" },
+  REQUESTED: { label: "Đợi chủ trọ xác nhận", tone: "warning" },
+  CONFIRMED: { label: "Đã đặt lịch hẹn", tone: "success" },
+  CANCEL_REQUESTED: { label: "Chờ xác nhận hủy", tone: "info" },
   DECLINED: { label: "Chủ trọ từ chối", tone: "danger" },
   CANCELLED: { label: "Đã hủy", tone: "neutral" },
 };

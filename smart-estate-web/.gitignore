@@ -31,3 +31,6 @@ next-env.d.ts
 
 # env cục bộ
 .env*.local
+
+# Báo cáo coverage (npm run test:coverage)
+coverage

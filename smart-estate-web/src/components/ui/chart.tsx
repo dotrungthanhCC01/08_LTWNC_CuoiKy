@@ -106,7 +106,7 @@ export const ChartTooltipContent = ({
   if (!active || !payload?.length) return null;
 
   return (
-    <div className={cn("min-w-32 rounded-xl border border-border bg-popover px-3 py-2 text-xs shadow-xl", className)}>
+    <div className={cn("ui-tooltip min-w-32", className)}>
       {!hideLabel && label != null && <p className="mb-1 font-semibold text-foreground">{label}</p>}
       <div className="space-y-1">
         {payload.map((item, i) => {

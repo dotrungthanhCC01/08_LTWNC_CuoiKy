@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/axios";
+import type { Dto } from "@/types/api";
 import { LIVE, fetchAllPages, newIdempotencyKey } from "@/features/rental/api/rental.api";
 
 /**
@@ -10,81 +11,28 @@ import { LIVE, fetchAllPages, newIdempotencyKey } from "@/features/rental/api/re
  * Hoàn tất rút tiền / hoàn cọc: multipart với file `receipt` (ảnh JPEG/PNG hoặc PDF chứng từ chuyển khoản).
  */
 
-export type WalletTxType = "DEPOSIT_IN" | "LATE_PAYMENT_IN" | "WITHDRAW_OUT" | "REFUND_OUT";
-export interface WalletTransaction {
-  id: string;
-  type: WalletTxType;
-  amountVnd: number;
-  depositId: string | null;
-  createdAt: string;
-}
+// ─── Kiểu dữ liệu sinh từ OpenAPI của service payment (src/types/api), không viết tay ─
+export type WalletTransaction = Dto<"payment", "WalletTransactionDto">;
+export type WalletTxType = WalletTransaction["type"];
+export type BankSnapshot = Dto<"payment", "BankSnapshotDto">;
+/** Số tài khoản đầy đủ: chỉ admin thấy ở chi tiết lệnh rút / hoàn để chuyển khoản */
+export type BankAccountFull = Dto<"payment", "BankAccountDto">;
 
-export interface BankSnapshot {
-  bankName: string;
-  accountHolder: string;
-  accountLast4: string;
-}
-export interface BankAccountFull {
-  bankName: string;
-  accountHolder: string;
-  accountNumber: string;
-}
+/**
+ * Lệnh rút của chủ trọ. `ownerConfirmedAt`: chủ trọ bấm "Đã nhận được tiền" sau khi admin chuyển khoản kèm bill;
+ * `receiptUrl`: link xem ảnh bill (presigned, hết hạn sau ~15 phút — danh sách tự tải lại).
+ */
+export type Withdrawal = Dto<"payment", "WithdrawalDto">;
+export type WithdrawalStatus = Withdrawal["status"];
 
-export type WithdrawalStatus = "PENDING" | "COMPLETED" | "FAILED";
-export interface Withdrawal {
-  id: string;
-  depositId: string;
-  ownerId: string;
-  amountVnd: number;
-  bankSnapshot: BankSnapshot;
-  status: WithdrawalStatus;
-  reason: string | null;
-  receiptId: string | null;
-  processedBy: string | null;
-  processedAt: string | null;
-  /** Chủ trọ bấm "Đã nhận được tiền" sau khi admin chuyển khoản kèm bill */
-  ownerConfirmedAt?: string | null;
-  /** Link xem ảnh bill (presigned, hết hạn sau ~15 phút — danh sách tự tải lại) */
-  receiptUrl?: string | null;
-  createdAt: string;
-}
+/** Yêu cầu hoàn cọc. `tenantConfirmedAt`: người thuê bấm "Đã nhận được tiền"; `receiptUrl` như lệnh rút. */
+export type RefundRequest = Dto<"payment", "RefundDto">;
+export type RefundStatus = RefundRequest["status"];
 
-export type RefundStatus = "PENDING_ADMIN" | "COMPLETED" | "REJECTED" | "FAILED";
-export interface RefundRequest {
-  id: string;
-  depositId: string;
-  tenantId: string;
-  requesterType: "TENANT" | "SYSTEM";
-  amountVnd: number;
-  status: RefundStatus;
-  reason: string | null;
-  receiptId: string | null;
-  processedBy: string | null;
-  processedAt: string | null;
-  /** Người thuê bấm "Đã nhận được tiền" sau khi admin chuyển khoản kèm bill */
-  tenantConfirmedAt?: string | null;
-  /** Link xem ảnh bill (presigned, hết hạn sau ~15 phút — danh sách tự tải lại) */
-  receiptUrl?: string | null;
-  createdAt: string;
-}
+export type WalletSummary = Dto<"payment", "WalletSummaryDto">;
 
-export interface WalletSummary {
-  balanceVnd: number;
-  pendingWithdrawalVnd: number;
-  pendingRefundVnd: number;
-}
-
-export interface AuditLog {
-  id: string;
-  actorId: string;
-  action: string;
-  targetType: "WITHDRAWAL" | "REFUND";
-  targetId: string;
-  before: Record<string, unknown> | null;
-  after: Record<string, unknown> | null;
-  correlationId: string | null;
-  createdAt: string;
-}
+/** `before` / `after`: ảnh chụp bản ghi trước / sau thao tác. */
+export type AuditLog = Dto<"payment", "AuditLogDto">;
 
 const byNewest = <T extends { createdAt: string }>(list: T[]) =>
   [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -177,6 +125,28 @@ export const useAdminRefunds = (enabled = true) =>
     queryFn: async () => byNewest(await fetchAllPages<RefundRequest>("/admin/refund-requests")),
     enabled,
   });
+
+/**
+ * Số việc admin cần làm ở "Quản lý đặt cọc" (số trên sidebar) — cùng cách đếm với tab trong trang:
+ * yêu cầu hoàn chờ xử lý / chuyển lỗi + lệnh rút chờ chuyển. Tự tải lại mỗi phút.
+ */
+export const useAdminDepositTodoCount = (enabled = true) => {
+  const poll = { ...LIVE, enabled, refetchInterval: 60_000 } as const;
+  const refunds = useQuery({
+    ...poll,
+    queryKey: paymentKeys.adminRefunds,
+    queryFn: async () => byNewest(await fetchAllPages<RefundRequest>("/admin/refund-requests")),
+  });
+  const withdrawals = useQuery({
+    ...poll,
+    queryKey: paymentKeys.adminWithdrawals,
+    queryFn: async () => byNewest(await fetchAllPages<Withdrawal>("/admin/withdrawals")),
+  });
+  return (
+    (refunds.data ?? []).filter((r) => r.status === "PENDING_ADMIN" || r.status === "FAILED").length +
+    (withdrawals.data ?? []).filter((w) => w.status === "PENDING").length
+  );
+};
 
 /** Chi tiết có số tài khoản đầy đủ (chỉ admin) — để chuyển khoản */
 export const useAdminPayoutDetail = (kind: "withdrawals" | "refund-requests", id: string | null) =>

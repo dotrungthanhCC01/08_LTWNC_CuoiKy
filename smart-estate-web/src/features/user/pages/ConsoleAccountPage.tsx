@@ -1,9 +1,11 @@
 "use client";
 
+import { useConfirmDialog } from "@/components/common/useConfirmDialog";
+
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CalendarCheck, KeyRound, LogOut, Mail, MapPin, MessageCircle, Pencil, Phone, ShieldCheck, Wallet } from "lucide-react";
+import { CalendarCheck, KeyRound, LogOut, Mail, MessageCircle, Pencil, Phone, ShieldCheck, UserRound, Wallet } from "lucide-react";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { EditProfileDialog } from "@/features/user/components/EditProfileDialog";
 import { BankAccountSection } from "@/features/user/components/BankAccountSection";
@@ -27,14 +29,15 @@ const initials = (name = "") =>
 export const ConsoleAccountPage = ({ role }: { role: "landlord" | "admin" }) => {
   const { user, logout, updateProfile } = useAuth();
   const router = useRouter();
+  const [ask, confirmDialog] = useConfirmDialog();
   const [editOpen, setEditOpen] = useState(false);
   if (!user) return null;
 
   const base = role === "landlord" ? "/landlord" : "/admin";
   const rows = [
+    { icon: UserRound, label: "Họ và tên", value: user.name },
     { icon: Mail, label: "Email", value: user.email },
     { icon: Phone, label: "Điện thoại", value: user.phone || "Chưa cập nhật" },
-    { icon: MapPin, label: "Khu vực", value: user.address || "Chưa cập nhật" },
     { icon: CalendarCheck, label: "Ngày tham gia", value: user.createdAt ? new Date(user.createdAt).toLocaleDateString("vi-VN") : "—" },
   ];
   const links =
@@ -50,6 +53,7 @@ export const ConsoleAccountPage = ({ role }: { role: "landlord" | "admin" }) => 
 
   return (
     <div className="space-y-5">
+      {confirmDialog}
       <div>
         <h1 className="text-[26px] font-medium leading-none tracking-tight">Tài khoản</h1>
         <p className="mt-2 text-[13px] text-muted-foreground">
@@ -135,8 +139,8 @@ export const ConsoleAccountPage = ({ role }: { role: "landlord" | "admin" }) => 
           )}
           <button
             type="button"
-            onClick={() => {
-              if (!window.confirm("Đăng xuất khỏi tài khoản?")) return;
+            onClick={async () => {
+              if (!(await ask({ title: "Đăng xuất khỏi tài khoản?", confirmLabel: "Đăng xuất", danger: true }))) return;
               logout();
               router.push("/auth/login");
             }}
@@ -156,7 +160,7 @@ export const ConsoleAccountPage = ({ role }: { role: "landlord" | "admin" }) => 
       <EditProfileDialog
         open={editOpen}
         onOpenChange={setEditOpen}
-        initial={{ name: user.name, email: user.email, phone: user.phone ?? "", address: user.address ?? "" }}
+        initial={{ name: user.name, email: user.email, phone: user.phone ?? "" }}
         onSave={updateProfile}
       />
     </div>

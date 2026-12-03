@@ -2,13 +2,13 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/axios";
-import type { BackendUser } from "@/features/auth/api/auth.api";
+import type { Dto } from "@/types/api";
+import type { BackendRole, BackendUser } from "@/features/auth/api/auth.api";
 import { toProperty, type BeListing, type ManagedProperty } from "@/features/listings/api/listings.api";
-import { createLocalStore } from "@/features/admin/lib/localStore";
-import seed from "@/features/admin/data/reviewQueue.seed.json";
+import { newIdempotencyKey } from "@/features/rental/api/rental.api";
 
 // ─── Người dùng (API thật: GET /admin/users?role=, tối đa 50 dòng/trang) ──────
-export type BeRole = "TENANT" | "LANDLORD" | "ADMIN";
+export type BeRole = BackendRole;
 
 const fetchAllUsers = async (role?: BeRole) => {
   const all: BackendUser[] = [];
@@ -41,6 +41,90 @@ export const useUserLock = () => {
   });
 };
 
+/** Khớp BE (`CreateAdminDto`): mật khẩu khởi tạo quản trị viên tối thiểu 12 ký tự */
+export const ADMIN_PASSWORD_MIN = 12;
+
+export type CreateAdminInput = Dto<"identity", "CreateAdminDto">;
+
+export type UpdateAdminInput = { id: string } & Dto<"identity", "UpdateAdminDto">;
+
+/**
+ * Tạo tài khoản ADMIN mới — POST /admin/users (bắt buộc Idempotency-Key).
+ * Chỉ Admin gốc hoặc Super Admin mới được phép gọi. Tài khoản ACTIVE ngay (không cần OTP).
+ */
+export const useCreateAdmin = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: CreateAdminInput) => {
+      const phone = input.phone?.trim();
+      return (
+        await api.post<BackendUser>(
+          "/admin/users",
+          {
+            email: input.email.trim().toLowerCase(),
+            fullName: input.fullName.trim(),
+            password: input.password,
+            ...(phone ? { phone } : {}),
+            ...(input.isSuperAdmin !== undefined ? { isSuperAdmin: input.isSuperAdmin } : {}),
+          },
+          { headers: { "Idempotency-Key": newIdempotencyKey() } },
+        )
+      ).data;
+    },
+    onSuccess: (created) => {
+      for (const scope of ["ADMIN", "ALL"] as const) {
+        qc.setQueryData<BackendUser[]>(["admin", "users", "all", scope], (list) =>
+          list ? [created, ...list.filter((u) => u.id !== created.id)] : [created],
+        );
+      }
+      qc.invalidateQueries({ queryKey: ["admin", "users", "all"] });
+    },
+  });
+};
+
+/**
+ * Sửa họ tên / số điện thoại / quyền Super Admin của tài khoản ADMIN — PATCH /admin/users/:id.
+ * Truyền `phone: null` để xóa số điện thoại; cần ít nhất 1 trường thay đổi.
+ */
+export const useUpdateAdmin = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, fullName, phone, isSuperAdmin }: UpdateAdminInput) => {
+      const body: { fullName?: string; phone?: string | null; isSuperAdmin?: boolean } = {};
+      if (fullName !== undefined) body.fullName = fullName.trim();
+      if (phone !== undefined) body.phone = phone === null ? null : phone.trim();
+      if (isSuperAdmin !== undefined) body.isSuperAdmin = isSuperAdmin;
+      return (await api.patch<BackendUser>(`/admin/users/${id}`, body)).data;
+    },
+    onSuccess: (updated) => {
+      qc.setQueriesData<BackendUser[]>({ queryKey: ["admin", "users", "all"] }, (list) =>
+        list?.map((u) => (u.id === updated.id ? updated : u)),
+      );
+      qc.invalidateQueries({ queryKey: ["admin", "users", "all"] });
+    },
+  });
+};
+
+/**
+ * Xóa mềm tài khoản ADMIN — DELETE /admin/users/:id (204).
+ * Chỉ Super Admin được xóa; thu hồi mọi phiên; không tự xóa; còn tối thiểu 1 Super Admin ACTIVE.
+ */
+export const useDeleteAdmin = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      await api.delete(`/admin/users/${id}`);
+      return id;
+    },
+    onSuccess: (deletedId) => {
+      qc.setQueriesData<BackendUser[]>({ queryKey: ["admin", "users", "all"] }, (list) =>
+        list?.filter((u) => u.id !== deletedId),
+      );
+      qc.invalidateQueries({ queryKey: ["admin", "users", "all"] });
+    },
+  });
+};
+
 /** Tin công khai (đã duyệt, đang hiển thị) — GET /listings */
 export const usePublicListingStats = () =>
   useQuery({
@@ -52,12 +136,12 @@ export const usePublicListingStats = () =>
     staleTime: 60_000,
   });
 
-// ─── Hàng đợi duyệt tin ─────────────────────────────────────────────────────
+// ─── Duyệt tin (API thật) ───────────────────────────────────────────────────
 /**
- * ⚠ BE chưa có API liệt kê tin chờ duyệt (chỉ có POST /admin/listings/:id/approve|reject).
- * Hàng đợi = (a) ảnh chụp các tin chưa duyệt lấy từ BE lúc dựng (reviewQueue.seed.json, id thật)
- *          + (b) tin chủ trọ vừa đăng / sửa trên trình duyệt này (recordForReview).
- * Duyệt / từ chối gọi API THẬT; kết quả lưu lại trong kho để hiện đúng trạng thái.
+ * GET /admin/listings?approvalStatus=&page=&pageSize= (tối đa 50/trang): mọi tin chưa xóa kèm trạng thái duyệt.
+ * Tải hết các trang (số tin hiện nhỏ) rồi chia tab / tìm kiếm ở client. Ảnh là link presigned có hạn 15 phút
+ * → tự tải lại mỗi 10 phút để link luôn còn hạn.
+ * Duyệt / từ chối: POST /admin/listings/:id/approve | reject { reason }.
  */
 export interface ReviewOwner {
   id: string;
@@ -67,99 +151,65 @@ export interface ReviewOwner {
 export interface ReviewItem {
   listing: ManagedProperty;
   owner: ReviewOwner;
+  /** Lần cập nhật cuối của tin (gửi duyệt / sửa / được duyệt) */
   submittedAt: string;
-  decidedAt?: string;
-  /** Chủ trọ đã xóa tin (BE trả LISTING_NOT_FOUND) */
-  deleted?: boolean;
 }
 
-const seedItems = (): Record<string, ReviewItem> =>
-  Object.fromEntries(
-    (seed as unknown as { listing: BeListing; owner: ReviewOwner }[]).map((s) => [
-      s.listing.id,
-      { listing: toProperty(s.listing), owner: s.owner, submittedAt: s.listing.updatedAt ?? s.listing.createdAt },
-    ]),
-  );
+export const adminListingKeys = { all: ["admin", "listings"] as const };
 
-export const reviewStore = createLocalStore<Record<string, ReviewItem>>("smart_estate_admin_review_v1", seedItems);
-export const useReviewQueue = reviewStore.useStore;
-
-/** Gọi từ form đăng / sửa tin của chủ trọ: tin cần duyệt xuất hiện ngay trong hàng đợi của admin */
-export const recordForReview = (listing: ManagedProperty, owner: ReviewOwner) => {
-  if (listing.approvalStatus !== "PENDING_REVIEW") return;
-  reviewStore.set((q) => ({ ...q, [listing.id]: { listing, owner, submittedAt: new Date().toISOString() } }));
+const fetchAdminListings = async () => {
+  const all: BeListing[] = [];
+  for (let page = 1; page <= 20; page++) {
+    const res = await api.get<BeListing[]>("/admin/listings", { params: { page, pageSize: 50 } });
+    all.push(...res.data);
+    if (page >= (res.meta.totalPages ?? 1)) break;
+  }
+  return all;
 };
 
-const applyDecision = (l: BeListing) =>
-  reviewStore.set((q) => {
-    const cur = q[l.id];
-    if (!cur) return q;
+export const useAdminListings = () => {
+  const q = useQuery({
+    queryKey: adminListingKeys.all,
+    queryFn: fetchAdminListings,
+    staleTime: 60_000,
+    refetchInterval: 10 * 60_000,
+    refetchOnWindowFocus: true,
+  });
+  const users = useAllUsers();
+  const byId = new Map((users.data ?? []).map((u) => [u.id, u]));
+  const items: ReviewItem[] = (q.data ?? []).map((l) => {
+    const o = byId.get(l.ownerId);
     return {
-      ...q,
-      [l.id]: {
-        ...cur,
-        decidedAt: new Date().toISOString(),
-        listing: { ...cur.listing, approvalStatus: l.approvalStatus, rejectReason: l.rejectReason ?? undefined, beStatus: l.status },
-      },
+      listing: toProperty(l),
+      owner: { id: l.ownerId, fullName: o?.fullName ?? "Chủ trọ", email: o?.email ?? "" },
+      submittedAt: l.updatedAt ?? l.createdAt,
     };
   });
+  return { ...q, items };
+};
 
-export const useReviewDecision = () =>
-  useMutation({
+/** Số tin đang chờ duyệt (badge sidebar, tổng quan) */
+export const usePendingReviewCount = () => {
+  const q = useQuery({
+    queryKey: [...adminListingKeys.all, "pending-count"],
+    queryFn: async () =>
+      (await api.get<BeListing[]>("/admin/listings", { params: { approvalStatus: "PENDING_REVIEW", page: 1, pageSize: 1 } })).meta.total ?? 0,
+    staleTime: 60_000,
+    refetchInterval: 2 * 60_000,
+  });
+  return q.data ?? 0;
+};
+
+export const useReviewDecision = () => {
+  const qc = useQueryClient();
+  return useMutation({
     mutationFn: async ({ id, action, reason }: { id: string; action: "approve" | "reject"; reason?: string }) =>
       (await api.post<BeListing>(`/admin/listings/${id}/${action}`, action === "reject" ? { reason } : undefined)).data,
-    onSuccess: applyDecision,
+    onSuccess: (l) => {
+      qc.setQueryData<BeListing[]>(adminListingKeys.all, (list) => list?.map((x) => (x.id === l.id ? { ...x, ...l } : x)));
+      qc.invalidateQueries({ queryKey: adminListingKeys.all });
+    },
+    // Tin đã được duyệt ở nơi khác / đã bị xóa → tải lại để danh sách đúng với BE
+    onError: () => qc.invalidateQueries({ queryKey: adminListingKeys.all }),
   });
-
-/** Tin không còn trên BE (chủ trọ đã xóa) */
-export const markDeleted = (id: string) =>
-  reviewStore.set((q) => (q[id] && !q[id].deleted ? { ...q, [id]: { ...q[id], deleted: true } } : q));
-
-/** Bỏ hẳn một tin khỏi hàng đợi */
-export const dropFromQueue = (id: string) =>
-  reviewStore.set((q) => {
-    if (!q[id]) return q;
-    const next = { ...q };
-    delete next[id];
-    return next;
-  });
-
-/**
- * Đồng bộ hàng đợi theo dữ liệu mới của một chủ trọ (GET /listings/mine trên cùng trình duyệt):
- * cập nhật ảnh (link mới), trạng thái duyệt; tin không còn trong danh sách = đã xóa;
- * tin chờ duyệt chưa có trong hàng đợi thì thêm vào.
- */
-export const syncOwnerListings = (owner: ReviewOwner, listings: ManagedProperty[]) =>
-  reviewStore.set((q) => {
-    const byId = new Map(listings.map((l) => [l.id, l]));
-    let changed = false;
-    const next = { ...q };
-    for (const [id, item] of Object.entries(q)) {
-      if (item.owner.id !== owner.id && item.listing.ownerId !== owner.id) continue;
-      const fresh = byId.get(id);
-      if (!fresh) {
-        if (!item.deleted) {
-          next[id] = { ...item, deleted: true };
-          changed = true;
-        }
-        continue;
-      }
-      next[id] = { ...item, deleted: false, listing: { ...fresh, rejectReason: fresh.rejectReason ?? item.listing.rejectReason } };
-      changed = true;
-    }
-    for (const l of listings) {
-      if (!q[l.id] && l.approvalStatus === "PENDING_REVIEW") {
-        next[l.id] = { listing: l, owner, submittedAt: new Date().toISOString() };
-        changed = true;
-      }
-    }
-    return changed ? next : q;
-  });
-
-/** Tin đã được duyệt ở nơi khác (BE trả 409 LISTING_ALREADY_REVIEWED) → đánh dấu để rời hàng đợi */
-export const markReviewedElsewhere = (id: string) =>
-  reviewStore.set((q) =>
-    q[id]
-      ? { ...q, [id]: { ...q[id], decidedAt: new Date().toISOString(), listing: { ...q[id].listing, approvalStatus: "APPROVED" } } }
-      : q,
-  );
+};

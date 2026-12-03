@@ -1,12 +1,13 @@
 "use client";
 
+import { useConfirmDialog } from "@/components/common/useConfirmDialog";
+
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Pencil,
   Mail,
   Phone,
-  MapPin,
   CalendarCheck,
   CalendarDays,
   Heart,
@@ -20,11 +21,13 @@ import {
 import { authHref, useRequireAuth } from "@/features/auth/context/AuthPromptContext";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { useFavorites } from "@/features/favorites/context/FavoritesContext";
-import { MOCK_PROPERTIES } from "@/features/properties/data/mockProperties";
 import { EditProfileDialog } from "@/features/user/components/EditProfileDialog";
 import { BankAccountSection } from "@/features/user/components/BankAccountSection";
 import { TenantActivity } from "@/features/rental/components/TenantActivity";
 import { useMyViewings } from "@/features/rental/api/rental.api";
+
+/** Ảnh nền trang trí nút Đăng xuất (ảnh tĩnh, không phải dữ liệu tin) */
+const LOGOUT_BG = "https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=800&q=80";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 const formatDate = (iso: string) => {
@@ -241,7 +244,6 @@ const GuestAccountView = ({ onOpenDrawer }: { onOpenDrawer: (kind: DrawerKind) =
               {[
                 { icon: Mail, label: "Email" },
                 { icon: Phone, label: "Điện thoại" },
-                { icon: MapPin, label: "Khu vực" },
                 { icon: CalendarCheck, label: "Ngày tham gia" },
               ].map((row) => (
                 <li key={row.label} className="flex items-center gap-3">
@@ -321,6 +323,7 @@ export const AccountPage = () => {
   const myViewings = useMyViewings(!!user);
   const [editOpen, setEditOpen] = useState(false);
   const [drawer, setDrawer] = useState<DrawerKind | null>(null);
+  const [ask, confirmDialog] = useConfirmDialog();
 
   // Khách chưa đăng nhập: trang ở trạng thái khách (không chuyển hướng)
   if (!user) {
@@ -332,8 +335,8 @@ export const AccountPage = () => {
     );
   }
 
-  const handleLogout = () => {
-    if (!window.confirm("Đăng xuất khỏi tài khoản?")) return;
+  const handleLogout = async () => {
+    if (!(await ask({ title: "Đăng xuất khỏi tài khoản?", confirmLabel: "Đăng xuất", danger: true }))) return;
     logout(); // ở lại trang: AccountPage tự chuyển sang trạng thái khách
   };
 
@@ -341,6 +344,7 @@ export const AccountPage = () => {
 
   return (
     <div className="max-w-[1400px] mx-auto w-full py-4 space-y-6">
+      {confirmDialog}
       {/* ── Header ── */}
       <div>
         <h1 className="text-[1.75rem] font-extrabold tracking-tight text-zinc-900 dark:text-white">Tài khoản</h1>
@@ -377,7 +381,6 @@ export const AccountPage = () => {
               {[
                 { icon: Mail, label: "Email", value: user.email },
                 { icon: Phone, label: "Điện thoại", value: user.phone || "Chưa cập nhật" },
-                { icon: MapPin, label: "Khu vực", value: user.address || "Chưa cập nhật" },
                 {
                   icon: CalendarCheck,
                   label: "Ngày tham gia",
@@ -416,7 +419,7 @@ export const AccountPage = () => {
             className="group relative w-full h-24 rounded-xl overflow-hidden text-left cursor-pointer"
           >
             <img
-              src={MOCK_PROPERTIES[0]?.thumbnailUrl}
+              src={LOGOUT_BG}
               alt=""
               className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
             />
@@ -440,7 +443,7 @@ export const AccountPage = () => {
       <EditProfileDialog
         open={editOpen}
         onOpenChange={setEditOpen}
-        initial={{ name: user.name, email: user.email, phone: user.phone ?? "", address: user.address ?? "" }}
+        initial={{ name: user.name, email: user.email, phone: user.phone ?? "" }}
         onSave={updateProfile}
       />
       <InfoDrawer kind={drawer} onClose={() => setDrawer(null)} />

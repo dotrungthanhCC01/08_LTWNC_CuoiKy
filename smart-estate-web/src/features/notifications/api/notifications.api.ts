@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { io, type Socket } from "socket.io-client";
 import { API_URL, api, tokenStorage } from "@/lib/axios";
 import type { UserRole } from "@/features/auth/types/auth.types";
+import type { Dto } from "@/types/api";
 
 /**
  * Thông báo thật từ notification service (RE.NOTIFICATION):
@@ -12,16 +13,8 @@ import type { UserRole } from "@/features/auth/types/auth.types";
  * - PATCH /notifications/:id/read                 — đánh dấu đã đọc (gọi lại vẫn 200)
  * - WebSocket Socket.IO path /ws (qua gateway), auth.token = access token, sự kiện "notification" khi có tin mới
  */
-export interface AppNotification {
-  id: string;
-  type: string;
-  title: string;
-  body: string;
-  /** id liên quan + deepLink (đường dẫn theo BE, đổi sang route web bằng `notificationHref`) */
-  data: Record<string, string>;
-  readAt: string | null;
-  createdAt: string;
-}
+/** Sinh từ OpenAPI (src/types/api). `data`: id liên quan + deepLink (đường dẫn theo BE, đổi sang route web bằng `notificationHref`) */
+export type AppNotification = Dto<"notification", "NotificationDto">;
 
 const PAGE_SIZE = 30;
 export const notificationKeys = { list: ["notifications", "list"] as const };
@@ -80,6 +73,18 @@ export const useNotificationSocket = (enabled: boolean, onNew?: (n: AppNotificat
     if (!enabled) return;
     const listener = (n: AppNotification) => {
       qc.setQueryData<AppNotification[]>(notificationKeys.list, (list) => (list?.some((x) => x.id === n.id) ? list : [n, ...(list ?? [])]));
+      if (n.type.startsWith("MAINTENANCE_")) {
+        void qc.invalidateQueries({ queryKey: ["maintenance"] });
+      }
+      if (n.type.startsWith("VIEWING_")) {
+        void qc.invalidateQueries({ queryKey: ["rental", "viewings"] });
+      }
+      // Đơn cọc / hoàn / rút / trả phòng đổi → số "cần xử lý" trên menu cập nhật ngay
+      if (/^(DEPOSIT_|REFUND_|WITHDRAW|MOVE|LISTING_DEPOSITED|LATE_PAYMENT)/.test(n.type)) {
+        void qc.invalidateQueries({ queryKey: ["rental", "deposits"] });
+        void qc.invalidateQueries({ queryKey: ["rental", "admin", "deposits"] });
+        void qc.invalidateQueries({ queryKey: ["payments"] });
+      }
       onNew?.(n);
     };
     listeners.add(listener);
@@ -102,17 +107,22 @@ export const useNotificationSocket = (enabled: boolean, onNew?: (n: AppNotificat
 export const notificationHref = (n: AppNotification, role: UserRole): string => {
   const link = n.data?.deepLink ?? "";
   if (role === "admin") {
+    if (link.startsWith("/admin/maintenance")) return "/admin/maintenance";
     if (link.startsWith("/admin/refund-requests") || link.startsWith("/admin/withdrawals") || link.startsWith("/deposits")) return "/admin/deposits";
     if (link.startsWith("/admin/listings") || link.startsWith("/listings")) return "/admin/listings";
     return "/admin";
   }
   if (role === "landlord") {
+    if (link.startsWith("/landlord/maintenance")) return "/landlord/maintenance";
+    // Người thuê yêu cầu trả phòng → trang Sản phẩm, mở đúng phòng (?id=)
+    if (link.startsWith("/landlord/rooms")) return link;
     if (link.startsWith("/deposits") || link.startsWith("/withdrawals")) return "/landlord/deposits";
     if (link.startsWith("/viewings")) return "/landlord/viewings";
     if (link.startsWith("/listings")) return "/landlord/listings";
     if (link.startsWith("/account")) return "/landlord/account";
     return "/landlord";
   }
+  if (link.startsWith("/my-properties")) return "/my-properties";
   if (link.startsWith("/deposits")) return "/payment";
   if (link.startsWith("/viewings") || link.startsWith("/account")) return "/account";
   return "/account";

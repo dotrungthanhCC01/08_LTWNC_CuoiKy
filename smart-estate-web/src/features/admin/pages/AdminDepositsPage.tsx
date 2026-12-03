@@ -23,7 +23,8 @@ import {
 } from "@/features/payments/api/payments.api";
 import { MONEY_CLS, TONE_CLS, dt, shortId, vnd } from "@/features/rental/lib/labels";
 import { ListState, StatusPill } from "@/features/rental/components/RentalUi";
-import { DepositTable, PAGE_SIZE_OPTIONS, Pagination, useTablePaging } from "@/features/rental/components/PaymentTable";
+import { DepositTable, PAGE_SIZE_OPTIONS, Pagination } from "@/features/rental/components/PaymentTable";
+import { useTablePaging } from "@/hooks/useTablePaging";
 import { Empty, PageHeader, Tabs, btnDanger, btnGhost, btnPrimary, labelCls, panel } from "@/features/admin/components/AdminUi";
 import { cn } from "@/lib/utils";
 

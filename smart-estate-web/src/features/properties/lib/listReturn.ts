@@ -1,39 +1,37 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
 
 /**
  * Nhớ URL trang danh sách BĐS vừa xem (kèm bộ lọc + số trang), ví dụ `/properties?type=buy&page=2`,
  * để trang chi tiết quay lại đúng chỗ và menu vẫn sáng mục "Mua BĐS"/"Thuê BĐS".
- * Lưu trong sessionStorage nên chỉ sống trong tab hiện tại.
+ *
+ * Zustand + persist(sessionStorage): state toàn cục dùng ở 3 nơi (trang danh sách ghi; trang chi tiết và sidebar đọc),
+ * sống trong tab hiện tại giống bản cũ.
  */
-const KEY = "se:lastPropertyListUrl";
-const listeners = new Set<() => void>();
+interface ListReturnState {
+  url: string | null;
+  setUrl: (url: string) => void;
+}
 
-export const rememberListUrl = (url: string) => {
-  try {
-    if (sessionStorage.getItem(KEY) === url) return;
-    sessionStorage.setItem(KEY, url);
-  } catch {
-    return;
-  }
-  listeners.forEach((l) => l());
-};
+export const useListReturnStore = create<ListReturnState>()(
+  persist(
+    (set) => ({
+      url: null,
+      setUrl: (url) => set((s) => (s.url === url ? s : { url })),
+    }),
+    {
+      name: "se:lastPropertyList",
+      storage: createJSONStorage(() => sessionStorage),
+      partialize: (s) => ({ url: s.url }),
+    },
+  ),
+);
 
-const subscribe = (cb: () => void) => {
-  listeners.add(cb);
-  return () => listeners.delete(cb);
-};
+export const rememberListUrl = (url: string) => useListReturnStore.getState().setUrl(url);
 
-const read = () => {
-  try {
-    return sessionStorage.getItem(KEY);
-  } catch {
-    return null;
-  }
-};
-
-export const useLastListUrl = (): string | null => useSyncExternalStore(subscribe, read, () => null);
+export const useLastListUrl = (): string | null => useListReturnStore((s) => s.url);
 
 /** Nhãn cho breadcrumb theo URL danh sách */
 export const listLabel = (url: string | null) => {

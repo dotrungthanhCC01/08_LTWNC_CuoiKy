@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { authHref, safeNextPath } from "@/features/auth/context/AuthPromptContext";
-import { Mail, Lock, Eye, EyeOff, Building2, Loader2 } from "lucide-react";
+import { Mail, Lock, Eye, EyeOff, Building2, Loader2, ShieldAlert } from "lucide-react";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { AUTH_ERROR, authApi } from "@/features/auth/api/auth.api";
 import { GoogleLoginButton } from "@/features/auth/components/GoogleLoginButton";
@@ -18,7 +18,10 @@ export const LoginPage = () => {
   const pathname = usePathname();
   const isLogin = pathname.includes("/auth/login");
   // Trang khách đang xem trước khi bị mời đăng nhập (?next=/properties/12)
-  const next = safeNextPath(useSearchParams().get("next"));
+  const params = useSearchParams();
+  const next = safeNextPath(params.get("next"));
+  // Bị admin khóa khi đang dùng (AuthContext đẩy về đây với ?locked=1) hoặc đăng nhập bằng tài khoản đã khóa
+  const [locked, setLocked] = useState(params.get("locked") === "1");
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -52,6 +55,9 @@ export const LoginPage = () => {
           description: `Nhập mã OTP gồm 6 số gửi tới ${addr} để kích hoạt tài khoản.`,
           action: { label: "Gửi mã & xác minh ngay", onClick: () => goVerify(addr) },
         });
+      } else if (err instanceof ApiError && err.code === AUTH_ERROR.ACCOUNT_LOCKED) {
+        setLocked(true);
+        toast.error("Tài khoản của bạn hiện đã bị khóa", { description: "Liên hệ bộ phận hỗ trợ Smart Estate để được mở khóa." });
       } else toastError(err, "Đăng nhập thất bại");
       setSubmitting(false);
     }
@@ -102,6 +108,18 @@ export const LoginPage = () => {
           Vui lòng nhập thông tin để truy cập tài khoản.
         </p>
       </div>
+
+      {locked && (
+        <div className="mb-5 flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">
+          <ShieldAlert size={18} className="mt-0.5 shrink-0" />
+          <div>
+            <p className="text-[13.5px] font-bold">Tài khoản của bạn hiện đã bị khóa</p>
+            <p className="text-[12.5px] leading-snug opacity-90">
+              Bạn đã bị đăng xuất. Nếu cho rằng đây là nhầm lẫn, vui lòng liên hệ bộ phận hỗ trợ Smart Estate để được mở khóa.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* ── Form ── */}
       <form onSubmit={handleSubmit} className="flex flex-col gap-4 mb-1.5">

@@ -1,7 +1,7 @@
 import { imgFallback } from "@/features/properties/api/properties.api";
 import { X, ArrowRight, GitCompare } from "lucide-react";
 import Link from "next/link";
-import type { Property } from "@/features/properties/data/mockProperties";
+import type { Property } from "@/features/properties/model";
 
 interface CompareBarProps {
   selectedProperties: Property[];

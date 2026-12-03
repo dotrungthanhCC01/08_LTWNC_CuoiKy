@@ -1,69 +1,70 @@
-# 🏢 Smart Estate Web - Nền Tảng Bất Động Sản Thông Minh
+# Smart Estate Web
 
-Dự án Frontend cho hệ thống Quản lý & Giao dịch Bất động sản Thông minh (Smart Estate). 
-Ứng dụng được xây dựng theo kiến trúc **Feature-Driven Architecture**, tối ưu hóa hiệu năng, giao diện hiện đại và khả năng mở rộng.
+Frontend web của hệ thống thuê / mua bán bất động sản Smart Estate (đồ án Lập trình Web nâng cao).
+Kiến trúc **C — Next.js App Router + NestJS REST API**: web này chỉ là FE, mọi dữ liệu lấy từ API Gateway của
+backend `BE/Realestate_Microservice` (cổng 8080).
 
----
+## Công nghệ
 
-## 🛠️ Công Nghệ Sử Dụng (Tech Stack)
+| Mảng | Thư viện |
+| --- | --- |
+| Khung | Next.js 16 (App Router, Turbopack), React 19, TypeScript (`strict: true`) |
+| Giao diện | Tailwind CSS v4, shadcn/ui, lucide-react |
+| Dữ liệu từ server | TanStack Query v5 + Axios (tự làm mới access token khi gặp 401) |
+| State toàn cục | Zustand (so sánh BĐS, URL danh sách vừa xem, đơn cọc đang chờ thanh toán) |
+| State ít thay đổi | React Context (theme, phiên đăng nhập, yêu thích, socket chat) |
+| Form | React Hook Form + Zod |
+| Bản đồ | Leaflet, react-leaflet (tải động, chỉ chạy ở client) |
+| Realtime | socket.io-client (chat, thông báo) |
+| Kiểm thử | Vitest + React Testing Library + user-event, coverage v8 |
 
-- **Core**: React 19, TypeScript, Next.js 16 (App Router)
-- **UI & Styling**: Tailwind CSS v4, Shadcn UI, Lucide Icons
-- **State Management**: Jotai (Global state), TanStack Query v5 (Server state)
-- **Routing**: React Router DOM v7
-- **Form & Validation**: React Hook Form, Zod
-- **Map & Spatial**: Leaflet, React Leaflet (Tìm kiếm nhà đất trên bản đồ)
-- **Schedule & Calendar**: FullCalendar (Đặt lịch xem nhà & Quản lý lịch hẹn)
-- **Drag & Drop**: @dnd-kit (Bảng Kanban quản lý quy trình giao dịch & Lead)
-- **Realtime**: Socket.io Client (Nhắn tin môi giới & Thông báo biến động giá)
-- **HTTP Client**: Axios
-
----
-
-## 📂 Cấu Trúc Dự Án Theo Tính Năng (Feature-Driven Structure)
-
-Dự án tổ chức mã nguồn trong `src/` theo từng **Mô-đun tính năng (Feature)**:
+## Cấu trúc thư mục
 
 ```text
 src/
-├── assets/                  # Hình ảnh, font chữ, style toàn cục
-├── components/              # Các UI component tái sử dụng chung
-│   ├── ui/                  # Component từ Shadcn UI (Button, Dialog, Input...)
-│   ├── common/              # Layout chung (Header, Footer, ProtectedRoute...)
-│   └── form/                # Component Form bọc sẵn Zod & React-Hook-Form
-├── config/                  # Hằng số, API URL, định tuyến
-├── features/                # 🚀 CÁC MÔ-ĐUN TÍNH NĂNG CHÍNH
-│   ├── auth/                # Đăng nhập, Đăng ký, Phân quyền người dùng
-│   ├── properties/          # Quản lý & Lọc Bất động sản + Bản đồ Leaflet
-│   ├── appointments/        # Lịch hẹn xem nhà + Tích hợp FullCalendar
-│   ├── pipeline/            # Quản lý tiến độ giao dịch (Kanban Dnd-kit)
-│   ├── chat/                # Chat Realtime giữa Khách hàng & Môi giới (Socket.io)
-│   └── dashboard/           # Báo cáo doanh thu & Thống kê dành cho Admin/Agent
-├── hooks/                   # Custom Hooks dùng chungToàn dự án (useDebounce,...)
-├── layouts/                 # Khung Layout trang (MainLayout, DashboardLayout,...)
-├── lib/                     # Khởi tạo Axios, QueryClient, Socket connection
-├── app/                     # Next.js App Router (layout.tsx / page.tsx)
-├── store/                   # State toàn cục với Jotai (authAtom, themeAtom)
-└── types/                   # Định nghĩa dữ liệu chung toàn ứng dụng
+├── app/            # Route (App Router): page, layout, loading, error, sitemap.ts, robots.ts, slot @seo
+├── proxy.ts        # Next.js 16 "proxy" (middleware): chặn /admin, /landlord theo vai trò
+├── components/     # UI dùng chung (ui/ của shadcn, common/: ProtectedRoute, withRole, RouteStatus…)
+├── features/       # Mỗi tính năng một thư mục: api/ · components/ · pages/ · lib/ · store/ · types/
+├── hooks/          # Custom hook generic dùng chung: useTablePaging<T>, useDebounce<T>
+├── layouts/        # Khung trang theo khu (Home, Admin, Landlord, Auth)
+├── lib/            # axios (client API + định dạng lỗi), react-query, permissions (RBAC), socket
+├── store/          # Context theme
+├── test/           # setup Vitest, factory dữ liệu mẫu cho test
+└── types/          # Kiểu & type guard dùng chung giữa các tầng
 ```
 
-👉 Xem hướng dẫn chi tiết về cấu trúc và nguyên tắc code tại: [src/README.md](file:///d:/ltwnc/smart-estate-web/src/README.md)
+## Chạy dự án
 
----
+1. Chạy backend trước (xem `BE/Realestate_Microservice/README.md`), gồm cả script seed dữ liệu mẫu.
+2. Tạo file môi trường rồi điền giá trị:
 
-## 🚀 Hướng Dẫn Khởi Chạy
+   ```bash
+   cp .env.example .env.local
+   ```
 
-### 1. Cài đặt thư viện
-```bash
-npm install
-```
+3. Cài thư viện và chạy:
 
-### 2. Chạy môi trường phát triển (Dev)
-```bash
-npm run dev
-```
+   ```bash
+   npm install
+   npm run dev          # http://localhost:3000
+   ```
 
-### 3. Build sản phẩm (Production)
-```bash
-npm run build
-```
+| Lệnh | Việc |
+| --- | --- |
+| `npm run dev` | Chạy môi trường phát triển |
+| `npm run build` / `npm start` | Build và chạy bản production (đo Lighthouse trên bản này) |
+| `npm run typecheck` | Kiểm tra kiểu TypeScript |
+| `npm run lint` | ESLint |
+| `npm test` | Chạy toàn bộ test (Vitest) |
+| `npm run test:coverage` | Test kèm báo cáo coverage (ngưỡng 50%, báo cáo HTML ở `coverage/`) |
+
+## Tài khoản demo
+
+Tài khoản demo cho từng vai trò (quản trị, chủ trọ, người thuê) do script seed của backend tạo ra — xem
+`BE/Realestate_Microservice/services/identity/src/identity/seed/`.
+
+## Đối chiếu yêu cầu kỹ thuật
+
+Bảng đối chiếu 8 nhóm yêu cầu của đề bài với code (chiến lược render từng trang, ma trận phân quyền, lý do chọn
+giải pháp state / pattern, kiểm thử…): [docs/yeu-cau-ky-thuat.md](docs/yeu-cau-ky-thuat.md).

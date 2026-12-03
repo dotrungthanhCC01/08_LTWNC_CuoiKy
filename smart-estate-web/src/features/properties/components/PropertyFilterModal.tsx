@@ -14,7 +14,7 @@ import {
   PROPERTY_TYPES_OPTIONS,
   PRICE_RANGES_BUY,
   PRICE_RANGES_RENT,
-} from "@/features/properties/data/mockProperties";
+} from "@/features/properties/model";
 import { AMENITY_LABEL, BE_AMENITIES, useCities, useDistricts, type BeAmenity } from "@/features/listings/api/listings.api";
 import { EMPTY_FILTERS, type PropertyFilterValues } from "@/features/properties/lib/filters";
 

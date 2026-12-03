@@ -1,5 +1,5 @@
 import { ArrowRight } from "lucide-react";
-import type { Property } from "@/features/properties/data/mockProperties";
+import type { Property } from "@/features/properties/model";
 import { pricePerM2Label } from "@/features/properties/api/properties.api";
 
 /**

@@ -3,16 +3,19 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LayoutDashboard, Users, ShieldCheck, FileCheck2, Wallet, MessageCircle, UserRound, LogOut, Sun, Moon, Menu, X, Building2 } from "lucide-react";
+import { LayoutDashboard, Users, ShieldCheck, FileCheck2, Wallet, MessageCircle, UserRound, LogOut, Sun, Moon, Menu, X, Building2, Wrench } from "lucide-react";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { useChatUnreadTotal } from "@/features/chat/api/chat.api";
 import { useTheme } from "@/store/theme.context";
-import { useReviewQueue } from "@/features/admin/api/admin.api";
+import { usePendingReviewCount } from "@/features/admin/api/admin.api";
+import { useOpenMaintenanceReportCount } from "@/features/maintenance/api/maintenance.api";
+import { useAdminDepositTodoCount } from "@/features/payments/api/payments.api";
+import { NavBadge } from "@/components/common/NavBadge";
 import { initials } from "@/features/admin/components/AdminUi";
 import { cn } from "@/lib/utils";
 import { NotificationBell } from "@/features/notifications/components/NotificationBell";
 
-type NavItem = { label: string; href: string; icon: typeof Users; exact?: boolean; badge?: number };
+type NavItem = { label: string; href: string; icon: typeof Users; exact?: boolean; badge?: number; badgeHint?: string };
 
 /**
  * Layout quản trị: sidebar trái (nhóm menu, số việc cần xử lý), nội dung bên phải.
@@ -25,10 +28,11 @@ export const AdminLayout = ({ children }: { children: ReactNode }) => {
   const router = useRouter();
   const [open, setOpen] = useState(false);
 
-  const queue = useReviewQueue();
   // Số tin chưa đọc trong các hội thoại hỗ trợ (RE.CHAT v1.3)
   const chatUnread = useChatUnreadTotal(user?.id, true);
-  const pendingReview = Object.values(queue).filter((q) => q.listing.approvalStatus === "PENDING_REVIEW").length;
+  const pendingReview = usePendingReviewCount();
+  const openMaintenanceReports = useOpenMaintenanceReportCount(!!user);
+  const depositTodo = useAdminDepositTodoCount(!!user);
 
   const groups: { title?: string; items: NavItem[] }[] = [
     { items: [{ label: "Tổng quan", href: "/admin", icon: LayoutDashboard, exact: true }] },
@@ -43,9 +47,10 @@ export const AdminLayout = ({ children }: { children: ReactNode }) => {
     {
       title: "Vận hành",
       items: [
-        { label: "Quản lý tin đăng", href: "/admin/listings", icon: FileCheck2, badge: pendingReview },
-        { label: "Quản lý đặt cọc", href: "/admin/deposits", icon: Wallet },
-        { label: "Tin nhắn", href: "/admin/chat", icon: MessageCircle, badge: chatUnread },
+        { label: "Quản lý tin đăng", href: "/admin/listings", icon: FileCheck2, badge: pendingReview, badgeHint: "tin chờ duyệt" },
+        { label: "Quản lý đặt cọc", href: "/admin/deposits", icon: Wallet, badge: depositTodo, badgeHint: "yêu cầu hoàn / rút tiền chờ xử lý" },
+        { label: "Khiếu nại bảo trì", href: "/admin/maintenance", icon: Wrench, badge: openMaintenanceReports, badgeHint: "khiếu nại chưa xử lý" },
+        { label: "Tin nhắn", href: "/admin/chat", icon: MessageCircle, badge: chatUnread, badgeHint: "tin nhắn chưa đọc" },
       ],
     },
   ];
@@ -86,16 +91,7 @@ export const AdminLayout = ({ children }: { children: ReactNode }) => {
                   >
                     <Icon className="h-[18px] w-[18px] shrink-0" />
                     <span className="flex-1">{item.label}</span>
-                    {!!item.badge && (
-                      <span
-                        className={cn(
-                          "min-w-5 rounded-full px-1.5 text-center text-[11px] font-semibold tabular-nums",
-                          active ? "bg-primary-foreground/20" : "bg-[#C9A253] text-[#121212]",
-                        )}
-                      >
-                        {item.badge}
-                      </span>
-                    )}
+                    <NavBadge count={item.badge} hint={item.badgeHint} active={active} side="right" />
                   </Link>
                 );
               })}

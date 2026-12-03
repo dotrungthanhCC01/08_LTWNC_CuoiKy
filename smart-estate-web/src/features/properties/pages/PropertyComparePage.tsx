@@ -17,7 +17,7 @@ import {
   Sparkles,
   Loader2,
 } from "lucide-react";
-import { type Property } from "@/features/properties/data/mockProperties";
+import { type Property } from "@/features/properties/model";
 import { imgFallback, usePropertiesByIds } from "@/features/properties/api/properties.api";
 import { formatVnd } from "@/features/deposits/utils";
 
@@ -108,30 +108,6 @@ const COMPARE_ROWS: {
       </span>
     ),
   },
-  // Hai dòng dưới chỉ có ở dữ liệu mẫu; ẩn khi không BĐS nào có giá trị (tin BE)
-  {
-    key: "rating",
-    label: "Đánh giá",
-    render: (p) =>
-      p.rating == null ? (
-        <span className="text-zinc-400">—</span>
-      ) : (
-        <span className="flex items-center gap-1.5">
-          <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
-          <span className="font-black text-zinc-900 dark:text-white text-[15px]">{p.rating.toFixed(1)}</span>
-          <span className="text-[11.5px] text-zinc-400">/5.0</span>
-        </span>
-      ),
-  },
-  {
-    key: "posterType",
-    label: "Nguồn đăng",
-    render: (p) => (
-      <span className="text-[13px] font-semibold text-zinc-700 dark:text-zinc-300">
-        {!p.posterType ? "—" : p.posterType === "owner" ? "Chính chủ" : p.posterType === "broker" ? "Môi giới" : "Chủ đầu tư"}
-      </span>
-    ),
-  },
   {
     key: "isNew",
     label: "Tin mới",
@@ -152,16 +128,10 @@ export const PropertyComparePage = () => {
   const searchParams = useSearchParams();
   const ids = (searchParams.get("ids") || "").split(",").filter(Boolean);
 
-  // Tin BE (id UUID) lấy từ GET /listings/:id; id cũ lấy dữ liệu mẫu
+  // Mỗi tin lấy từ GET /listings/:id (id không phải UUID bị bỏ qua)
   const query = usePropertiesByIds(ids);
   const properties = query.data ?? [];
-
-  // Dòng chỉ dữ liệu mẫu mới có (đánh giá, nguồn đăng): ẩn khi không BĐS nào có giá trị
-  const rows = COMPARE_ROWS.filter((row) =>
-    row.key === "rating" ? properties.some((p) => p.rating != null)
-    : row.key === "posterType" ? properties.some((p) => p.posterType)
-    : true,
-  );
+  const rows = COMPARE_ROWS;
 
   if (ids.length >= 2 && query.isLoading) {
     return (

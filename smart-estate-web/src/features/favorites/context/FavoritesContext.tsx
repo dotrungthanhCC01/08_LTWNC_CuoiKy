@@ -1,62 +1,101 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { useRequireAuth } from "@/features/auth/context/AuthPromptContext";
+import { isListingId } from "@/features/listings/api/listings.api";
+import type { Property } from "@/features/properties/model";
+import {
+  useAddFavorite,
+  useClearFavorites,
+  useFavoritesQuery,
+  useRemoveFavorite,
+} from "@/features/favorites/api/favorites.api";
+import { toastError } from "@/lib/toast";
 
-// ─── Favorites (BĐS yêu thích) ────────────────────────────────────────────────
-// Lưu danh sách id BĐS đã thả tim vào localStorage (demo / prototype).
-// Khi có API: thay phần đọc/ghi localStorage bằng gọi API, các component dùng useFavorites() giữ nguyên.
+// ─── Favorites (BĐS yêu thích — API thật: /api/v1/favorites) ──────────────────
 
 interface FavoritesContextValue {
+  favorites: Property[];
   favoriteIds: string[];
+  isLoading: boolean;
   isFavorite: (id: string) => boolean;
   toggleFavorite: (id: string) => void;
   removeFavorite: (id: string) => void;
   clearFavorites: () => void;
 }
 
-const STORAGE_KEY = "smart_estate_favorites";
-
 const FavoritesContext = createContext<FavoritesContextValue | null>(null);
 
 export const FavoritesProvider = ({ children }: { children: ReactNode }) => {
   const { isAuthenticated } = useAuth();
   const { requireAuth } = useRequireAuth();
-  const [favoriteIds, setFavoriteIds] = useState<string[]>(() => {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      return stored ? (JSON.parse(stored) as string[]) : [];
-    } catch {
-      return [];
-    }
-  });
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(favoriteIds));
-    } catch {
-      // localStorage không khả dụng (chế độ ẩn danh...) → chỉ giữ trong bộ nhớ
-    }
-  }, [favoriteIds]);
+  const query = useFavoritesQuery(isAuthenticated);
+  const addFav = useAddFavorite();
+  const removeFav = useRemoveFavorite();
+  const clearFav = useClearFavorites();
 
-  // Yêu thích cần đăng nhập: khách bấm tim → modal mời đăng nhập (mọi nút tim dùng chung hàm này)
-  const isFavorite = (id: string) => isAuthenticated && favoriteIds.includes(id);
+  // Trạng thái lạc quan cục bộ để nút tim đổi màu ngay khi vừa bấm (trước khi GET /favorites về)
+  const [optimisticAdded, setOptimisticAdded] = useState<string[]>([]);
 
-  const toggleFavorite = (id: string) =>
-    requireAuth(
-      () => setFavoriteIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [id, ...prev])),
-      { reason: "favorite" },
-    );
+  const favorites = useMemo(() => (isAuthenticated ? (query.data ?? []) : []), [isAuthenticated, query.data]);
+  const favoriteIds = useMemo(() => {
+    if (!isAuthenticated) return [];
+    const base = favorites.map((p) => p.id);
+    const extra = optimisticAdded.filter((id) => !base.includes(id));
+    return [...extra, ...base];
+  }, [isAuthenticated, favorites, optimisticAdded]);
 
-  const removeFavorite = (id: string) => setFavoriteIds((prev) => prev.filter((x) => x !== id));
+  const isFavorite = useCallback(
+    (id: string) => isAuthenticated && favoriteIds.includes(id),
+    [isAuthenticated, favoriteIds],
+  );
 
-  const clearFavorites = () => setFavoriteIds([]);
+  const removeFavorite = useCallback(
+    (id: string) => {
+      setOptimisticAdded((prev) => prev.filter((x) => x !== id));
+      if (!isListingId(id)) return;
+      removeFav.mutate(id, {
+        onError: (err) => toastError(err, "Không bỏ lưu được bất động sản"),
+      });
+    },
+    [removeFav],
+  );
+
+  const toggleFavorite = useCallback(
+    (id: string) =>
+      requireAuth(
+        () => {
+          if (!isListingId(id)) return;
+          if (favoriteIds.includes(id)) {
+            removeFavorite(id);
+          } else {
+            setOptimisticAdded((prev) => (prev.includes(id) ? prev : [id, ...prev]));
+            addFav.mutate(id, {
+              onSettled: () => setOptimisticAdded((prev) => prev.filter((x) => x !== id)),
+              onError: (err) => toastError(err, "Không lưu được vào yêu thích"),
+            });
+          }
+        },
+        { reason: "favorite" },
+      ),
+    [requireAuth, favoriteIds, removeFavorite, addFav],
+  );
+
+  const clearFavorites = useCallback(() => {
+    setOptimisticAdded([]);
+    clearFav.mutate(undefined, {
+      onError: (err) => toastError(err, "Không xóa được danh sách yêu thích"),
+    });
+  }, [clearFav]);
 
   return (
     <FavoritesContext.Provider
       value={{
-        favoriteIds: isAuthenticated ? favoriteIds : [],
+        favorites,
+        favoriteIds,
+        isLoading: isAuthenticated && query.isLoading,
         isFavorite,
         toggleFavorite,
         removeFavorite,

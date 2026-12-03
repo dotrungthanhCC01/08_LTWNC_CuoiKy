@@ -8,12 +8,17 @@ import type {
   RegisterInput,
   UserRole,
 } from "@/features/auth/types/auth.types";
-import { authApi, type AuthTokens } from "@/features/auth/api/auth.api";
+import { AUTH_ERROR, authApi, type AuthTokens } from "@/features/auth/api/auth.api";
 import { ApiError, SESSION_EXPIRED_EVENT, tokenStorage } from "@/lib/axios";
 import { queryClient } from "@/lib/react-query";
+import { writeRoleCookie } from "@/features/auth/lib/roleCookie";
 
 /** Lưu user để hiển thị ngay khi tải lại trang; nguồn thật vẫn là GET /auth/me. */
 const STORAGE_KEY = "smart_estate_auth";
+/** Trang đăng nhập hiện thông báo "tài khoản đã bị khóa" khi có tham số này */
+export const LOCKED_LOGIN_HREF = "/auth/login?locked=1";
+/** Chu kỳ hỏi lại trạng thái tài khoản (bị admin khóa thì đẩy ra trong vòng ~30 giây) */
+const STATUS_CHECK_MS = 30_000;
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -32,6 +37,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     if (user) localStorage.setItem(STORAGE_KEY, JSON.stringify(user));
     else localStorage.removeItem(STORAGE_KEY);
+    // Vai trò cho proxy.ts chặn sớm ở server (xem features/auth/lib/roleCookie.ts)
+    writeRoleCookie(user?.role ?? null);
   }, [user]);
 
   const clearSession = useCallback(() => {
@@ -41,17 +48,45 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     setUser(null);
   }, []);
 
-  // Khôi phục phiên: có token thì hỏi lại /auth/me (axios tự refresh nếu access token đã hết hạn).
-  useEffect(() => {
+  /**
+   * Bị admin khóa: BE đã thu hồi refresh token nhưng access token (15 phút) vẫn còn hạn → FE tự xóa phiên
+   * và đưa về trang đăng nhập kèm thông báo.
+   */
+  const kickLocked = useCallback(() => {
+    clearSession();
+    window.location.replace(LOCKED_LOGIN_HREF);
+  }, [clearSession]);
+
+  /** Hỏi lại /auth/me (axios tự refresh nếu access token đã hết hạn) */
+  const checkSession = useCallback(() => {
     if (!tokenStorage.getAccess()) return;
     authApi
       .me()
-      // Giữ khu vực người dùng tự nhập (backend chưa lưu trường này)
-      .then((fresh) => setUser((prev) => ({ ...fresh, address: prev?.address })))
+      .then((fresh) => {
+        if (fresh.status === "LOCKED") return kickLocked();
+        setUser(fresh);
+      })
       .catch((err) => {
+        if (err instanceof ApiError && err.code === AUTH_ERROR.ACCOUNT_LOCKED) return kickLocked();
         if (err instanceof ApiError && (err.status === 401 || err.status === 403)) clearSession();
       });
-  }, [clearSession]);
+  }, [clearSession, kickLocked]);
+
+  // Khôi phục phiên khi tải trang
+  useEffect(checkSession, [checkSession]);
+
+  // Đang đăng nhập: kiểm tra định kỳ + khi quay lại tab
+  const loggedIn = !!user;
+  useEffect(() => {
+    if (!loggedIn) return;
+    const timer = window.setInterval(checkSession, STATUS_CHECK_MS);
+    const onVisible = () => document.visibilityState === "visible" && checkSession();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [loggedIn, checkSession]);
 
   // Refresh token cũng hết hạn → đăng xuất
   useEffect(() => {
@@ -97,7 +132,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     if (data.phone !== undefined && (data.phone || undefined) !== user.phone) body.phone = data.phone || null;
     const fresh = Object.keys(body).length ? await authApi.updateMe(body) : null;
     setUser((prev) =>
-      prev ? { ...prev, ...fresh, address: data.address !== undefined ? data.address : prev.address } : prev,
+      prev ? { ...prev, ...fresh } : prev,
     );
   };
 

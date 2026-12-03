@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/axios";
+import type { Dto } from "@/types/api";
 
 /**
  * Service rental của BE (qua gateway /api/v1): lịch xem nhà + vòng đời đơn đặt cọc.
@@ -11,32 +12,22 @@ import { api } from "@/lib/axios";
  * - BE chỉ trả id người thuê / chủ trọ (identity chưa có API công khai lấy tên theo id).
  */
 
-// ─── Lịch xem ────────────────────────────────────────────────────────────────
-export type ViewingStatus = "REQUESTED" | "DECLINED" | "CONFIRMED" | "CANCELLED";
-export type ViewingCancelReason = "TENANT" | "LISTING_DEPOSITED";
+// Kiểu dữ liệu sinh từ OpenAPI của service rental (src/types/api), không viết tay
 
-export interface Viewing {
-  id: string;
-  listingId: string;
-  listingTitle: string;
-  tenantId: string;
-  ownerId: string;
-  status: ViewingStatus;
-  cancelReason: ViewingCancelReason | null;
-  note: string | null;
-  createdAt: string;
-}
+// ─── Lịch xem ────────────────────────────────────────────────────────────────
+export type Viewing = Dto<"rental", "ViewingDto">;
+export type ViewingStatus = Viewing["status"];
+export type ViewingCancelReason = NonNullable<Viewing["cancelReason"]>;
 
 // ─── Đơn đặt cọc ─────────────────────────────────────────────────────────────
-export type DepositStatus =
-  | "PENDING_PAYMENT"
-  | "PAID"
-  | "EXPIRED"
-  | "CANCELLED"
-  | "REFUND_REQUESTED"
-  | "REFUNDED"
-  | "RELEASED"
-  | "WITHDRAWN";
+/**
+ * Đơn cọc. `allowedActions`: nút người gọi được bấm (BE tính theo vai trò + trạng thái).
+ * `moveOutRequestedAt`: người thuê đã yêu cầu trả phòng, chờ chủ trọ xác nhận; `movedOutAt`: đã trả phòng.
+ * `checkoutUrl` / `qrCode` / `expiresAt` chỉ có khi người gọi là người thuê chủ đơn và đơn còn PENDING_PAYMENT.
+ */
+export type RentalDeposit = Dto<"rental", "DepositDto">;
+export type DepositStatus = RentalDeposit["status"];
+export type DepositAction = RentalDeposit["allowedActions"][number];
 
 export const ALL_DEPOSIT_STATUSES: DepositStatus[] = [
   "PENDING_PAYMENT",
@@ -48,33 +39,12 @@ export const ALL_DEPOSIT_STATUSES: DepositStatus[] = [
   "WITHDRAWN",
 ];
 
-export type DepositAction = "CONFIRM_MOVE_IN" | "REQUEST_REFUND" | "ACKNOWLEDGE" | "HAND_OVER";
-
-export interface RentalDeposit {
-  id: string;
-  listingId: string;
-  listingTitle: string;
-  tenantId: string;
-  ownerId: string;
-  amountVnd: number;
-  status: DepositStatus;
-  paidAt: string | null;
-  refundDeadlineAt: string | null;
-  autoReleaseAt: string | null;
-  adminConfirmedAt: string | null;
-  sellerAcknowledgedAt: string | null;
-  releasedAt: string | null;
-  releaseTrigger: "TENANT" | "AUTO" | null;
-  refundedAt: string | null;
-  withdrawnAt: string | null;
-  createdAt: string;
-  /** Nút người gọi được bấm (BE tính theo vai trò + trạng thái) */
-  allowedActions: DepositAction[];
-  /** Chỉ có khi người gọi là người thuê chủ đơn và đơn còn PENDING_PAYMENT */
-  checkoutUrl?: string;
-  qrCode?: string;
-  expiresAt?: string;
-}
+/**
+ * Thao tác có nút ở trang đơn cọc (bảng PaymentTable). Dùng để đếm "việc cần xử lý":
+ * ACKNOWLEDGE không còn nút trên web; trả phòng làm ở Quản lý BĐS (người thuê) / Sản phẩm (chủ trọ).
+ */
+const DEPOSIT_PAGE_ACTIONS = new Set<DepositAction>(["CONFIRM_MOVE_IN", "REQUEST_REFUND", "HAND_OVER"]);
+export const hasDepositPageAction = (d: { allowedActions: DepositAction[] }) => d.allowedActions.some((a) => DEPOSIT_PAGE_ACTIONS.has(a));
 
 /** Lấy hết các trang (BE giới hạn pageSize ≤ 50) */
 export async function fetchAllPages<T>(url: string, params: Record<string, unknown> = {}): Promise<T[]> {
@@ -125,15 +95,25 @@ const useViewingAction = (path: (id: string) => string, body?: (arg: { id: strin
   });
 };
 
-/** Chủ trọ từ chối lịch xem (BE chỉ cho DECLINE) */
+/** Chủ trọ xác nhận lịch hẹn (REQUESTED → CONFIRMED) */
+export const useAcceptViewing = () =>
+  useViewingAction(
+    (id) => `/viewings/${id}/respond`,
+    ({ note }) => ({ decision: "ACCEPT", ...(note ? { note } : {}) }),
+  );
+/** Chủ trọ từ chối lịch xem (REQUESTED → DECLINED, bắt buộc lý do) */
 export const useDeclineViewing = () =>
   useViewingAction(
     (id) => `/viewings/${id}/respond`,
-    ({ note }) => ({ decision: "DECLINE", ...(note ? { note } : {}) }),
+    ({ note }) => ({ decision: "DECLINE", note: note ?? "" }),
   );
-/** Người thuê xác nhận đã đi xem */
-export const useConfirmViewed = () => useViewingAction((id) => `/viewings/${id}/confirm-viewed`);
-/** Người thuê hủy lịch */
+/** Chủ trọ xác nhận yêu cầu hủy của khách (CANCEL_REQUESTED → CANCELLED) */
+export const useApproveCancelViewing = () =>
+  useViewingAction(
+    (id) => `/viewings/${id}/respond`,
+    ({ note }) => ({ decision: "APPROVE_CANCEL", ...(note ? { note } : {}) }),
+  );
+/** Người thuê hủy lịch (REQUESTED → CANCELLED ngay; CONFIRMED → CANCEL_REQUESTED chờ chủ trọ xác nhận hủy) */
 export const useCancelViewing = () => useViewingAction((id) => `/viewings/${id}/cancel`);
 
 // ─── Hooks: đơn cọc ──────────────────────────────────────────────────────────
@@ -156,18 +136,23 @@ export const useAdminDeposits = (enabled = true) =>
     enabled,
   });
 
-const useDepositAction = (path: (id: string) => string, idempotent = false) => {
+const useDepositAction = (path: (id: string) => string, idempotent = false, method: "post" | "delete" = "post") => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) =>
-      (
-        await api.post<RentalDeposit>(path(id), undefined, {
-          headers: idempotent ? { "Idempotency-Key": newIdempotencyKey() } : undefined,
-        })
-      ).data,
+      method === "delete"
+        ? (await api.delete<RentalDeposit>(path(id))).data
+        : (
+            await api.post<RentalDeposit>(path(id), undefined, {
+              headers: idempotent ? { "Idempotency-Key": newIdempotencyKey() } : undefined,
+            })
+          ).data,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["rental"] });
       qc.invalidateQueries({ queryKey: ["payments"] });
+      // Trạng thái tin đổi theo đơn (vd. xác nhận trả phòng → Khả dụng)
+      qc.invalidateQueries({ queryKey: ["listings"] });
+      qc.invalidateQueries({ queryKey: ["properties"] });
     },
   });
 };
@@ -180,3 +165,9 @@ export const useRequestRefund = () => useDepositAction((id) => `/deposits/${id}/
 export const useAcknowledgeDeposit = () => useDepositAction((id) => `/deposits/${id}/acknowledge`);
 /** Admin: xác nhận đã nhận tiền cọc và báo chủ trọ (BE gọi là "bàn giao" — mốc adminConfirmedAt) */
 export const useHandOverDeposit = () => useDepositAction((id) => `/admin/deposits/${id}/hand-over`);
+/** Người thuê: yêu cầu trả phòng (BE chặn khi còn yêu cầu bảo trì chưa xong) */
+export const useRequestMoveOut = () => useDepositAction((id) => `/deposits/${id}/move-out-request`);
+/** Người thuê: hủy yêu cầu trả phòng khi chủ trọ chưa xác nhận */
+export const useCancelMoveOut = () => useDepositAction((id) => `/deposits/${id}/move-out-request`, false, "delete");
+/** Chủ trọ: xác nhận người thuê đã trả phòng → tin về Khả dụng */
+export const useConfirmMoveOut = () => useDepositAction((id) => `/deposits/${id}/confirm-move-out`);

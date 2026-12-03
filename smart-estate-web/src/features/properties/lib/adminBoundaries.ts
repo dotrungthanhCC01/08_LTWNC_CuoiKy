@@ -45,3 +45,11 @@ export const outerRingsLatLng = (g: AdminGeometry): [number, number][][] => {
   const polys = g.type === "Polygon" ? [g.coordinates] : g.coordinates;
   return polys.map((p) => p[0].map(([lng, lat]) => [lat, lng] as [number, number]));
 };
+
+/** Vòng bao cả bản đồ — làm nền cho lớp làm mờ bên ngoài vùng đang chọn (khoét lỗ đúng hình vùng) */
+export const WORLD_RING: [number, number][] = [
+  [-85, -180],
+  [-85, 180],
+  [85, 180],
+  [85, -180],
+];

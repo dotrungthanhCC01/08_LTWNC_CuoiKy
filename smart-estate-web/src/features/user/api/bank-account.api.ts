@@ -1,20 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/axios";
+import type { Dto } from "@/types/api";
 
-/** Tài khoản nhận tiền. Backend chỉ trả 4 số cuối, số đầy đủ được mã hóa khi lưu. */
-export interface BankAccount {
-  bankName: string;
-  accountHolder: string;
-  accountLast4: string;
-  updatedAt: string;
-}
+/** Tài khoản nhận tiền (sinh từ OpenAPI của identity). Backend chỉ trả 4 số cuối, số đầy đủ được mã hóa khi lưu. */
+export type BankAccount = Dto<"identity", "BankAccountDto">;
 
-export interface UpsertBankAccountInput {
-  bankName: string;
-  /** 6–19 chữ số */
-  accountNumber: string;
-  accountHolder: string;
-}
+/** Body PUT /users/me/bank-account; `accountNumber` 6–19 chữ số */
+export type UpsertBankAccountInput = Dto<"identity", "UpsertBankAccountDto">;
 
 const KEY = ["users", "me", "bank-account"] as const;
 

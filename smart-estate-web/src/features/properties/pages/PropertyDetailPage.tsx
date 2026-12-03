@@ -9,6 +9,7 @@ import { DepositButton } from "@/features/deposits/components/DepositButton";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { useListing } from "@/features/listings/api/listings.api";
 import { useOpenConversation } from "@/features/chat/api/chat.api";
+import { PUBLIC_USER_ROLE_LABEL, usePublicUser } from "@/features/user/api/public-user.api";
 import { canDeposit } from "@/features/deposits/utils";
 import {
   MapPin,
@@ -42,7 +43,6 @@ import {
 import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
-import { MOCK_PROPERTIES } from "@/features/properties/data/mockProperties";
 import { listLabel, useLastListUrl } from "@/features/properties/lib/listReturn";
 import { pricePerM2Label } from "@/features/properties/api/properties.api";
 import { Button } from "@/components/ui/button";
@@ -74,9 +74,9 @@ const BE_AMENITY_ICON: Record<BeAmenity, LucideIcon> = {
   FURNISHED: Armchair,
   PET_ALLOWED: PawPrint,
 };
-import { BE_STATUS_BADGE, imgFallback, useBeProperty, useSimilarProperties } from "@/features/properties/api/properties.api";
-import { BeMissing, IllustrativeBadge } from "@/components/common/BeMissing";
+import { BE_STATUS_BADGE, imgFallback, useBeProperty } from "@/features/properties/api/properties.api";
 import { api, getErrorMessage } from "@/lib/axios";
+import type { Dto } from "@/types/api";
 import { toast, toastError } from "@/lib/toast";
 
 // Fix Leaflet marker icons in Vite
@@ -185,14 +185,16 @@ export const PropertyDetailPage = () => {
   const [loanYears, setLoanYears] = useState(15);
   const [loanPercent, setLoanPercent] = useState(70);
 
-  // id dạng UUID → tin thật từ BE (GET /listings/:id); id cũ ("1", "2"...) → dữ liệu mẫu
+  // Chỉ tin thật từ BE (GET /listings/:id); id không hợp lệ → báo không tìm thấy
   const isBeId = !!id && isListingId(id);
   const beQuery = useBeProperty(id);
-  const similarQuery = useSimilarProperties(beQuery.data);
+  const ownerId = beQuery.data?.ownerId ?? realListing?.ownerId;
+  const { data: ownerProfile, isLoading: ownerLoading } = usePublicUser(ownerId);
 
   // Đặt lịch xem: POST /viewings (chỉ người thuê; chủ trọ trả 403)
   const createViewing = useMutation({
-    mutationFn: (listingId: string) => api.post("/viewings", { listingId }),
+    mutationFn: (listingId: string) =>
+      api.post<Dto<"rental", "ViewingDto">>("/viewings", { listingId } satisfies Dto<"rental", "CreateViewingDto">),
     onSuccess: () => {
       setScheduleSent(true);
       toast.success("Đã gửi yêu cầu xem nhà", { description: "Chủ trọ sẽ phản hồi trong mục Lịch xem của bạn." });
@@ -200,10 +202,10 @@ export const PropertyDetailPage = () => {
     onError: (err) => toastError(err, "Không gửi được yêu cầu xem nhà"),
   });
 
-  if (isBeId && (beQuery.isLoading || beQuery.isError || !beQuery.data)) {
+  if (!isBeId || beQuery.isLoading || beQuery.isError || !beQuery.data) {
     return (
       <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3 text-center">
-        {beQuery.isLoading ? (
+        {isBeId && beQuery.isLoading ? (
           <>
             <Loader2 className="w-7 h-7 animate-spin text-zinc-400" />
             <p className="text-[13px] text-zinc-400">Đang tải tin đăng…</p>
@@ -211,8 +213,10 @@ export const PropertyDetailPage = () => {
         ) : (
           <>
             <AlertCircle className="w-8 h-8 text-rose-500" />
-            <p className="text-[15px] font-bold">Không tải được tin đăng</p>
-            <p className="text-[13px] text-zinc-500 max-w-sm">{getErrorMessage(beQuery.error)}</p>
+            <p className="text-[15px] font-bold">{isBeId ? "Không tải được tin đăng" : "Không tìm thấy tin đăng"}</p>
+            <p className="text-[13px] text-zinc-500 max-w-sm">
+              {isBeId ? getErrorMessage(beQuery.error) : "Đường dẫn không đúng hoặc tin đã bị xóa."}
+            </p>
             <Link href={lastListUrl ?? "/properties"}>
               <Button variant="outline" className="rounded-full mt-2">Về danh sách</Button>
             </Link>
@@ -222,17 +226,14 @@ export const PropertyDetailPage = () => {
     );
   }
 
-  const property = isBeId ? beQuery.data! : (MOCK_PROPERTIES.find((p) => p.id === id) ?? MOCK_PROPERTIES[0]);
+  const property = beQuery.data;
   const fromBe = !!property.fromBe;
   const listHref = lastListUrl ?? `/properties?type=${property.listingType}`;
   const goBack = () => (window.history.length > 1 ? router.back() : router.push(listHref));
-  const similarProperties = fromBe
-    ? (similarQuery.data ?? [])
-    : MOCK_PROPERTIES.filter((p) => p.id !== property.id).slice(0, 3);
 
   const allImages = property.images.length > 0 ? property.images : [property.thumbnailUrl];
 
-  // Dự toán vay (chỉ tin bán) — tính theo VND thật: tin BE dùng priceVnd, dữ liệu mẫu giá tính bằng tỷ
+  // Dự toán vay (chỉ tin bán) — tính theo VND thật: dùng priceVnd từ BE
   const priceVnd = property.priceVnd ?? property.price * 1e9;
   const loanAmountVnd = priceVnd * (loanPercent / 100);
   const monthlyRate = 0.08 / 12; // 8% / năm
@@ -325,7 +326,6 @@ export const PropertyDetailPage = () => {
               alt={property.title}
               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
             />
-          <IllustrativeBadge show={property.illustrativeImages} className="bottom-4 left-4 text-[12px] px-2.5 py-1" />
             <div className="absolute inset-0 bg-black/10 group-hover:bg-black/0 transition-colors" />
           </div>
 
@@ -639,39 +639,72 @@ export const PropertyDetailPage = () => {
                 <p className="text-[11px] font-extrabold text-zinc-400 uppercase tracking-widest mb-2">
                   Brief Information
                 </p>
-                {property.agentName ? (
-                  <div className="flex items-center gap-3">
-                    <img
-                      onError={imgFallback}
-                      src={property.agentAvatar}
-                      alt={property.agentName}
-                      className="w-12 h-12 rounded-2xl object-cover border border-zinc-200 dark:border-zinc-700"
-                    />
-                    <div>
-                      <p className="text-[14.5px] font-extrabold text-zinc-900 dark:text-white leading-tight">
-                        {property.agentName}
-                      </p>
-                      <p className="text-[12px] text-zinc-400">{property.agentTitle}</p>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex flex-col gap-2">
+                {(() => {
+                  const displayName = property.agentName || ownerProfile?.fullName;
+                  const displayRole =
+                    property.agentTitle ||
+                    (ownerProfile ? PUBLIC_USER_ROLE_LABEL[ownerProfile.role] : "Chủ trọ");
+                  const joinedLabel = ownerProfile?.createdAt
+                    ? `Tham gia ${new Date(ownerProfile.createdAt).toLocaleDateString("vi-VN", {
+                        month: "2-digit",
+                        year: "numeric",
+                      })}`
+                    : null;
+                  const initials = (displayName || "CT")
+                    .split(/\s+/)
+                    .filter(Boolean)
+                    .slice(-2)
+                    .map((w) => w[0]?.toUpperCase())
+                    .join("");
+
+                  if (displayName) {
+                    return (
+                      <div className="flex items-center gap-3">
+                        {property.agentAvatar ? (
+                          <img
+                            onError={imgFallback}
+                            src={property.agentAvatar}
+                            alt={displayName}
+                            className="w-12 h-12 rounded-2xl object-cover border border-zinc-200 dark:border-zinc-700 shrink-0"
+                          />
+                        ) : (
+                          <div className="w-12 h-12 rounded-2xl bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 flex items-center justify-center font-bold text-[14px] shrink-0">
+                            {initials}
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-[14.5px] font-extrabold text-zinc-900 dark:text-white leading-tight truncate">
+                            {displayName}
+                          </p>
+                          <p className="text-[12px] text-zinc-500 dark:text-zinc-400 truncate">
+                            {displayRole}
+                            {joinedLabel ? ` · ${joinedLabel}` : ""}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  return (
                     <div className="flex items-center gap-3">
-                      <div className="w-12 h-12 rounded-2xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 flex items-center justify-center">
-                        <UserRound className="w-5 h-5 text-zinc-400" />
+                      <div className="w-12 h-12 rounded-2xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 flex items-center justify-center shrink-0">
+                        {ownerLoading ? (
+                          <Loader2 className="w-4 h-4 animate-spin text-zinc-400" />
+                        ) : (
+                          <UserRound className="w-5 h-5 text-zinc-400" />
+                        )}
                       </div>
                       <div className="min-w-0">
-                        <p className="text-[14.5px] font-extrabold text-zinc-900 dark:text-white leading-tight">Chủ trọ</p>
-                        <p className="text-[11.5px] text-zinc-400 font-mono truncate">ID {property.ownerId?.slice(0, 8)}…</p>
+                        <p className="text-[14.5px] font-extrabold text-zinc-900 dark:text-white leading-tight">
+                          {ownerLoading ? "Đang tải thông tin…" : "Chủ trọ"}
+                        </p>
+                        <p className="text-[11.5px] text-zinc-400 truncate">
+                          {ownerLoading ? "Đang lấy hồ sơ người đăng" : "Người đăng tin"}
+                        </p>
                       </div>
                     </div>
-                    <BeMissing
-                      variant="block"
-                      label="Tên, ảnh, SĐT chủ trọ"
-                      detail="Tin có ownerId nhưng identity không có API công khai để tra người dùng theo id (chỉ /auth/me, /admin/users cho admin). Cần BE trả owner { fullName, phone } trong GET /listings/:id, hoặc thêm GET /users/:id công khai."
-                    />
-                  </div>
-                )}
+                  );
+                })()}
               </div>
 
               {/* Thông số: phòng ngủ, phòng tắm, diện tích */}
@@ -756,23 +789,31 @@ export const PropertyDetailPage = () => {
                   </p>
                 )}
 
-                <Button
-                  onClick={() => setShowPhone((v) => !v)}
-                  disabled={!property.agentPhone}
-                  size="lg"
-                  variant={canDeposit(property) ? "outline" : "default"}
-                  className={
-                    canDeposit(property)
-                      ? "rounded-2xl border-zinc-200 dark:border-zinc-700 font-bold text-[13.5px] py-5"
-                      : "rounded-2xl bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 hover:bg-zinc-800 dark:hover:bg-zinc-200 font-extrabold text-[14px] py-6 shadow-md"
-                  }
-                >
-                  <Phone className="w-4 h-4 mr-2" />
-                  {showPhone ? property.agentPhone : "Show contacts / Hiện SĐT"}
-                </Button>
-                {fromBe && !property.agentPhone && (
-                  <BeMissing className="-mt-1 self-center" label="SĐT chủ trọ" detail="cần owner.phone trong chi tiết tin" />
-                )}
+                {(() => {
+                  const displayPhone = property.agentPhone || ownerProfile?.phone || null;
+                  return (
+                    <Button
+                      onClick={() => setShowPhone((v) => !v)}
+                      disabled={!displayPhone}
+                      size="lg"
+                      variant={canDeposit(property) ? "outline" : "default"}
+                      className={
+                        canDeposit(property)
+                          ? "rounded-2xl border-zinc-200 dark:border-zinc-700 font-bold text-[13.5px] py-5"
+                          : "rounded-2xl bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 hover:bg-zinc-800 dark:hover:bg-zinc-200 font-extrabold text-[14px] py-6 shadow-md"
+                      }
+                    >
+                      <Phone className="w-4 h-4 mr-2" />
+                      {displayPhone
+                        ? showPhone
+                          ? displayPhone
+                          : "Show contacts / Hiện SĐT"
+                        : ownerLoading
+                          ? "Đang tải SĐT…"
+                          : "Chủ trọ chưa cập nhật SĐT"}
+                    </Button>
+                  );
+                })()}
 
                 <div className="flex gap-2">
                   <Button
@@ -787,7 +828,7 @@ export const PropertyDetailPage = () => {
                   </Button>
 
                   {/* Chỉ tin còn trống mới đặt lịch xem: đang giữ chỗ / đã cọc / đã cho thuê / đang ẩn thì ẩn nút */}
-                  {property.status === "active" ? (
+                  {property.status === "active" && (
                     <Button
                       onClick={() =>
                         requireAuth(
@@ -803,13 +844,19 @@ export const PropertyDetailPage = () => {
                       {createViewing.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <CalendarDays className="w-4 h-4" />}
                       Đặt lịch xem
                     </Button>
-                  ) : (
-                    <span className="flex flex-1 items-center justify-center gap-1.5 rounded-2xl border border-dashed border-zinc-200 px-3 py-2.5 text-center text-[12.5px] font-semibold text-zinc-400 dark:border-zinc-700">
-                      <CalendarDays className="h-4 w-4 shrink-0" />
-                      {property.status === "rented" ? "Đã cho thuê — không nhận lịch xem" : property.status === "sold" ? "Đã bán — không nhận lịch xem" : "Đã có người đặt cọc — tạm ngừng nhận lịch xem"}
-                    </span>
                   )}
                 </div>
+                {/* Tin không còn trống: không có nút đặt lịch, chỉ một dòng chú thích gọn bên dưới */}
+                {property.status !== "active" && (
+                  <p className="flex items-center justify-center gap-1.5 text-center text-[12px] font-medium text-zinc-400">
+                    <CalendarDays className="h-3.5 w-3.5 shrink-0" />
+                    {property.status === "rented"
+                      ? "Đã cho thuê — không nhận lịch xem"
+                      : property.status === "sold"
+                        ? "Đã bán — không nhận lịch xem"
+                        : "Đã có người đặt cọc — tạm ngừng nhận lịch xem"}
+                  </p>
+                )}
                 {chatNote && (
                   <p className="text-[12px] text-amber-600 dark:text-amber-400 text-center">{chatNote}</p>
                 )}
@@ -825,67 +872,6 @@ export const PropertyDetailPage = () => {
           </div>
         </div>
 
-        {/* ══════════════════════════════════════════════════════════
-            SIMILAR PROPERTIES SECTION
-        ══════════════════════════════════════════════════════════ */}
-        {similarProperties.length > 0 && (
-          <div className="mt-16 pt-10 border-t border-zinc-200/80 dark:border-zinc-800/80">
-            <div className="flex items-center justify-between mb-6">
-              <div>
-                <p className="text-[11px] font-extrabold text-zinc-400 uppercase tracking-widest mb-1">
-                  Đề xuất phù hợp
-                </p>
-                <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-zinc-900 dark:text-white">
-                  Bất động sản tương tự dành cho bạn
-                </h2>
-              </div>
-              <Link href={lastListUrl ?? "/properties"}>
-                <Button variant="outline" className="rounded-full text-[13px] font-bold">
-                  Xem tất cả
-                </Button>
-              </Link>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {similarProperties.map((sim) => (
-                <Link
-                  key={sim.id}
-                  href={`/properties/${sim.id}`}
-                  className="group flex flex-col bg-white dark:bg-[#151518] rounded-2xl overflow-hidden border border-zinc-200/80 dark:border-zinc-800/80 shadow-xs hover:shadow-xl transition-all"
-                >
-                  <div className="relative aspect-[16/10] overflow-hidden bg-zinc-100 dark:bg-zinc-800">
-                    <img
-                      onError={imgFallback}
-                      src={sim.thumbnailUrl}
-                      alt={sim.title}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                    />
-                    <div className="absolute top-3 left-3 bg-zinc-900/80 text-white px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase backdrop-blur-md">
-                      {sim.listingType === "buy" ? "Cần bán" : "Cho thuê"}
-                    </div>
-                  </div>
-                  <div className="p-4 flex flex-col gap-2">
-                    <p className="text-[18px] font-black text-zinc-900 dark:text-white">
-                      {sim.priceDisplay}
-                    </p>
-                    <h3 className="text-[14.5px] font-bold text-zinc-800 dark:text-zinc-200 line-clamp-1">
-                      {sim.title}
-                    </h3>
-                    <p className="text-[12px] text-zinc-400 flex items-center gap-1">
-                      <MapPin className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">{sim.district}, {sim.city}</span>
-                    </p>
-                    <div className="flex items-center gap-3 pt-2 mt-1 border-t border-zinc-100 dark:border-zinc-800 text-[12px] text-zinc-500">
-                      {sim.bedrooms != null && <span className="flex items-center gap-1"><Bed className="w-3.5 h-3.5" /> {sim.bedrooms} PN</span>}
-                      {sim.bathrooms != null && <span className="flex items-center gap-1"><Bath className="w-3.5 h-3.5" /> {sim.bathrooms} PT</span>}
-                      <span className="flex items-center gap-1 ml-auto"><Maximize2 className="w-3.5 h-3.5" /> {sim.area} m²</span>
-                    </div>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          </div>
-        )}
       </div>
 
       {/* ══════════════════════════════════════════════════════════

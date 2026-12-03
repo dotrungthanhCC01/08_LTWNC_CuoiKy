@@ -6,7 +6,7 @@ import type { BeApprovalStatus, BeListingStatus, ManagedProperty } from "@/featu
  * Phân loại đúng theo trạng thái BE:
  *   status         AVAILABLE · HELD · DEPOSITED · RENTED · HIDDEN
  *   approvalStatus PENDING_REVIEW · APPROVED · REJECTED
- * Tiền đã rút thuộc service payment (BE chưa có) → không tính ở đây.
+ * Tiền đã rút lấy từ service payment ở trang tổng quan, không tính ở đây.
  */
 
 export const STATUS_ORDER: BeListingStatus[] = ["AVAILABLE", "HELD", "DEPOSITED", "RENTED", "HIDDEN"];

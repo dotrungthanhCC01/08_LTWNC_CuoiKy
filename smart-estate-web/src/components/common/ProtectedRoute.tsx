@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { authHref } from "@/features/auth/context/AuthPromptContext";
 import type { UserRole } from "@/features/auth/types/auth.types";
+import { ROLE_HOME } from "@/lib/permissions";
 
 interface ProtectedRouteProps {
   /** If specified, only this role is allowed. Otherwise any authenticated user passes. */
@@ -16,12 +17,6 @@ interface ProtectedRouteProps {
   guestFallback?: ReactNode;
   children: ReactNode;
 }
-
-const roleHome: Record<UserRole, string> = {
-  user: "/home",
-  landlord: "/landlord",
-  admin: "/admin",
-};
 
 /**
  * Route guard that checks authentication and (optionally) role.
@@ -39,8 +34,8 @@ export const ProtectedRoute = ({ allowedRole, guestFallback, children }: Protect
     ? null
     : !isAuthenticated
       ? authHref("login", pathname)
-      : allowedRole && user?.role !== allowedRole
-        ? roleHome[user!.role]
+      : allowedRole && user && user.role !== allowedRole
+        ? ROLE_HOME[user.role]
         : null;
 
   useEffect(() => {

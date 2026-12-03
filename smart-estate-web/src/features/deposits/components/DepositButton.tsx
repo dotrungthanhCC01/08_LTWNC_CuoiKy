@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useMyDeposits } from "@/features/rental/api/rental.api";
 import { rememberCheckout } from "@/features/deposits/lib/pendingCheckout";
 import type { CreatedDeposit } from "@/features/deposits/api/deposits.api";
-import type { Property } from "@/features/properties/data/mockProperties";
+import type { Property } from "@/features/properties/model";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { useRequireAuth } from "@/features/auth/context/AuthPromptContext";
 import { DepositDialog } from "@/features/deposits/components/DepositDialog";
@@ -34,9 +34,13 @@ export const DepositButton = ({ property, variant = "card", className }: Deposit
   // Giữ đơn đang thanh toán tiếp trong lúc hộp mở: trả tiền xong đơn hết "giữ chỗ" nhưng hộp vẫn hiện bước thành công
   const [resumed, setResumed] = useState<CreatedDeposit | null>(null);
   const router = useRouter();
-  // Đơn của chính tôi trên tin này đã thanh toán / đang thuê → hiện trạng thái của tôi thay vì "Đã có người thuê"
+  // Đơn của chính tôi trên tin này đã thanh toán / đang thuê → hiện trạng thái của tôi thay vì "Đã có người thuê".
+  // Đã trả phòng (movedOutAt) thì không còn là đơn của tôi trên tin này: tin về Khả dụng, đặt cọc lại được như người khác
   const myDeal = mine.data?.find(
-    (d) => d.listingId === property.id && (d.status === "PAID" || d.status === "REFUND_REQUESTED" || d.status === "RELEASED" || d.status === "WITHDRAWN"),
+    (d) =>
+      d.listingId === property.id &&
+      !d.movedOutAt &&
+      (d.status === "PAID" || d.status === "REFUND_REQUESTED" || d.status === "RELEASED" || d.status === "WITHDRAWN"),
   );
 
   if (!canDeposit(property)) return null;
@@ -84,7 +88,7 @@ export const DepositButton = ({ property, variant = "card", className }: Deposit
             rememberCheckout(myHold.id);
             setResumed({
               depositId: myHold.id,
-              status: myHold.status,
+              status: "PENDING_PAYMENT",
               listingId: myHold.listingId,
               amountVnd: myHold.amountVnd,
               expiresAt: myHold.expiresAt ?? new Date(Date.parse(myHold.createdAt) + 10 * 60_000).toISOString(),

@@ -1,154 +1,244 @@
 "use client";
 
-import { useState } from "react";
-import { PenTool, CheckCircle2, Clock, Calendar, ChevronRight } from "lucide-react";
-import { useTickets, type Ticket } from "@/features/tickets/context/TicketContext";
+import { useMemo, useState } from "react";
+import { CheckCircle2, Loader2, Search, Wrench } from "lucide-react";
+import { Dialog } from "@/components/ui/dialog";
 import { useAuth } from "@/features/auth/context/AuthContext";
+import {
+  LANDLORD_MAINTENANCE_STATUS,
+  MAINTENANCE_CATEGORY_LABEL,
+  useConfirmMaintenance,
+  useMyMaintenance,
+  type MaintenanceRequest,
+  type MaintenanceStatus,
+} from "@/features/maintenance/api/maintenance.api";
+import { MaintenanceDetailBody, MaintenanceDialogFrame, RequestRow, mBtn, mInput } from "@/features/maintenance/components/MaintenanceUi";
+import { usePublicUsers, type PublicUser } from "@/features/user/api/public-user.api";
+import { Pagination } from "@/features/rental/components/PaymentTable";
+import { useTablePaging } from "@/hooks/useTablePaging";
+import { dt, shortId } from "@/features/rental/lib/labels";
+import { toast, toastError } from "@/lib/toast";
+import { cn } from "@/lib/utils";
+import { RefreshButton } from "@/components/common/RefreshButton";
 
+type Filter = "ALL" | MaintenanceStatus;
+
+/** Yêu cầu bị Admin cảnh cáo mà chưa xong: nổi bật để chủ trọ xử lý trước (đang bị khóa đăng tin, rút tiền) */
+const landlordStatusOf = (r: MaintenanceRequest) =>
+  r.warnedAt && r.status === "WAITING_REPAIR"
+    ? { label: "Bị cảnh cáo · cần sửa", tone: "danger" as const }
+    : LANDLORD_MAINTENANCE_STATUS[r.status];
+
+/**
+ * Bảo trì / sửa chữa của chủ trọ: danh sách gọn (mỗi yêu cầu một dòng), bấm để xem chi tiết.
+ * Chủ trọ chỉ cần bấm "Xác nhận tiếp nhận" (ghi chú tùy chọn) → người thuê thấy "Đợi sửa chữa".
+ */
 export const LandlordTicketsPage = () => {
   const { user } = useAuth();
-  const { tickets, updateTicketStatus } = useTickets();
-  const myTickets = tickets.filter(t => t.landlordId === user?.id);
+  const q = useMyMaintenance(undefined, !!user);
+  const requests = useMemo(() => q.data ?? [], [q.data]);
+  const { byId: tenants } = usePublicUsers(requests.map((r) => r.tenantId));
 
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
-  const [appointmentDate, setAppointmentDate] = useState("");
+  const [filter, setFilter] = useState<Filter>("ALL");
+  const [search, setSearch] = useState("");
+  const [openId, setOpenId] = useState<string | null>(null);
 
-  const handleAcceptTicket = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (selectedTicket && appointmentDate) {
-      updateTicketStatus(selectedTicket.id, "Đang xử lý", appointmentDate);
-      setIsModalOpen(false);
-      setSelectedTicket(null);
-      setAppointmentDate("");
-    }
-  };
+  const count = (s: MaintenanceStatus) => requests.filter((r) => r.status === s).length;
+  const kw = search.trim().toLowerCase();
+  const list = requests.filter((r) => {
+    if (filter !== "ALL" && r.status !== filter) return false;
+    if (!kw) return true;
+    const t = tenants.get(r.tenantId);
+    return [r.listingTitle, r.description, MAINTENANCE_CATEGORY_LABEL[r.category], t?.fullName, t?.phone].join(" ").toLowerCase().includes(kw);
+  });
+  const p = useTablePaging(list, `${filter}|${kw}`, 7);
+  const opened = requests.find((r) => r.id === openId);
 
-  const handleCompleteRepair = (ticketId: string) => {
-    updateTicketStatus(ticketId, "Chờ nghiệm thu");
-  };
+  const tabs: { key: Filter; label: string; n: number; alert?: boolean }[] = [
+    { key: "ALL", label: "Tất cả", n: requests.length },
+    { key: "PENDING_LANDLORD", label: "Chờ xác nhận", n: count("PENDING_LANDLORD"), alert: true },
+    { key: "WAITING_REPAIR", label: "Đợi sửa chữa", n: count("WAITING_REPAIR") },
+    { key: "COMPLETED", label: "Đã được sửa", n: count("COMPLETED") },
+    { key: "REPORTED", label: "Bị báo cáo", n: count("REPORTED"), alert: true },
+    { key: "RESOLVED_BY_ADMIN", label: "Admin đã xử lý", n: count("RESOLVED_BY_ADMIN") },
+  ];
 
   return (
-    <div className="max-w-5xl mx-auto space-y-8 animate-in fade-in duration-300">
-      
-      {/* ── Heading ── */}
-      <div>
-        <h1 className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">Yêu cầu bảo trì / sửa chữa</h1>
-        <p className="text-sm text-zinc-500">Quản lý các yêu cầu hỗ trợ từ người thuê nhà.</p>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-[26px] font-medium leading-none tracking-tight">Bảo trì / sửa chữa</h1>
+          <p className="mt-2 text-[13px] text-muted-foreground">
+            Xác nhận yêu cầu sửa chữa của người thuê. Chậm xác nhận hoặc không sửa có thể bị báo cáo lên quản trị viên.
+          </p>
+        </div>
+        <RefreshButton keys={[["maintenance"]]} />
       </div>
 
-      {/* ── Danh sách Ticket ── */}
-      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 shadow-sm">
-        {myTickets.length === 0 ? (
-          <div className="text-center py-10">
-            <div className="w-16 h-16 bg-zinc-100 dark:bg-zinc-800 rounded-full flex items-center justify-center mx-auto mb-4">
-              <CheckCircle2 size={24} className="text-zinc-400" />
-            </div>
-            <p className="text-sm font-semibold text-zinc-900 dark:text-white">Không có yêu cầu nào</p>
-            <p className="text-[13px] text-zinc-500">Mọi thứ đang hoạt động tốt.</p>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {myTickets.map(ticket => (
-              <div key={ticket.id} className="border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-5 transition-colors hover:border-zinc-300 dark:hover:border-zinc-700">
-                
-                <div className="flex gap-4">
-                  <div className="w-12 h-12 rounded-xl bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center shrink-0">
-                    <PenTool className="text-zinc-500" size={20} />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
-                        ticket.status === 'Mới tạo' ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900' :
-                        ticket.status === 'Đang xử lý' ? 'bg-blue-100 text-blue-700' :
-                        ticket.status === 'Chờ nghiệm thu' ? 'bg-amber-100 text-amber-700' :
-                        'bg-green-100 text-green-700'
-                      }`}>
-                        {ticket.status}
-                      </span>
-                      <span className="text-[12px] font-bold text-zinc-500">{ticket.category}</span>
-                    </div>
-                    <h4 className="font-bold text-[15px] text-zinc-900 dark:text-white mb-1">
-                      {ticket.propertyTitle}
-                    </h4>
-                    <p className="text-[13px] text-zinc-500 mb-2">Người thuê ID: {ticket.userId}</p>
-                    <div className="bg-zinc-50 dark:bg-zinc-950/50 rounded-lg p-3 border border-zinc-100 dark:border-zinc-800/50">
-                      <p className="text-[13px] text-zinc-700 dark:text-zinc-300">"{ticket.description}"</p>
-                    </div>
-                    <div className="flex items-center gap-4 mt-3 text-[11px] text-zinc-400 font-medium">
-                      <span className="flex items-center gap-1"><Clock size={12}/> Ngày gửi: {new Date(ticket.createdAt).toLocaleDateString()}</span>
-                      {ticket.appointmentDate && (
-                        <span className="flex items-center gap-1 text-blue-500"><Calendar size={12}/> Lịch hẹn: {ticket.appointmentDate}</span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex flex-col items-stretch gap-2 shrink-0 md:min-w-[140px]">
-                  {ticket.status === 'Mới tạo' && (
-                    <button
-                      onClick={() => { setSelectedTicket(ticket); setIsModalOpen(true); }}
-                      className="flex items-center justify-center gap-1.5 px-4 py-2 bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 rounded-xl text-[13px] font-bold hover:opacity-90 transition-opacity"
-                    >
-                      Tiếp nhận <ChevronRight size={14}/>
-                    </button>
-                  )}
-                  {ticket.status === 'Đang xử lý' && (
-                    <button
-                      onClick={() => handleCompleteRepair(ticket.id)}
-                      className="flex items-center justify-center gap-1.5 px-4 py-2 bg-blue-500 text-white rounded-xl text-[13px] font-bold hover:bg-blue-600 transition-colors"
-                    >
-                      Đã sửa xong <CheckCircle2 size={14}/>
-                    </button>
-                  )}
-                  {ticket.status === 'Chờ nghiệm thu' && (
-                    <div className="text-center px-3 py-2 bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-500 rounded-xl text-[12px] font-bold border border-amber-200 dark:border-amber-800">
-                      Đang chờ khách duyệt
-                    </div>
-                  )}
-                  {ticket.status === 'Hoàn thành' && (
-                    <div className="text-center px-3 py-2 bg-green-50 dark:bg-green-900/20 text-green-600 dark:text-green-500 rounded-xl text-[12px] font-bold border border-green-200 dark:border-green-800">
-                      Đã hoàn thành {ticket.rating ? `(${ticket.rating}★)` : ''}
-                    </div>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* ── Modal Tiếp Nhận ── */}
-      {isModalOpen && selectedTicket && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-zinc-900 rounded-2xl w-full max-w-md p-6 shadow-2xl">
-            <h3 className="text-lg font-bold text-zinc-900 dark:text-white mb-2">Tiếp nhận yêu cầu</h3>
-            <p className="text-[13px] text-zinc-500 mb-5">Nhập ngày giờ thợ sẽ đến sửa chữa cho khách.</p>
-            
-            <form onSubmit={handleAcceptTicket} className="space-y-4">
-              <div>
-                <label className="block text-[12px] font-semibold text-zinc-700 mb-1.5">Lịch hẹn (Ngày / Giờ)</label>
-                <input 
-                  type="datetime-local" 
-                  required
-                  value={appointmentDate}
-                  onChange={e => setAppointmentDate(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-sm outline-none focus:border-zinc-400" 
-                />
-              </div>
-              <div className="flex gap-3 pt-2">
-                <button type="button" onClick={() => setIsModalOpen(false)} className="flex-1 py-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-sm font-bold hover:bg-zinc-200 transition-colors">
-                  Hủy
-                </button>
-                <button type="submit" className="flex-1 py-2.5 bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 rounded-xl text-sm font-bold hover:opacity-90 transition-opacity">
-                  Xác nhận
-                </button>
-              </div>
-            </form>
-          </div>
+      {/* Cần làm ngay */}
+      {count("PENDING_LANDLORD") + count("REPORTED") > 0 && (
+        <div className="flex flex-wrap items-center gap-3 rounded-[20px] bg-[#F0E5CE] px-5 py-3.5 text-[13px] text-[#765A22] dark:bg-[#352C1A] dark:text-[#DCC28E]">
+          <Wrench className="h-4 w-4 shrink-0" />
+          <span className="flex-1">
+            {count("PENDING_LANDLORD") > 0 && (
+              <>
+                <b>{count("PENDING_LANDLORD")}</b> yêu cầu đang chờ bạn xác nhận.{" "}
+              </>
+            )}
+            {count("REPORTED") > 0 && (
+              <>
+                <b>{count("REPORTED")}</b> yêu cầu bị người thuê báo cáo Admin.
+              </>
+            )}
+          </span>
+          {count("PENDING_LANDLORD") > 0 && (
+            <button type="button" onClick={() => setFilter("PENDING_LANDLORD")} className="font-semibold underline cursor-pointer">
+              Xem ngay
+            </button>
+          )}
         </div>
       )}
 
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-2">
+          {tabs.map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => setFilter(t.key)}
+              className={cn(
+                "flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-medium transition-colors cursor-pointer",
+                filter === t.key ? "bg-primary text-primary-foreground" : "bg-card hover:bg-secondary",
+              )}
+            >
+              {t.label}
+              {t.n > 0 && (
+                <span
+                  className={cn(
+                    "min-w-5 rounded-full px-1.5 text-[11px] tabular-nums",
+                    t.alert && filter !== t.key ? "bg-[#C9A253] font-semibold text-[#121212]" : "opacity-65",
+                  )}
+                >
+                  {t.n}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+        <label className="flex h-10 w-full items-center gap-2 rounded-full bg-card px-4 sm:w-72">
+          <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Tìm theo phòng, người thuê, mô tả…"
+            className="flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground"
+          />
+        </label>
+      </div>
+
+      <section className="rounded-[24px] bg-card p-3">
+        {q.isLoading ? (
+          <div className="flex items-center justify-center py-16 text-muted-foreground">
+            <Loader2 className="h-5 w-5 animate-spin" />
+          </div>
+        ) : list.length === 0 ? (
+          <div className="flex flex-col items-center py-14 text-center">
+            <CheckCircle2 className="h-7 w-7 text-muted-foreground" />
+            <p className="mt-2 text-[14px] font-medium">Không có yêu cầu nào</p>
+            <p className="mt-1 text-[12.5px] text-muted-foreground">
+              {requests.length === 0 ? "Khi người thuê báo sự cố, yêu cầu sẽ hiện ở đây." : "Không có yêu cầu nào khớp bộ lọc."}
+            </p>
+          </div>
+        ) : (
+          <div className="px-2 pb-2">
+            <ul className="divide-y divide-border/60">
+              {p.pageItems.map((r) => {
+                const t = tenants.get(r.tenantId);
+                return (
+                  <li key={r.id} className="py-1">
+                    <RequestRow
+                      req={r}
+                      status={landlordStatusOf(r)}
+                      meta={`Người thuê: ${t?.fullName ?? "…"}${t?.phone ? ` · ${t.phone}` : ""}`}
+                      onClick={() => setOpenId(r.id)}
+                      className="hover:bg-secondary/60 dark:hover:bg-secondary/40"
+                    />
+                  </li>
+                );
+              })}
+            </ul>
+            <Pagination p={p} total={list.length} unit="yêu cầu" />
+          </div>
+        )}
+      </section>
+
+      <Dialog open={!!opened} onOpenChange={(o) => !o && setOpenId(null)} className="max-w-xl">
+        {opened && <LandlordDetail req={opened} tenant={tenants.get(opened.tenantId)} onClose={() => setOpenId(null)} />}
+      </Dialog>
     </div>
+  );
+};
+
+const LandlordDetail = ({ req, tenant, onClose }: { req: MaintenanceRequest; tenant?: PublicUser; onClose: () => void }) => {
+  const confirm = useConfirmMaintenance();
+  const [note, setNote] = useState("");
+  const pending = req.status === "PENDING_LANDLORD";
+
+  const submit = async () => {
+    try {
+      await confirm.mutateAsync({ id: req.id, note: note.trim() || undefined });
+      toast.success("Đã xác nhận yêu cầu sửa chữa", { description: "Người thuê thấy trạng thái Đợi sửa chữa." });
+      onClose();
+    } catch (err) {
+      toastError(err, "Không xác nhận được yêu cầu");
+    }
+  };
+
+  const hint =
+    req.status === "WAITING_REPAIR"
+      ? "Bạn đã xác nhận. Sắp xếp sửa chữa sớm; người thuê sẽ bấm xác nhận khi sự cố đã được khắc phục."
+      : req.status === "REPORTED"
+        ? "Người thuê đã báo cáo yêu cầu này lên Admin. Hãy liên hệ người thuê và khắc phục sớm."
+        : null;
+
+  return (
+    <MaintenanceDialogFrame
+      title="Yêu cầu sửa chữa"
+      subtitle={`Mã #${shortId(req.id)} · gửi ${dt(req.createdAt)}`}
+      status={landlordStatusOf(req)}
+      onClose={onClose}
+      footer={
+        pending ? (
+          <>
+            <button type="button" onClick={onClose} className={mBtn.ghost}>
+              Để sau
+            </button>
+            <button type="button" onClick={submit} disabled={confirm.isPending} className={mBtn.primary}>
+              {confirm.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} Xác nhận tiếp nhận
+            </button>
+          </>
+        ) : undefined
+      }
+    >
+      {hint && <p className="mb-4 rounded-xl bg-amber-50 px-3.5 py-2.5 text-[12.5px] text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">{hint}</p>}
+      <MaintenanceDetailBody
+        req={req}
+        people={[{ label: "Người thuê", name: tenant?.fullName, phone: tenant?.phone }]}
+        reportLabel="Người thuê báo cáo Admin"
+      />
+      {pending && (
+        <div className="mt-4">
+          <p className="mb-1.5 text-[12px] font-semibold text-zinc-700 dark:text-zinc-300">Ghi chú gửi người thuê (không bắt buộc)</p>
+          <textarea
+            rows={2}
+            maxLength={500}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="VD: Mai thợ điện sẽ gọi cho bạn trước khi qua."
+            className={mInput}
+          />
+        </div>
+      )}
+    </MaintenanceDialogFrame>
   );
 };

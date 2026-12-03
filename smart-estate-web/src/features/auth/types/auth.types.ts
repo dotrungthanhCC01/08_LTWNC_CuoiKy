@@ -1,9 +1,11 @@
+import type { Dto } from "@/types/api";
+
 // ─── Auth Role Types ─────────────────────────────────────────────────────────
 
 export type UserRole = 'user' | 'landlord' | 'admin';
 
-/** Trạng thái tài khoản ở identity-service */
-export type AccountStatus = 'PENDING_VERIFICATION' | 'ACTIVE' | 'LOCKED';
+/** Trạng thái tài khoản ở identity-service (sinh từ OpenAPI) */
+export type AccountStatus = Dto<"identity", "UserDto">["status"];
 
 export interface AuthUser {
   id: string;
@@ -11,15 +13,15 @@ export interface AuthUser {
   email: string;
   role: UserRole;
   status?: AccountStatus;
+  /** true khi là Super Admin (được quản lý tài khoản quản trị viên) */
+  isSuperAdmin?: boolean;
   avatar?: string;
   phone?: string;
-  /** Backend chưa lưu: chỉ giữ ở trình duyệt */
-  address?: string;
   createdAt?: string; // ISO date – ngày tạo tài khoản
 }
 
 // Các trường người dùng được tự sửa ở trang Tài khoản
-export type EditableProfile = Pick<AuthUser, "name" | "email" | "phone" | "address">;
+export type EditableProfile = Pick<AuthUser, "name" | "email" | "phone">;
 
 export interface AuthState {
   user: AuthUser | null;

@@ -23,6 +23,7 @@ const STATUS_META: Record<AccountStatus, { label: string; tone: Tone }> = {
   ACTIVE: { label: "Hoạt động", tone: "success" },
   PENDING_VERIFICATION: { label: "Chờ xác minh", tone: "warning" },
   LOCKED: { label: "Đã khóa", tone: "danger" },
+  DELETED: { label: "Đã xóa", tone: "neutral" },
 };
 
 const QUICK_REASONS = ["Nghi ngờ lừa đảo", "Đăng tin giả / sai sự thật", "Spam, quấy rối người dùng khác", "Theo yêu cầu của chủ tài khoản"];

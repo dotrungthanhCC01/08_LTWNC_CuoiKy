@@ -1,15 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { useQueries, useQueryClient } from "@tanstack/react-query";
-import { Check, X, MapPin, Ruler, Wallet, Clock, Mail, Loader2, MessageSquareWarning, ImageOff, Search, SearchX, Trash2, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
+import { Check, X, MapPin, Ruler, Wallet, Clock, Mail, Loader2, MessageSquareWarning, ImageOff, Search, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
-import { dropFromQueue, markDeleted, reviewStore, markReviewedElsewhere, useReviewDecision, useReviewQueue, type ReviewItem } from "@/features/admin/api/admin.api";
-import { toProperty, type BeListing, type ManagedProperty } from "@/features/listings/api/listings.api";
+import { useAdminListings, useReviewDecision, type ReviewItem } from "@/features/admin/api/admin.api";
 import { CustomSelect } from "@/components/ui/select";
 import { APPROVAL_LABEL, APPROVAL_PILL, formatVnd } from "@/features/landlord/lib/landlordStats";
 import { Avatar, Empty, PageHeader, Tabs, btnDanger, btnGhost, btnPrimary, fmtDateTime, labelCls, panel } from "@/features/admin/components/AdminUi";
-import { api, ApiError, getErrorMessage } from "@/lib/axios";
+import { ApiError, getErrorMessage } from "@/lib/axios";
 import { cn } from "@/lib/utils";
 import { toast } from "@/lib/toast";
 
@@ -34,12 +32,12 @@ const RejectDialog = ({ item, onClose }: { item: ReviewItem; onClose: () => void
     decide.mutate(
       { id: item.listing.id, action: "reject", reason: r },
       {
-        onSuccess: onClose,
+        onSuccess: () => {
+          toast.success("Đã từ chối tin", { description: `Đã gửi lý do cho chủ trọ ${item.owner.fullName}` });
+          onClose();
+        },
         onError: (e) => {
-          if (NOT_FOUND(e)) {
-            markDeleted(item.listing.id);
-            return onClose();
-          }
+          if (staleDecision(e)) return onClose();
           setErr(getErrorMessage(e));
         },
       },
@@ -101,67 +99,33 @@ const RejectDialog = ({ item, onClose }: { item: ReviewItem; onClose: () => void
   );
 };
 
-/**
- * Ảnh của tin: URL presigned của BE, hết hạn sau 15 phút. Tin đã duyệt được làm mới qua GET /listings/:id;
- * tin chờ duyệt / bị từ chối chỉ làm mới được khi chủ trọ mở trang quản lý tin trên trình duyệt này.
- */
+/** Ảnh của tin: link presigned của BE (hạn 15 phút, danh sách tự tải lại mỗi 10 phút) */
 const ReviewImg = ({ src, small, className }: { src: string; small?: boolean; className?: string }) => {
   const [broken, setBroken] = useState(false);
   if (broken)
     return (
-      <div
-        title="Liên kết ảnh đã hết hạn"
-        className={cn("flex h-full w-full flex-col items-center justify-center gap-1.5 text-center text-muted-foreground", className)}
-      >
+      <div title="Không tải được ảnh" className={cn("flex h-full w-full flex-col items-center justify-center gap-1.5 text-center text-muted-foreground", className)}>
         <ImageOff className={small ? "h-4 w-4" : "h-7 w-7"} />
-        {!small && (
-          <span className="px-6 text-[12px]">
-            Liên kết ảnh đã hết hạn. BE chưa có API cho admin lấy lại ảnh của tin chưa duyệt; ảnh vẫn còn và hiện bình thường sau khi duyệt.
-          </span>
-        )}
+        {!small && <span className="px-6 text-[12px]">Không tải được ảnh, bấm Làm mới để lấy lại liên kết.</span>}
       </div>
     );
   return <img src={src} alt="" onError={() => setBroken(true)} className={cn("h-full w-full object-cover", className)} />;
 };
 
-type FreshResult = { listing?: ManagedProperty; notFound?: boolean };
-
-/** Lấy bản mới của các tin từ API công khai: tin đã duyệt có ảnh mới; tin đã duyệt mà 404 = chủ trọ đã xóa */
-const useFreshListings = (ids: string[]) =>
-  useQueries({
-    queries: ids.map((id) => ({
-      queryKey: ["admin", "review-fresh", id],
-      queryFn: async (): Promise<FreshResult> => {
-        try {
-          return { listing: toProperty((await api.get<BeListing>(`/listings/${id}`)).data) };
-        } catch (e) {
-          if (e instanceof ApiError && e.status === 404) return { notFound: true };
-          throw e;
-        }
-      },
-      staleTime: 5 * 60_000,
-      refetchInterval: 10 * 60_000,
-      retry: false,
-    })),
-    combine: (rs) => rs.map((r) => r.data),
-  });
-
 const NOT_FOUND = (e: unknown) => e instanceof ApiError && (e.status === 404 || e.code === "LISTING_NOT_FOUND");
 
-const DeletedDetail = ({ item }: { item: ReviewItem }) => (
-  <div className={cn(panel, "flex flex-col items-center justify-center px-8 py-20 text-center")}>
-    <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-secondary text-muted-foreground">
-      <SearchX className="h-6 w-6" />
-    </span>
-    <h2 className="mt-4 text-[18px] font-semibold">Không tìm thấy tin đăng</h2>
-    <p className="mt-1.5 max-w-md text-[13px] text-muted-foreground">
-      Chủ trọ <b>{item.owner.fullName}</b> đã xóa tin “{item.listing.title}”. Tin không còn trên hệ thống nên không thể duyệt hay từ chối.
-    </p>
-    <button type="button" onClick={() => dropFromQueue(item.listing.id)} className={cn(btnGhost, "mt-5")}>
-      <Trash2 className="h-4 w-4" /> Bỏ khỏi danh sách
-    </button>
-  </div>
-);
+/** Tin đã được quản trị viên khác xử lý / chủ trọ đã xóa: báo rồi để danh sách tự tải lại */
+const staleDecision = (e: unknown) => {
+  if (e instanceof ApiError && e.code === "LISTING_ALREADY_REVIEWED") {
+    toast.info("Tin này đã được xử lý", { description: "Một quản trị viên khác vừa duyệt hoặc từ chối tin." });
+    return true;
+  }
+  if (NOT_FOUND(e)) {
+    toast.info("Tin không còn tồn tại", { description: "Chủ trọ đã xóa tin này." });
+    return true;
+  }
+  return false;
+};
 
 const Detail = ({ item, onReject }: { item: ReviewItem; onReject: () => void }) => {
   const decide = useReviewDecision();
@@ -171,16 +135,14 @@ const Detail = ({ item, onReject }: { item: ReviewItem; onReject: () => void }) 
   const images = p.images.filter((u) => !u.includes("listing-placeholder"));
   const pending = p.approvalStatus === "PENDING_REVIEW";
 
-  if (item.deleted) return <DeletedDetail item={item} />;
-
   const approve = () => {
     setErr(null);
     decide.mutate(
       { id: p.id, action: "approve" },
       {
+        onSuccess: () => toast.success("Đã duyệt tin", { description: "Tin đã hiển thị công khai." }),
         onError: (e) => {
-          if (e instanceof ApiError && e.code === "LISTING_ALREADY_REVIEWED") return markReviewedElsewhere(p.id);
-          if (NOT_FOUND(e)) return markDeleted(p.id);
+          if (staleDecision(e)) return;
           setErr(getErrorMessage(e));
         },
       },
@@ -229,7 +191,7 @@ const Detail = ({ item, onReject }: { item: ReviewItem; onReject: () => void }) 
             { icon: Wallet, label: "Giá thuê / tháng", value: formatVnd(p.priceVnd) },
             { icon: Wallet, label: "Tiền cọc", value: formatVnd(p.depositAmountVnd) },
             { icon: Ruler, label: "Diện tích", value: `${p.area} m²` },
-            { icon: Clock, label: "Gửi duyệt", value: fmtDateTime(item.submittedAt) },
+            { icon: Clock, label: pending ? "Gửi duyệt" : "Cập nhật", value: fmtDateTime(item.submittedAt) },
           ].map((s) => (
             <div key={s.label} className="rounded-2xl bg-background px-4 py-3">
               <p className="flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
@@ -291,7 +253,7 @@ const Detail = ({ item, onReject }: { item: ReviewItem; onReject: () => void }) 
             </>
           ) : (
             <p className="text-[12.5px] text-muted-foreground">
-              Đã xử lý {item.decidedAt ? fmtDateTime(item.decidedAt) : ""} · Chủ trọ sửa tin thì tin quay lại hàng đợi.
+              Đã xử lý · Chủ trọ sửa tin thì tin quay lại hàng đợi duyệt.
             </p>
           )}
         </div>
@@ -300,48 +262,23 @@ const Detail = ({ item, onReject }: { item: ReviewItem; onReject: () => void }) 
   );
 };
 
-/**
- * Nút Làm mới: tải lại bản mới của mọi tin, rồi bỏ hẳn khỏi danh sách các tin đã bị xóa
- * (đã đánh dấu xóa, hoặc tin đã duyệt mà BE trả 404).
- */
-const RefreshQueue = ({ onDone }: { onDone: () => void }) => {
-  const qc = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  const run = async () => {
-    setBusy(true);
-    try {
-      await qc.refetchQueries({ queryKey: ["admin", "review-fresh"] });
-      const removed = Object.values(reviewStore.get()).filter((i) => {
-        const f = qc.getQueryData<FreshResult>(["admin", "review-fresh", i.listing.id]);
-        return i.deleted || (f?.notFound && i.listing.approvalStatus === "APPROVED");
-      });
-      removed.forEach((i) => dropFromQueue(i.listing.id));
-      onDone();
-      toast.success("Đã làm mới danh sách", {
-        description: removed.length ? `Đã bỏ ${removed.length} tin chủ trọ đã xóa` : "Danh sách đã là mới nhất",
-      });
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <button
-      type="button"
-      onClick={run}
-      disabled={busy}
-      className="inline-flex h-10 items-center gap-1.5 rounded-full bg-card px-4 text-[13px] font-medium transition-colors hover:bg-secondary disabled:cursor-wait cursor-pointer"
-    >
-      <RefreshCw className={cn("h-4 w-4", busy && "animate-spin")} /> Làm mới
-    </button>
-  );
-};
+const RefreshButton = ({ busy, onClick }: { busy: boolean; onClick: () => void }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    disabled={busy}
+    className="inline-flex h-10 items-center gap-1.5 rounded-full bg-card px-4 text-[13px] font-medium transition-colors hover:bg-secondary disabled:cursor-wait cursor-pointer"
+  >
+    <RefreshCw className={cn("h-4 w-4", busy && "animate-spin")} /> Làm mới
+  </button>
+);
 
 type SortKey = "newest" | "oldest";
 const PAGE_SIZES = [5, 10];
 
-/** Quản lý tin đăng: duyệt / từ chối sản phẩm của chủ trọ (POST /admin/listings/:id/approve|reject — API thật) */
+/** Quản lý tin đăng: GET /admin/listings + duyệt / từ chối (POST /admin/listings/:id/approve|reject) */
 export const AdminListingsPage = () => {
-  const queue = useReviewQueue();
+  const q = useAdminListings();
   const [tab, setTab] = useState<TabKey>("PENDING_REVIEW");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState<ReviewItem | null>(null);
@@ -350,14 +287,7 @@ export const AdminListingsPage = () => {
   const [pageSize, setPageSize] = useState(5);
   const [page, setPage] = useState(1);
 
-  const raw = Object.values(queue);
-  const fresh = useFreshListings(raw.map((i) => i.listing.id));
-  const all = raw.map((i, idx): ReviewItem => {
-    const f = fresh[idx];
-    if (f?.listing) return { ...i, deleted: false, listing: { ...f.listing, rejectReason: f.listing.rejectReason ?? i.listing.rejectReason } };
-    if (f?.notFound && i.listing.approvalStatus === "APPROVED") return { ...i, deleted: true };
-    return i;
-  });
+  const all = q.items;
 
   const byTab = (k: TabKey) => all.filter((i) => i.listing.approvalStatus === k);
   const k = kw.trim().toLowerCase();
@@ -380,7 +310,14 @@ export const AdminListingsPage = () => {
       <PageHeader
         title="Quản lý tin đăng"
         desc="Duyệt hoặc từ chối sản phẩm chủ trọ gửi lên trước khi hiển thị công khai"
-        actions={<RefreshQueue onDone={() => setSelectedId(null)} />}
+        actions={
+          <RefreshButton
+            busy={q.isFetching}
+            onClick={() =>
+              q.refetch().then((r) => (r.isError ? toast.error("Không tải được danh sách tin") : toast.success("Đã làm mới danh sách")))
+            }
+          />
+        }
       />
 
       <Tabs
@@ -390,7 +327,7 @@ export const AdminListingsPage = () => {
           resetPage();
         }}
         items={[
-          { key: "PENDING_REVIEW", label: "Chờ duyệt", count: byTab("PENDING_REVIEW").filter((i) => !i.deleted).length, alert: true },
+          { key: "PENDING_REVIEW", label: "Chờ duyệt", count: byTab("PENDING_REVIEW").length, alert: true },
           { key: "REJECTED", label: "Đã từ chối", count: byTab("REJECTED").length },
           { key: "APPROVED", label: "Đã duyệt", count: byTab("APPROVED").length },
         ]}
@@ -432,7 +369,18 @@ export const AdminListingsPage = () => {
         />
       </div>
 
-      {list.length === 0 ? (
+      {q.isLoading ? (
+        <div className={cn(panel, "flex h-48 items-center justify-center gap-2 text-[13px] text-muted-foreground")}>
+          <Loader2 className="h-4 w-4 animate-spin" /> Đang tải tin đăng…
+        </div>
+      ) : q.isError ? (
+        <Empty>
+          Không tải được danh sách tin.{" "}
+          <button type="button" onClick={() => q.refetch()} className="font-semibold underline cursor-pointer">
+            Thử lại
+          </button>
+        </Empty>
+      ) : list.length === 0 ? (
         <Empty>
           {k ? "Không có tin nào khớp từ khóa." : tab === "PENDING_REVIEW" ? "Không còn tin nào chờ duyệt 🎉" : "Chưa có tin nào ở mục này."}
         </Empty>
@@ -452,22 +400,19 @@ export const AdminListingsPage = () => {
                       className={cn("flex w-full items-center gap-3 rounded-2xl p-2.5 text-left transition-colors cursor-pointer", active ? "bg-secondary" : "hover:bg-background")}
                     >
                       <span className="flex h-14 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-secondary">
-                        {i.deleted ? (
-                          <SearchX className="h-5 w-5 text-muted-foreground" />
-                        ) : cover ? (
+                        {cover ? (
                           <ReviewImg key={cover} src={cover} small />
                         ) : (
                           <ImageOff className="h-5 w-5 text-muted-foreground" />
                         )}
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className={cn("block truncate text-[13.5px] font-medium", i.deleted && "text-muted-foreground line-through")}>{p.title}</span>
+                        <span className="block truncate text-[13.5px] font-medium">{p.title}</span>
                         <span className="block truncate text-[12px] text-muted-foreground">
                           {i.owner.fullName} · {p.district}
                         </span>
                         <span className="flex items-center gap-2 text-[11.5px] tabular-nums text-muted-foreground">
                           {fmtDateTime(i.submittedAt)}
-                          {i.deleted && <span className="rounded-full bg-secondary px-2 py-px text-[10.5px] font-semibold">Đã xóa</span>}
                         </span>
                       </span>
                     </button>

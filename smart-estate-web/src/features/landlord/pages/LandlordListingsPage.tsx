@@ -40,7 +40,7 @@ const PAGE_SIZES = [
   { value: "7", label: "7 dòng / trang" },
 ];
 
-const APPROVAL: Record<ManagedProperty["approvalStatus"], { label: string; tone: Tone }> = {
+const APPROVAL: Record<NonNullable<ManagedProperty["approvalStatus"]>, { label: string; tone: Tone }> = {
   PENDING_REVIEW: { label: "Chờ duyệt", tone: "warning" },
   APPROVED: { label: "Đã duyệt", tone: "success" },
   REJECTED: { label: "Bị từ chối", tone: "danger" },
@@ -176,7 +176,7 @@ export const LandlordListingsPage = () => {
         ) : (
           <ul>
             {rows.map((p) => {
-              const a = APPROVAL[p.approvalStatus];
+              const a = APPROVAL[p.approvalStatus ?? "PENDING_REVIEW"];
               return (
                 <li key={p.id} className={cn("border-b border-border last:border-0", focusId === p.id && "rounded-2xl bg-secondary/40")}>
                   <div className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 px-2 py-3", COLS)}>

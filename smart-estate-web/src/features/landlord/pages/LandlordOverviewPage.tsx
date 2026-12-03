@@ -21,6 +21,7 @@ import {
   ChevronRight,
   Loader2,
   Banknote,
+  LogOut,
 } from "lucide-react";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 import { CustomSelect } from "@/components/ui/select";
@@ -46,6 +47,7 @@ import {
   type LandlordStats,
 } from "@/features/landlord/lib/landlordStats";
 import { getErrorMessage } from "@/lib/axios";
+import { useConfirmDialog } from "@/components/common/useConfirmDialog";
 import { useMyDeposits } from "@/features/rental/api/rental.api";
 import { useMyWithdrawals } from "@/features/payments/api/payments.api";
 import { landlordMoney } from "@/features/landlord/lib/landlordMoney";
@@ -81,7 +83,7 @@ const Money = ({ value, className }: { value: number; className?: string }) => (
 /** Một đoạn của thanh tỷ lệ, rê chuột hiện tooltip */
 const BarSegment = ({ width, className, title, value }: { width: number; className: string; title: string; value: number }) => (
   <div className={cn("group relative h-full rounded-full", className)} style={{ width: `${width}%` }}>
-    <div className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 -translate-x-1/2 whitespace-nowrap rounded-xl border border-border bg-popover px-3 py-2 text-[12px] opacity-0 shadow-xl transition-opacity group-hover:opacity-100">
+    <div className="ui-tooltip ui-tooltip-hover absolute bottom-full left-1/2 z-20 mb-2 -translate-x-1/2 whitespace-nowrap">
       <p className="text-muted-foreground">{title}</p>
       <p className="font-semibold tabular-nums text-foreground">{formatVnd(value)}</p>
     </div>
@@ -370,6 +372,7 @@ const RowActions = ({ p }: { p: ManagedProperty }) => {
   const { openEditListing } = usePostListing();
   const btnRef = useRef<HTMLButtonElement>(null);
   const [pos, setPos] = useState<{ top: number; right: number; up: boolean } | null>(null);
+  const [ask, confirmDialog] = useConfirmDialog();
 
   const canHide = p.beStatus === "AVAILABLE";
   const canUnhide = p.beStatus === "HIDDEN";
@@ -381,8 +384,11 @@ const RowActions = ({ p }: { p: ManagedProperty }) => {
     setPos({ top: up ? r.top - 8 : r.bottom + 8, right: window.innerWidth - r.right, up });
   };
   const close = () => setPos(null);
-  const run = (a: "hide" | "unhide" | "delete") => {
-    if (a === "delete" && !window.confirm(`Xóa tin “${p.title}”?`)) return;
+  const run = async (a: "hide" | "unhide" | "delete") => {
+    if (a === "delete") {
+      close();
+      if (!(await ask({ title: `Xóa tin “${p.title}”?`, description: "Tin bị xóa khỏi danh sách và không hiện với người thuê nữa.", confirmLabel: "Xóa tin", danger: true }))) return;
+    }
     action.mutate({ id: p.id, action: a }, { onSettled: close });
   };
 
@@ -390,6 +396,7 @@ const RowActions = ({ p }: { p: ManagedProperty }) => {
 
   return (
     <>
+      {confirmDialog}
       <button
         ref={btnRef}
         type="button"
@@ -655,13 +662,41 @@ const ProvinceChart = ({ s }: { s: LandlordStats }) => {
   );
 };
 
+// ─── Yêu cầu trả phòng ─────────────────────────────────────────────────────
+/** Số phòng người thuê đang chờ chủ trọ xác nhận trả phòng; bấm mở đúng phòng ở trang Sản phẩm */
+const MoveOutCard = ({ count, firstListingId, loading }: { count: number; firstListingId?: string; loading: boolean }) => (
+  <div className={cn(panel, "flex items-center gap-3", count > 0 && "ring-1 ring-amber-300/80 dark:ring-amber-700/60")}>
+    <span
+      className={cn(
+        "w-10 h-10 shrink-0 rounded-full flex items-center justify-center",
+        count > 0 ? "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300" : "bg-background",
+      )}
+    >
+      <LogOut className="w-4 h-4" />
+    </span>
+    <div className="min-w-0 flex-1">
+      <p className="text-[13px]">Yêu cầu trả phòng</p>
+      <p className="text-[18px] leading-tight tabular-nums">{loading ? "—" : count}</p>
+      <p className="text-[11.5px] text-muted-foreground">
+        {loading ? "Đang tải…" : count === 0 ? "Không có phòng nào chờ trả" : `${count} phòng chờ bạn kiểm tra và xác nhận`}
+      </p>
+    </div>
+    <CornerLink href={firstListingId ? `/landlord/rooms?id=${firstListingId}` : "/landlord/rooms"} label="Xem phòng chờ trả" />
+  </div>
+);
+
 // ─── Trang ─────────────────────────────────────────────────────────────────
 export const LandlordOverviewPage = () => {
   const { data, isLoading, isError, error, refetch } = useMyListings();
   const items = useMemo(() => data ?? [], [data]);
   const deposits = useMyDeposits();
   const withdrawals = useMyWithdrawals();
+  // Đơn người thuê đang chờ xác nhận trả phòng (BE chỉ cho CONFIRM_MOVE_OUT với chủ tin)
+  const moveOuts = (deposits.data ?? []).filter((d) => d.allowedActions.includes("CONFIRM_MOVE_OUT"));
   const money = landlordMoney(deposits.data ?? [], withdrawals.data ?? []);
+  // Tiền đã rút: lệnh rút admin đã chuyển khoản (COMPLETED); số chủ trọ chưa bấm "Đã nhận được tiền" ghi riêng
+  const withdrawnCount = (withdrawals.data ?? []).filter((w) => w.status === "COMPLETED").length;
+  const withdrawnVnd = money.received + money.awaitingConfirm;
   // Tiền cọc tính theo luồng rút tiền thật: chỉ "đã nhận" khi chủ trọ xác nhận đã nhận được tiền
   const s = useMemo(
     () => ({ ...computeLandlordStats(items), depositReceivedVnd: money.received, depositPendingVnd: money.notYet }),
@@ -692,6 +727,21 @@ export const LandlordOverviewPage = () => {
 
   return (
     <div className="space-y-4">
+      {/* Nhắc việc: có người thuê chờ xác nhận trả phòng */}
+      {moveOuts.length > 0 && (
+        <Link
+          href={`/landlord/rooms?id=${moveOuts[0].listingId}`}
+          className="flex items-center gap-3 rounded-2xl bg-amber-50 px-5 py-3 text-[13px] text-amber-900 no-underline ring-1 ring-amber-200 hover:bg-amber-100 dark:bg-amber-950/40 dark:text-amber-100 dark:ring-amber-800/60"
+        >
+          <LogOut className="w-4 h-4 shrink-0" />
+          <span className="min-w-0 flex-1">
+            <b>{moveOuts.length} phòng</b> có người thuê yêu cầu trả phòng
+            {moveOuts.length === 1 ? ` — “${moveOuts[0].listingTitle}”` : ""}. Kiểm tra phòng rồi xác nhận để mở cho thuê lại.
+          </span>
+          <span className="shrink-0 font-semibold">Xem ngay →</span>
+        </Link>
+      )}
+
       {/* Hàng 1 */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-end">
         <div className="lg:col-span-7">
@@ -723,14 +773,25 @@ export const LandlordOverviewPage = () => {
         </div>
         <div className="xl:col-span-3 flex flex-col gap-4">
           <ProvinceChart s={s} />
+          <MoveOutCard count={moveOuts.length} firstListingId={moveOuts[0]?.listingId} loading={deposits.isLoading} />
           <div className={cn(panel, "flex items-center gap-3")}>
-            <span className="w-10 h-10 rounded-full bg-background flex items-center justify-center">
+            <span className="w-10 h-10 shrink-0 rounded-full bg-background flex items-center justify-center">
               <Banknote className="w-4 h-4" />
             </span>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <p className="text-[13px]">Tiền đã rút</p>
-              <p className="text-[11.5px] text-muted-foreground">Chờ dịch vụ thanh toán của BE</p>
+              <p className="text-[18px] leading-tight">
+                <Money value={withdrawnVnd} />
+              </p>
+              <p className="text-[11.5px] text-muted-foreground">
+                {withdrawals.isLoading
+                  ? "Đang tải…"
+                  : withdrawnCount === 0
+                    ? "Chưa có lệnh rút nào hoàn tất"
+                    : `${withdrawnCount} lệnh rút đã chuyển${money.awaitingConfirm > 0 ? ` · ${formatShortVnd(money.awaitingConfirm)} chờ bạn xác nhận đã nhận` : ""}`}
+              </p>
             </div>
+            <CornerLink href="/landlord/deposits" label="Xem đặt cọc & rút tiền" />
           </div>
         </div>
       </section>

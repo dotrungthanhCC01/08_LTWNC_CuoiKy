@@ -9,12 +9,9 @@ Mỗi mô-đun nghiệp vụ (Feature) nằm gói gọn trong một thư mục r
 
 ```text
 src/
-├── assets/                  # Tài nguyên tĩnh (images, icons, styles toàn cục)
 ├── components/              # Các UI Component dùng chung (Global Reusable Components)
 │   ├── ui/                  # Component từ Shadcn UI (Button, Dialog, Input, Card...)
-│   ├── common/              # Layout chung, Header, Footer, Sidebar, ProtectedRoute...
-│   └── form/                # Component làm việc với Form (FormInput, FormSelect...)
-├── config/                  # Cấu trúc hằng số, biến môi trường, định tuyến URL
+│   └── common/              # Layout chung, Header, Footer, Sidebar, useConfirmDialog...
 ├── features/                # 🚀 TÍNH NĂNG CHÍNH CỦA DỰ ÁN (MODULE DRIVEN)
 │   ├── auth/                # Xác thực & Phân quyền (Login, Register, Profile...)
 │   ├── properties/          # Quản lý Bất động sản (Danh sách, Chi tiết, Bản đồ Leaflet)
@@ -58,7 +55,6 @@ Cấu trúc chuẩn bên trong **mỗi feature** (ví dụ `features/properties/
 ### 2. `components/` (Component Dùng chung)
 - **`ui/`**: Các thành phần giao diện nguyên bản từ **Shadcn UI** (`button.tsx`, `dialog.tsx`, `popover.tsx`...). Không chứa logic nghiệp vụ.
 - **`common/`**: Thành phần tái sử dụng ở nhiều trang khác nhau như `Header.tsx`, `Footer.tsx`, `Sidebar.tsx`, `LoadingSpinner.tsx`, `ProtectedRoute.tsx`.
-- **`form/`**: Các thành phần Input bọc sẵn `react-hook-form` + `zod` để dựng form nhanh chóng.
 
 ---
 
@@ -79,7 +75,7 @@ Dùng **Jotai** để quản lý state nhẹ nhàng, linh hoạt:
 ---
 
 ### 5. `layouts/` & `app/`
-- **`layouts/`**: Chứa các khung layout chính như `MainLayout` (gồm Header + Content + Footer), `AuthLayout` (khung đăng nhập), `DashboardLayout` (kèm Sidebar điều hướng).
+- **`layouts/`**: Chứa các khung layout chính như `MainLayout` (gồm Header + Content + Footer), `AuthLayout` (khung đăng nhập).
 - **`app/`**: Định tuyến theo file của Next.js App Router. Mỗi thư mục là một URL, `page.tsx` render trang từ `features/`, `layout.tsx` bọc layout và `ProtectedRoute`.
 
 ---
