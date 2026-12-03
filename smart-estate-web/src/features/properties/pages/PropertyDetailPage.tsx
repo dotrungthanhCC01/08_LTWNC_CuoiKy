@@ -6,6 +6,9 @@ import { useParams, useRouter } from "next/navigation";
 import { useRequireAuth } from "@/features/auth/context/AuthPromptContext";
 import { useFavorites } from "@/features/favorites/context/FavoritesContext";
 import { DepositButton } from "@/features/deposits/components/DepositButton";
+import { useAuth } from "@/features/auth/context/AuthContext";
+import { useListing } from "@/features/listings/api/listings.api";
+import { useOpenConversation } from "@/features/chat/api/chat.api";
 import { canDeposit } from "@/features/deposits/utils";
 import {
   MapPin,
@@ -124,6 +127,33 @@ export const PropertyDetailPage = () => {
   const liked = isFavorite(id);
   const [showPhone, setShowPhone] = useState(false);
   const [scheduleSent, setScheduleSent] = useState(false);
+
+  // Chat với chủ trọ: chỉ tin thật của BE (id UUID) mới có chủ trọ thật (ownerId); tin mẫu thì báo chưa nhắn được
+  const { user } = useAuth();
+  const { data: realListing } = useListing(id);
+  const openChat = useOpenConversation();
+  const [chatNote, setChatNote] = useState<string | null>(null);
+  const chatPath = user?.role === "landlord" ? "/landlord/chat" : "/messages";
+  const startChat = () => {
+    setChatNote(null);
+    if (!realListing) {
+      setChatNote("Tin mẫu chưa có chủ trọ thật trên hệ thống nên chưa nhắn tin được.");
+      return;
+    }
+    if (realListing.ownerId === user?.id) {
+      router.push(chatPath);
+      return;
+    }
+    // Mỗi cặp người thuê – chủ trọ một hội thoại (không gửi listingId); phòng đang hỏi đi qua ?listing=,
+    // trang chat gửi kèm thẻ tin đó với tin nhắn đầu tiên
+    openChat.mutate(
+      { type: "TENANT_LANDLORD", participantId: realListing.ownerId },
+      {
+        onSuccess: (c) => router.push(`${chatPath}?c=${c.id}&listing=${realListing.id}`),
+        onError: (err) => setChatNote(getErrorMessage(err)),
+      },
+    );
+  };
 
   // Lightbox: danh sách ảnh đang xem + vị trí hiện tại (có nút chuyển ảnh)
   const [lightbox, setLightbox] = useState<{ images: { url: string; title: string }[]; index: number } | null>(null);
@@ -746,7 +776,8 @@ export const PropertyDetailPage = () => {
 
                 <div className="flex gap-2">
                   <Button
-                    onClick={() => requireAuth(() => router.push("/messages"), { reason: "chat" })}
+                    onClick={() => requireAuth(startChat, { reason: "chat" })}
+                    disabled={openChat.isPending}
                     variant="outline"
                     size="lg"
                     className="flex-1 rounded-2xl border-zinc-200 dark:border-zinc-700 font-bold text-[13px] py-5 gap-1.5"
@@ -779,12 +810,8 @@ export const PropertyDetailPage = () => {
                     </span>
                   )}
                 </div>
-                {fromBe && (
-                  <BeMissing
-                    className="-mt-1 self-start"
-                    label="Chat trực tiếp"
-                    detail="service notification / chat (/conversations, /ws) chưa được viết"
-                  />
+                {chatNote && (
+                  <p className="text-[12px] text-amber-600 dark:text-amber-400 text-center">{chatNote}</p>
                 )}
 
                 {scheduleSent && (

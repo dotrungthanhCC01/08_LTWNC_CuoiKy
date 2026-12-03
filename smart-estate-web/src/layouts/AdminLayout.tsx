@@ -5,12 +5,12 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { LayoutDashboard, Users, ShieldCheck, FileCheck2, Wallet, MessageCircle, UserRound, LogOut, Sun, Moon, Menu, X, Building2 } from "lucide-react";
 import { useAuth } from "@/features/auth/context/AuthContext";
+import { useChatUnreadTotal } from "@/features/chat/api/chat.api";
 import { useTheme } from "@/store/theme.context";
 import { useReviewQueue } from "@/features/admin/api/admin.api";
 import { initials } from "@/features/admin/components/AdminUi";
 import { cn } from "@/lib/utils";
 import { NotificationBell } from "@/features/notifications/components/NotificationBell";
-import { useChatUnread } from "@/features/chat/lib/chatStore";
 
 type NavItem = { label: string; href: string; icon: typeof Users; exact?: boolean; badge?: number };
 
@@ -26,7 +26,8 @@ export const AdminLayout = ({ children }: { children: ReactNode }) => {
   const [open, setOpen] = useState(false);
 
   const queue = useReviewQueue();
-  const chatUnread = useChatUnread("admin");
+  // Số tin chưa đọc trong các hội thoại hỗ trợ (RE.CHAT v1.3)
+  const chatUnread = useChatUnreadTotal(user?.id, true);
   const pendingReview = Object.values(queue).filter((q) => q.listing.approvalStatus === "PENDING_REVIEW").length;
 
   const groups: { title?: string; items: NavItem[] }[] = [

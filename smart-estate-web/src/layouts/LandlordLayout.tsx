@@ -5,11 +5,11 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Building2, Sun, Moon, Plus, LogOut, UserRound } from "lucide-react";
 import { useAuth } from "@/features/auth/context/AuthContext";
+import { useChatUnreadTotal } from "@/features/chat/api/chat.api";
 import { useTheme } from "@/store/theme.context";
 import { PostListingProvider, usePostListing } from "@/features/landlord/context/PostListingContext";
 import { cn } from "@/lib/utils";
 import { NotificationBell } from "@/features/notifications/components/NotificationBell";
-import { useChatUnread } from "@/features/chat/lib/chatStore";
 
 // Các khu quản lý của chủ trọ
 const NAV_ITEMS = [
@@ -55,11 +55,12 @@ export const LandlordLayout = ({ children }: { children: ReactNode }) => (
 const LandlordShell = ({ children }: { children: ReactNode }) => {
   const { openPostListing } = usePostListing();
   const { user, logout } = useAuth();
+  // Số tin chat chưa đọc (RE.CHAT v1.3), hiện ở mục "Tin nhắn"
+  const chatUnread = useChatUnreadTotal(user?.id);
   const { theme, toggleTheme } = useTheme();
   const pathname = usePathname();
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
-  const chatUnread = useChatUnread("member", user?.id);
 
   const isActive = (href: string, exact?: boolean) => (exact ? pathname === href : pathname.startsWith(href));
 

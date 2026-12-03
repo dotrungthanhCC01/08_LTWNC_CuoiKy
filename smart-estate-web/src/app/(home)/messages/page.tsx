@@ -1,5 +1,11 @@
-import { MemberChatPage } from "@/features/chat/pages/MemberChatPage";
+import { Suspense } from "react";
+import { ChatPage } from "@/features/chat/pages/ChatPage";
 
+// ChatPage đọc ?c= bằng useSearchParams → bọc Suspense (Next.js 16)
 export default function Page() {
-  return <MemberChatPage role="user" variant="home" />;
+  return (
+    <Suspense>
+      <ChatPage variant="user" />
+    </Suspense>
+  );
 }

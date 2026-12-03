@@ -26,13 +26,13 @@ import {
 } from "lucide-react";
 import { useTheme } from "@/store/theme.context";
 import { useAuth } from "@/features/auth/context/AuthContext";
+import { useChatUnreadTotal } from "@/features/chat/api/chat.api";
 import { authHref, useRequireAuth } from "@/features/auth/context/AuthPromptContext";
 import { useFavorites } from "@/features/favorites/context/FavoritesContext";
 import type { UserRole } from "@/features/auth/types/auth.types";
 import { cn } from "@/lib/utils";
 import { useNotifications, useNotificationSocket, type AppNotification } from "@/features/notifications/api/notifications.api";
 import { toast } from "@/lib/toast";
-import { useChatUnread } from "@/features/chat/lib/chatStore";
 import { useRefreshListingsOnDepositChange } from "@/features/deposits/lib/refreshListings";
 
 const ACCOUNT_HREF: Record<UserRole, string> = {
@@ -66,7 +66,8 @@ export const AppSidebar = ({ onToggleCollapse }: AppSidebarProps) => {
   useRefreshListingsOnDepositChange(user?.role === "user" ? myDeposits.data : undefined);
   const depositTodo = (myDeposits.data ?? []).filter((d) => d.allowedActions.length > 0 || d.status === "PENDING_PAYMENT").length;
   const { openAuthPrompt } = useRequireAuth();
-  const chatUnread = useChatUnread("member", user?.id);
+  // Số tin chat chưa đọc thật (RE.CHAT v1.3), hiện ở mục "Tin nhắn hỗ trợ"
+  const chatUnread = useChatUnreadTotal(user?.id);
   // Thông báo thật: số chưa đọc trên mục sidebar; tin mới đến qua WebSocket → toast
   const notifications = useNotifications(!!user);
   const notifUnread = (notifications.data ?? []).filter((n) => !n.readAt).length;
