@@ -24,5 +24,9 @@ interface ServiceSchemas {
 
 export type ApiService = keyof ServiceSchemas;
 
-/** Một DTO của BE theo tên service + tên schema; tên sai là lỗi biên dịch. */
+/**
+ * Một DTO của BE theo tên service + tên schema; tên sai là lỗi biên dịch.
+ * Khi viết DTO ở BE: trường `string | null` phải ghi `type: String` trong `@ApiProperty`, nếu không Swagger
+ * ghi thành "object" và kiểu sinh ra thành `Record<string, never>`.
+ */
 export type Dto<S extends ApiService, N extends keyof ServiceSchemas[S]> = ServiceSchemas[S][N];

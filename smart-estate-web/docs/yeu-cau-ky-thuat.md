@@ -13,7 +13,7 @@ Kiến trúc: **C — Next.js App Router + NestJS REST API, xác thực bằng J
 | Generic tự viết | `ApiEnvelope<T>` và `api.get<T>()` (`src/lib/axios.ts`), `Paginated<T>`, `Nullable<T>`, `ElementOf<T>` (`src/types/common.ts`), `useTablePaging<T>`, `useDebounce<T>`, `withRole<P>` |
 | Utility type | `Partial`, `Pick`, `Omit`, `Record`, `Exclude`, `NonNullable`, `ReturnType` (ví dụ `EditableProfile = Pick<AuthUser, …>`, `PERMISSIONS: Record<Role, …>`) |
 | Type guard | `isDefined`, `isOneOf` (`src/types/common.ts`), `isUserRole` (`src/lib/permissions.ts`), `(a): a is BeAmenity` (`features/properties/lib/filters.ts`) |
-| Kiểu dùng chung giữa các tầng | Kiểu BE (`BeListing`, `RentalDeposit`, …) khai báo một lần ở `features/*/api`, dùng chung cho tầng gọi API, hook React Query, store và component; `ApiEnvelope<T>` bám hợp đồng `{ data, meta }` của gateway |
+| Kiểu dùng chung giữa các tầng | **Sinh tự động từ BE, không viết tay.** DTO NestJS (decorator Swagger) → `openapi/<service>.json` → `npm run gen:api` (openapi-typescript) → `src/types/api/<service>.ts`. Các `features/*/api` khai kiểu bằng `Dto<"rental", "DepositDto">` (`src/types/api/index.ts`), rồi dùng chung cho tầng gọi API, hook React Query, store và component. BE đổi DTO → `npm run gen:api -- --sync` → `tsc` báo mọi chỗ web dùng sai. Kiểu sinh ra cũng bắt lệch giữa hai bên, ví dụ trường `string \| null` khai Swagger thiếu `type: String` thì ra `Record<string, never>` và web không biên dịch được. Giữa các service BE dùng `contracts/` (OpenAPI nội bộ + JSON Schema sự kiện, kiểm bằng `pnpm contracts:check`). `ApiEnvelope<T>` bám hợp đồng `{ data, meta }` của gateway |
 
 ## 2. Kiến trúc & pattern React
 

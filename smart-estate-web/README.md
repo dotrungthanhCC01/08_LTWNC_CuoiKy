@@ -58,6 +58,7 @@ src/
 | `npm run lint` | ESLint |
 | `npm test` | Chạy toàn bộ test (Vitest) |
 | `npm run test:coverage` | Test kèm báo cáo coverage (ngưỡng 50%, báo cáo HTML ở `coverage/`) |
+| `npm run gen:api` | Sinh lại kiểu TypeScript `src/types/api/*.ts` từ `openapi/*.json` (OpenAPI của BE). Thêm `-- --sync` để chép trước `openapi.json` mới nhất từ BE (chạy `pnpm openapi:export` ở từng service BE trước) |
 
 ## Tài khoản demo
 
