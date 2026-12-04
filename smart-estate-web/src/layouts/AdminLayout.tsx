@@ -3,7 +3,8 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LayoutDashboard, Users, ShieldCheck, FileCheck2, Wallet, MessageCircle, UserRound, LogOut, Sun, Moon, Menu, X, Building2, Wrench } from "lucide-react";
+import { LayoutDashboard, Users, ShieldCheck, FileCheck2, Wallet, MessageCircle, UserRound, LogOut, Sun, Moon, Menu, X, Wrench } from "lucide-react";
+import { BrandMark } from "@/components/common/BrandMark";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { useChatUnreadTotal } from "@/features/chat/api/chat.api";
 import { useTheme } from "@/store/theme.context";
@@ -62,9 +63,7 @@ export const AdminLayout = ({ children }: { children: ReactNode }) => {
   const sidebar = (
     <div className="flex h-full flex-col gap-6 p-4">
       <Link href="/admin" className="flex items-center gap-3 px-2 pt-2 no-underline" onClick={() => setOpen(false)}>
-        <span className="flex h-10 w-10 items-center justify-center rounded-full bg-primary text-primary-foreground">
-          <Building2 className="h-5 w-5" />
-        </span>
+        <BrandMark className="h-12" />
         <span className="leading-tight">
           <span className="block text-[16px] font-semibold tracking-tight text-foreground">Smart Estate</span>
           <span className="block text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">Quản trị</span>

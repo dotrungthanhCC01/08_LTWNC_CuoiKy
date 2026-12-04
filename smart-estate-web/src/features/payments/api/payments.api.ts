@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/axios";
 import type { Dto } from "@/types/api";
-import { LIVE, fetchAllPages, newIdempotencyKey } from "@/features/rental/api/rental.api";
+import { LIVE, fetchAllPages, newIdempotencyKey, type RentalDeposit } from "@/features/rental/api/rental.api";
 
 /**
  * Service payment của BE: giao dịch ví, rút tiền (chủ trọ), duyệt rút tiền / hoàn cọc (admin), ví trung gian.
@@ -127,11 +127,24 @@ export const useAdminRefunds = (enabled = true) =>
   });
 
 /**
- * Số việc admin cần làm ở "Quản lý đặt cọc" (số trên sidebar) — cùng cách đếm với tab trong trang:
- * yêu cầu hoàn chờ xử lý / chuyển lỗi + lệnh rút chờ chuyển. Tự tải lại mỗi phút.
+ * Số việc admin cần làm ở "Quản lý đặt cọc" (số trên sidebar) — cùng cách đếm với các tab trong trang:
+ * đơn chờ "Xác nhận đã nhận tiền" (nút HAND_OVER, tab Tất cả đơn cọc) + yêu cầu hoàn chờ xử lý / chuyển lỗi
+ * + lệnh rút chờ chuyển. Tự tải lại mỗi phút.
  */
 export const useAdminDepositTodoCount = (enabled = true) => {
   const poll = { ...LIVE, enabled, refetchInterval: 60_000 } as const;
+  // BE chỉ cho HAND_OVER khi đơn PAID / RELEASED mà admin chưa xác nhận tiền → chỉ hỏi 2 trạng thái này.
+  // Khóa bắt đầu bằng "rental": bàn giao xong (useDepositAction làm mới ["rental"]) thì số tự giảm
+  const handOver = useQuery({
+    ...poll,
+    queryKey: ["rental", "admin", "hand-over-todo"],
+    queryFn: async () => {
+      const lists = await Promise.all(
+        (["PAID", "RELEASED"] as const).map((status) => fetchAllPages<RentalDeposit>("/admin/deposits", { status })),
+      );
+      return lists.flat().filter((d) => d.allowedActions.includes("HAND_OVER")).length;
+    },
+  });
   const refunds = useQuery({
     ...poll,
     queryKey: paymentKeys.adminRefunds,
@@ -143,6 +156,7 @@ export const useAdminDepositTodoCount = (enabled = true) => {
     queryFn: async () => byNewest(await fetchAllPages<Withdrawal>("/admin/withdrawals")),
   });
   return (
+    (handOver.data ?? 0) +
     (refunds.data ?? []).filter((r) => r.status === "PENDING_ADMIN" || r.status === "FAILED").length +
     (withdrawals.data ?? []).filter((w) => w.status === "PENDING").length
   );

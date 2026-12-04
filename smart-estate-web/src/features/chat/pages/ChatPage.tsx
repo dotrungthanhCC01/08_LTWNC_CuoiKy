@@ -6,7 +6,9 @@ import { ArrowLeft, ArrowUp, CheckCheck, Headphones, Loader2, MessageSquare, Pho
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { PUBLIC_USER_ROLE_LABEL, usePublicUser, usePublicUsers, type PublicUser } from "@/features/user/api/public-user.api";
 import { useChatSocket, useTypingSender } from "@/features/chat/context/ChatSocketProvider";
+import { RefreshButton } from "@/components/common/RefreshButton";
 import {
+  chatKeys,
   useConversations,
   useMessages,
   useOpenConversation,
@@ -201,6 +203,8 @@ export const ChatPage = ({ variant }: { variant: ChatVariant }) => {
           <p className="mt-2 text-[13px] text-muted-foreground">{HEADER[variant].subtitle}</p>
         </div>
         <div className="flex items-center gap-2">
+          {/* Tin mới đến qua socket; nút này tải lại danh sách hội thoại + tin khi mất kết nối hoặc nghi lệch */}
+          <RefreshButton keys={[chatKeys.all]} className="h-10" />
           <span
             className="flex items-center gap-2 h-10 px-4 rounded-full bg-card text-[13px]"
             title={connected ? "Tin mới hiện ngay" : "Mất kết nối trực tiếp — tin vẫn được lưu, sẽ tải bù khi nối lại"}

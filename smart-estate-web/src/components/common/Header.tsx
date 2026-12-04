@@ -1,7 +1,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Building2, ArrowUpRight, Menu, X, Sun, Moon } from "lucide-react";
+import { ArrowUpRight, Menu, X, Sun, Moon } from "lucide-react";
+import { BrandMark } from "@/components/common/BrandMark";
 import { useTheme } from "@/store/theme.context";
 
 interface HeaderProps {
@@ -44,9 +45,7 @@ export const Header = ({ activeSection = "hero" }: HeaderProps) => {
         
         {/* Brand Logo */}
         <Link href="/" className="flex items-center gap-2.5 group">
-          <div className="w-8 h-8 rounded-full bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 flex items-center justify-center font-bold shadow-sm transition-transform group-hover:scale-105">
-            <Building2 className="w-4 h-4" />
-          </div>
+          <BrandMark className="h-10 transition-transform group-hover:scale-105" />
           <span className="font-extrabold text-lg tracking-tight text-zinc-900 dark:text-white">
             Smart<span className="text-zinc-500 font-medium">Estate</span>
           </span>

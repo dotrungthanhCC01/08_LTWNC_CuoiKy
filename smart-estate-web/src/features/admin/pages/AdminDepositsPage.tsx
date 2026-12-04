@@ -437,7 +437,13 @@ export const AdminDepositsPage = () => {
         value={tab}
         onChange={setTab}
         items={[
-          { key: "all", label: "Tất cả đơn cọc", count: deposits.data?.length },
+          {
+            key: "all",
+            label: "Tất cả đơn cọc",
+            count: deposits.data?.length,
+            // Đơn chờ "Xác nhận đã nhận tiền" — cùng điều kiện với số trên sidebar (useAdminDepositTodoCount)
+            todo: deposits.data?.filter((d) => d.allowedActions.includes("HAND_OVER")).length,
+          },
           { key: "refund", label: "Hoàn cọc", count: allRefunds.length, todo: openRefunds },
           { key: "withdraw", label: "Rút tiền", count: allWithdrawals.length, todo: openWithdrawals },
           { key: "wallet", label: "Ví & giao dịch" },

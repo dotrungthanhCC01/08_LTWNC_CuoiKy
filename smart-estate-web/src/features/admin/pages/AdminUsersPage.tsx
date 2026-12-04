@@ -7,6 +7,7 @@ import type { BackendUser } from "@/features/auth/api/auth.api";
 import type { AccountStatus } from "@/features/auth/types/auth.types";
 import { Avatar, Empty, PageHeader, Tabs, btnDanger, btnGhost, fmtDate, labelCls, panel } from "@/features/admin/components/AdminUi";
 import { Dialog } from "@/components/ui/dialog";
+import { RefreshButton } from "@/components/common/RefreshButton";
 import { getErrorMessage } from "@/lib/axios";
 import { toast, toastError } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -155,7 +156,11 @@ export const AdminUsersPage = () => {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Quản lý người dùng" desc="Khách thuê và chủ trọ đã đăng ký trên hệ thống" />
+      <PageHeader
+        title="Quản lý người dùng"
+        desc="Khách thuê và chủ trọ đã đăng ký trên hệ thống"
+        actions={<RefreshButton keys={[["admin", "users"]]} />}
+      />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[

@@ -1,8 +1,9 @@
 "use client";
 
+import { BrandMark } from "@/components/common/BrandMark";
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { Building2, ChevronLeft, ChevronRight, Quote, Moon, Sun } from "lucide-react";
+import { ChevronLeft, ChevronRight, Quote, Moon, Sun } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useTheme } from "../store/theme.context";
 
@@ -140,9 +141,7 @@ export const AuthLayout = ({ children }: { children: ReactNode }) => {
             href="/"
             className="absolute top-6 left-7 z-20 flex items-center gap-2.5 no-underline text-white group"
           >
-            <div className="w-9 h-9 rounded-[10px] bg-white/[0.18] dark:bg-black/40 border border-white/30 dark:border-white/20 backdrop-blur-md flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform shadow-lg">
-              <Building2 size={17} className="text-white" />
-            </div>
+            <BrandMark className="h-11 drop-shadow-lg group-hover:scale-105 transition-transform" />
             <span className="font-bold text-[14px] tracking-tight drop-shadow-md text-white">
               Smart Estate
             </span>

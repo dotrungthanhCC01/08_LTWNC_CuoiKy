@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Building2, ArrowUpRight, MapPin, Clock } from "lucide-react";
+import { ArrowUpRight, MapPin, Clock } from "lucide-react";
+import { BrandMark } from "@/components/common/BrandMark";
 
 export const Footer = () => {
   return (
@@ -13,9 +14,7 @@ export const Footer = () => {
               {/* Brand & Info */}
               <div className="space-y-4">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-full bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 flex items-center justify-center font-bold">
-                    <Building2 className="w-4 h-4" />
-                  </div>
+                  <BrandMark className="h-11" />
                   <span className="font-extrabold text-xl tracking-tight text-zinc-900 dark:text-white">
                     Smart<span className="text-zinc-500 font-medium">Estate</span>
                   </span>

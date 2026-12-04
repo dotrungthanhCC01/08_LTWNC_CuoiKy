@@ -16,7 +16,7 @@ export const metadata: Metadata = {
     "Smart Estate: tìm phòng trọ, căn hộ, nhà cho thuê và mua bán; đặt lịch xem nhà, đặt cọc an toàn qua ví trung gian, nhắn tin với chủ nhà.",
   applicationName: "Smart Estate",
   openGraph: { type: "website", locale: "vi_VN", siteName: "Smart Estate" },
-  icons: { icon: "/favicon.svg" },
+  // Favicon: src/app/icon.svg (quy ước của Next, link có mã băm nên trình duyệt không giữ favicon cũ trong cache)
 };
 
 export default function RootLayout({ children, seo }: { children: ReactNode; seo: ReactNode }) {

@@ -5,7 +5,7 @@ import type { Dto } from "@/types/api";
 /**
  * API BĐS (service listing của BE, qua gateway /api/v1/listings).
  * BE gọi một BĐS là `listing` = sản phẩm cho thuê (không phải bài blog).
- * Hiện chỉ khu chủ trọ dùng; các trang người dùng vẫn chạy dữ liệu giả.
+ * Khu chủ trọ và admin dùng trực tiếp; các trang người dùng đọc qua `features/properties/api` (đổi sang `Property`).
  */
 
 // ─── Kiểu dữ liệu BE (sinh từ OpenAPI của service listing, xem src/types/api) ─
@@ -75,7 +75,7 @@ export const MIN_RENT_PRICE_VND = 500_000;
 
 /**
  * Tin đăng đã đổi sang dạng giao diện chủ trọ dùng.
- * Kiểu riêng, KHÔNG phụ thuộc `Property` (dữ liệu giả) của các trang người dùng.
+ * Kiểu riêng, KHÔNG phụ thuộc `Property` (kiểu giao diện của các trang người dùng).
  */
 export interface ManagedProperty {
   id: string;

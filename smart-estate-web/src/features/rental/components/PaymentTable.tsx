@@ -54,6 +54,8 @@ import { ConfirmDialog } from "@/features/rental/components/RentalUi";
 import { cn } from "@/lib/utils";
 import { rememberCheckout } from "@/features/deposits/lib/pendingCheckout";
 import { useBankAccount } from "@/features/user/api/bank-account.api";
+import { EditBankAccountDialog } from "@/features/user/components/EditBankAccountDialog";
+import { useAuth } from "@/features/auth/context/AuthContext";
 import { RESTRICTED_HINT, useLandlordRestricted } from "@/features/maintenance/components/MaintenanceRestrictionBanner";
 import { useTablePaging } from "@/hooks/useTablePaging";
 
@@ -745,9 +747,16 @@ const Milestones = ({
   );
 };
 
+/** Hộp khai Tài khoản nhận tiền mở ngay tại chỗ (không rời trang đang xem đơn) */
+const BankDialog = ({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) => {
+  const { user } = useAuth();
+  return <EditBankAccountDialog open={open} onOpenChange={onOpenChange} current={null} suggestedHolder={user?.name ?? ""} />;
+};
+
 /** Nhắc người thuê khai Tài khoản nhận tiền: admin chuyển tiền hoàn về tài khoản này */
 const BankReminder = ({ compact = false, children }: { compact?: boolean; children?: ReactNode }) => {
   const bank = useBankAccount();
+  const [open, setOpen] = useState(false);
   if (!bank.isSuccess || bank.data) return null;
   return (
     <div
@@ -763,9 +772,14 @@ const BankReminder = ({ compact = false, children }: { compact?: boolean; childr
           </>
         )}
       </span>
-      <Link href="/account#bank-account" className="font-bold underline underline-offset-2 text-amber-900 dark:text-amber-200">
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="font-bold underline underline-offset-2 text-amber-900 dark:text-amber-200 cursor-pointer"
+      >
         Khai ngay
-      </Link>
+      </button>
+      <BankDialog open={open} onOpenChange={setOpen} />
     </div>
   );
 };
@@ -905,17 +919,16 @@ export const DepositTable = ({
   const bank = useBankAccount(role !== "admin");
   // Chưa khai tài khoản nhận tiền → người thuê không gửi được yêu cầu hoàn (admin không có nơi chuyển)
   const noBank = bank.isSuccess && !bank.data;
+  // "Khai ngay" mở hộp khai tài khoản ngay trên trang (trước đây cuộn tới / chuyển sang trang có #bank-account,
+  // người thuê bị đưa nhầm sang trang của chủ trọ)
+  const [bankOpen, setBankOpen] = useState(false);
   const warnNoBank = () =>
     toast.warning("Chưa khai tài khoản nhận tiền", {
-      description: "Khai tài khoản ngân hàng để admin chuyển tiền cọc về cho bạn, rồi bấm Yêu cầu rút tiền lại.",
-      action: {
-        label: "Khai ngay",
-        onClick: () => {
-          const el = document.getElementById("bank-account");
-          if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
-          else window.location.assign("/landlord/deposits#bank-account");
-        },
-      },
+      description:
+        role === "tenant"
+          ? "Khai tài khoản ngân hàng để admin chuyển tiền hoàn cọc về cho bạn, rồi gửi lại yêu cầu."
+          : "Khai tài khoản ngân hàng để admin chuyển tiền cọc về cho bạn, rồi bấm Yêu cầu rút tiền lại.",
+      action: { label: "Khai ngay", onClick: () => setBankOpen(true) },
     });
   /** Bấm Yêu cầu rút tiền: chưa khai tài khoản ngân hàng thì chỉ báo toast, không mở hộp xác nhận */
   const requestWithdraw = (d: RentalDeposit) => {
@@ -950,6 +963,7 @@ export const DepositTable = ({
 
   return (
     <div>
+      {role !== "admin" && <BankDialog open={bankOpen} onOpenChange={setBankOpen} />}
       {mode === "refund" && role === "tenant" && <BankReminder />}
 
       <Toolbar>

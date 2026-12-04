@@ -24,6 +24,7 @@ import {
   type Property,
 } from "@/features/properties/model";
 import { Button } from "@/components/ui/button";
+import { BrandMark } from "@/components/common/BrandMark";
 import { useFavorites } from "@/features/favorites/context/FavoritesContext";
 import { DepositButton } from "@/features/deposits/components/DepositButton";
 import { SaleCardFooter } from "@/features/properties/components/SaleCardFooter";
@@ -607,9 +608,7 @@ export const AppHomePage = () => {
       <footer id="contact" className="border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#0c0c0e] py-12 px-6 sm:px-10 lg:px-16">
         <div className="max-w-[1440px] mx-auto flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-zinc-900 dark:bg-white flex items-center justify-center">
-              <Building2 className="w-4.5 h-4.5 text-white dark:text-zinc-900" />
-            </div>
+            <BrandMark className="h-11" />
             <span className="font-extrabold text-[16px] text-zinc-900 dark:text-white">
               Smart<span className="font-light text-zinc-500">Estate</span>
             </span>
