@@ -2,7 +2,8 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { Building2, type LucideIcon } from "lucide-react";
+import { type LucideIcon } from "lucide-react";
+import { BrandMark } from "@/components/common/BrandMark";
 import type { UserRole } from "@/features/auth/types/auth.types";
 
 /** Thành phần dùng chung cho các trang /auth/* (cùng style với trang Đăng nhập / Đăng ký) */
@@ -39,9 +40,7 @@ export const AuthLogo = ({ center = false, className = "mb-6" }: { center?: bool
     href="/"
     className={`flex items-center gap-2.5 no-underline group ${center ? "self-center" : "self-start"} ${className}`}
   >
-    <div className="w-9 h-9 rounded-xl bg-zinc-900 dark:bg-white flex items-center justify-center shadow-md dark:shadow-[0_0_20px_rgba(255,255,255,0.25)] group-hover:scale-105 transition-all">
-      <Building2 size={18} className="text-white dark:text-zinc-950" />
-    </div>
+    <BrandMark className="h-11 group-hover:scale-105 transition-transform" />
     <span className="font-extrabold text-[1.15rem] text-zinc-900 dark:text-white tracking-tight">Smart Estate</span>
   </Link>
 );

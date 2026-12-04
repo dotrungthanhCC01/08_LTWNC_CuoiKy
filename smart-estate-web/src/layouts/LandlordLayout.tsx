@@ -3,7 +3,8 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Building2, Sun, Moon, Plus, LogOut, UserRound } from "lucide-react";
+import { Sun, Moon, Plus, LogOut, UserRound } from "lucide-react";
+import { BrandMark } from "@/components/common/BrandMark";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { useChatUnreadTotal } from "@/features/chat/api/chat.api";
 import { useMyMaintenance } from "@/features/maintenance/api/maintenance.api";
@@ -102,9 +103,7 @@ const LandlordShell = ({ children }: { children: ReactNode }) => {
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center gap-4">
           {/* Logo */}
           <Link href="/landlord" className="flex items-center gap-3 no-underline shrink-0">
-            <span className="w-11 h-11 rounded-full bg-secondary flex items-center justify-center">
-              <Building2 className="w-5 h-5 text-foreground" />
-            </span>
+            <BrandMark className="h-12" />
             <span className="hidden sm:block text-[18px] font-semibold tracking-tight text-foreground">
               Smart Estate
             </span>

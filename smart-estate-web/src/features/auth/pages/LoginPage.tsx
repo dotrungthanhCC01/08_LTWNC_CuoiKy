@@ -4,7 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { authHref, safeNextPath } from "@/features/auth/context/AuthPromptContext";
-import { Mail, Lock, Eye, EyeOff, Building2, Loader2, ShieldAlert } from "lucide-react";
+import { Mail, Lock, Eye, EyeOff, Loader2, ShieldAlert } from "lucide-react";
+import { BrandMark } from "@/components/common/BrandMark";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { AUTH_ERROR, authApi } from "@/features/auth/api/auth.api";
 import { GoogleLoginButton } from "@/features/auth/components/GoogleLoginButton";
@@ -67,9 +68,7 @@ export const LoginPage = () => {
     <div className="flex flex-col w-full">
       {/* ── Logo ── */}
       <Link href="/" className="flex items-center gap-2.5 mb-4 no-underline group">
-        <div className="w-9 h-9 rounded-xl bg-zinc-900 dark:bg-white flex items-center justify-center shadow-md dark:shadow-[0_0_20px_rgba(255,255,255,0.25)] group-hover:scale-105 transition-all">
-          <Building2 size={18} className="text-white dark:text-zinc-950" />
-        </div>
+        <BrandMark className="h-11 group-hover:scale-105 transition-transform" />
         <span className="font-extrabold text-[1.15rem] text-zinc-900 dark:text-white tracking-tight">
           Smart Estate
         </span>

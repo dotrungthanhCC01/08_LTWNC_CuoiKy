@@ -1,11 +1,11 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
+import { BrandMark } from "@/components/common/BrandMark";
 import { useLastListUrl } from "@/features/properties/lib/listReturn";
 import { hasDepositPageAction, useMyDeposits } from "@/features/rental/api/rental.api";
 import {
   Bell,
-  Building2,
   Home,
   ShoppingBag,
   KeyRound,
@@ -220,9 +220,7 @@ export const AppSidebar = ({ onToggleCollapse }: AppSidebarProps) => {
           href="/home"
           className={cn("flex items-center gap-2.5 group focus:outline-none", collapsed ? "justify-center" : "w-full")}
         >
-          <div className="w-9 h-9 rounded-2xl bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 flex items-center justify-center shrink-0 shadow-md group-hover:scale-105 transition-transform duration-200">
-            <Building2 className="w-4.5 h-4.5" />
-          </div>
+          <BrandMark className="h-11 group-hover:scale-105 transition-transform duration-200" />
           {!collapsed && (
             <div className="flex flex-col leading-none whitespace-nowrap overflow-hidden">
               <span className="font-extrabold text-[16px] tracking-tight text-zinc-900 dark:text-white">
