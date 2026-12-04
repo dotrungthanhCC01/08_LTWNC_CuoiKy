@@ -19,6 +19,7 @@ import {
   Info,
 } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
+import { RefreshButton } from "@/components/common/RefreshButton";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { PASSWORD_MAX, PHONE_RE, type BackendUser } from "@/features/auth/api/auth.api";
 import type { AccountStatus } from "@/features/auth/types/auth.types";
@@ -439,11 +440,14 @@ export const AdminStaffPage = () => {
         title="Quản lý nhân viên"
         desc="Quản trị viên có toàn quyền các mục nghiệp vụ; Super Admin được thêm, sửa, phân quyền, khóa và xóa nhân viên"
         actions={
-          canManageStaff ? (
-            <button type="button" onClick={() => setMode({ kind: "add" })} className={btnPrimary}>
-              <Plus className="h-4 w-4" /> Thêm nhân viên
-            </button>
-          ) : undefined
+          <>
+            <RefreshButton keys={[["admin", "users"]]} />
+            {canManageStaff && (
+              <button type="button" onClick={() => setMode({ kind: "add" })} className={btnPrimary}>
+                <Plus className="h-4 w-4" /> Thêm nhân viên
+              </button>
+            )}
+          </>
         }
       />
 
