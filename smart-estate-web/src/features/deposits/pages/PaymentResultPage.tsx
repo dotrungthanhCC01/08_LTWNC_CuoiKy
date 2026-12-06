@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { CheckCircle2, Clock3, CreditCard, Loader2, LockKeyhole, XCircle, Undo2 } from "lucide-react";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { authHref } from "@/features/auth/context/AuthPromptContext";
-import { useMyDeposits, type RentalDeposit } from "@/features/rental/api/rental.api";
+import { useCancelPendingDeposit, useMyDeposits, type RentalDeposit } from "@/features/rental/api/rental.api";
 import { readCheckout, rememberCheckout } from "@/features/deposits/lib/pendingCheckout";
 import { dt, vnd } from "@/features/rental/lib/labels";
+import { ApiError } from "@/lib/axios";
 import { cn } from "@/lib/utils";
 
 type Variant = "return" | "cancel";
@@ -31,6 +32,9 @@ const useNow = () => {
  * Trang payOS chuyển về sau khi thanh toán (/payment/return) hoặc khi bấm hủy (/payment/cancel).
  * Không tin tham số trên URL: trạng thái lấy từ BE (GET /deposits/mine, tự hỏi lại mỗi 5 giây khi còn chờ).
  * BE chỉ chuyển đơn sang PAID khi nhận webhook payOS hợp lệ.
+ *
+ * /payment/cancel: người thuê đã bấm Hủy trên payOS → tự gọi POST /deposits/:id/cancel MỘT lần cho đơn đang chờ,
+ * BE hủy link rồi nhả phòng ngay (không chờ hết 10 phút). BE chỉ hủy đơn của chính người đăng nhập.
  */
 export const PaymentResultPage = ({ variant }: { variant: Variant }) => {
   const { user } = useAuth();
@@ -38,6 +42,25 @@ export const PaymentResultPage = ({ variant }: { variant: Variant }) => {
   const remembered = useSyncExternalStore(noopSubscribe, readCheckout, () => null);
   const [openedAt] = useState(() => Date.now());
   const now = useNow();
+  const cancel = useCancelPendingDeposit();
+  const cancelTried = useRef<string | null>(null);
+
+  const list = deposits.data ?? [];
+  const recent = (d: RentalDeposit) => now - new Date(d.createdAt).getTime() < 60 * 60 * 1000;
+  const found =
+    (remembered && list.find((d) => d.id === remembered)) ||
+    list.find((d) => d.status === "PENDING_PAYMENT") ||
+    list.find(recent);
+  // Kết quả hủy có trước khi danh sách đơn kịp tải lại
+  const target = found && cancel.data?.id === found.id ? cancel.data : found;
+
+  const pendingId = variant === "cancel" && target?.status === "PENDING_PAYMENT" ? target.id : null;
+  const { mutate: cancelDeposit } = cancel;
+  useEffect(() => {
+    if (!pendingId || cancelTried.current === pendingId) return;
+    cancelTried.current = pendingId; // một lần cho mỗi đơn (StrictMode chạy effect hai lần)
+    cancelDeposit(pendingId);
+  }, [pendingId, cancelDeposit]);
 
   if (!user) {
     return (
@@ -50,13 +73,6 @@ export const PaymentResultPage = ({ variant }: { variant: Variant }) => {
       </Shell>
     );
   }
-
-  const list = deposits.data ?? [];
-  const recent = (d: RentalDeposit) => now - new Date(d.createdAt).getTime() < 60 * 60 * 1000;
-  const target =
-    (remembered && list.find((d) => d.id === remembered)) ||
-    list.find((d) => d.status === "PENDING_PAYMENT") ||
-    list.find(recent);
 
   if (deposits.isLoading) {
     return (
@@ -96,6 +112,25 @@ export const PaymentResultPage = ({ variant }: { variant: Variant }) => {
     );
   }
 
+  // Người thuê vừa bấm Hủy trên payOS: đơn đã hủy (hoặc vừa hết hạn cùng lúc) → phòng đã được trả lại
+  if (variant === "cancel" && (target.status === "CANCELLED" || target.status === "EXPIRED")) {
+    return (
+      <Shell>
+        <Icon tone="muted"><Undo2 className="w-6 h-6" /></Icon>
+        <Title>Đã hủy đặt cọc</Title>
+        <Desc>
+          Chưa có khoản tiền nào được ghi nhận. Phòng đã được trả lại để người khác có thể đặt. Nếu bạn bấm nhầm, hãy
+          đặt cọc lại khi phòng vẫn còn trống.
+        </Desc>
+        {summary}
+        <Actions>
+          <Primary href={`/properties/${target.listingId}`}>Đặt cọc lại</Primary>
+          <Secondary href="/payment">Trang Thanh toán</Secondary>
+        </Actions>
+      </Shell>
+    );
+  }
+
   if (target.status === "EXPIRED" || target.status === "CANCELLED") {
     return (
       <Shell>
@@ -122,23 +157,37 @@ export const PaymentResultPage = ({ variant }: { variant: Variant }) => {
   const slow = now - openedAt > SLOW_MS;
 
   if (variant === "cancel") {
+    // 409: tiền vừa về trước khi hủy kịp → danh sách đơn tự cập nhật sang "Thanh toán thành công"
+    const maybePaid = cancel.error instanceof ApiError && cancel.error.status === 409;
+    if (cancel.isError && !maybePaid) {
+      return (
+        <Shell>
+          <Icon tone="warning"><Clock3 className="w-6 h-6" /></Icon>
+          <Title>Chưa hủy được đặt cọc</Title>
+          <Desc>
+            Cổng thanh toán chưa phản hồi. Bạn có thể thử lại; nếu không, phòng sẽ tự được trả lại sau{" "}
+            <b className="tabular-nums">{mmss}</b>.
+          </Desc>
+          {summary}
+          <div className="mt-6 flex flex-wrap justify-center gap-2">
+            <button type="button" onClick={() => cancel.mutate(target.id)} className={cn(btn(true), "cursor-pointer")}>
+              Thử hủy lại
+            </button>
+            <Secondary href="/payment">Trang Thanh toán</Secondary>
+          </div>
+        </Shell>
+      );
+    }
     return (
       <Shell>
-        <Icon tone="warning"><Undo2 className="w-6 h-6" /></Icon>
-        <Title>Bạn đã rời trang thanh toán</Title>
+        <Icon tone="muted"><Loader2 className="w-6 h-6 animate-spin" /></Icon>
+        <Title>{maybePaid ? "Đang kiểm tra thanh toán…" : "Đang hủy đặt cọc…"}</Title>
         <Desc>
-          Chưa có khoản tiền nào được ghi nhận. Phòng vẫn được giữ cho bạn thêm <b className="tabular-nums">{mmss}</b>,
-          bạn có thể thanh toán lại trước khi hết giờ.
+          {maybePaid
+            ? "payOS báo đơn này đã được thanh toán. Trang sẽ tự cập nhật trong vài giây."
+            : "Hệ thống đang hủy link thanh toán và trả lại phòng."}
         </Desc>
         {summary}
-        <Actions>
-          {target.checkoutUrl && (
-            <Primary href={target.checkoutUrl} external onClick={() => rememberCheckout(target.id)}>
-              Thanh toán lại
-            </Primary>
-          )}
-          <Secondary href="/payment">Trang Thanh toán</Secondary>
-        </Actions>
       </Shell>
     );
   }
