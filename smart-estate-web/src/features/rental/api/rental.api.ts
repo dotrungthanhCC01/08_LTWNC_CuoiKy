@@ -157,6 +157,8 @@ const useDepositAction = (path: (id: string) => string, idempotent = false, meth
   });
 };
 
+/** Người thuê: hủy đơn đang chờ thanh toán (bấm Hủy trên trang payOS) → BE hủy link, nhả phòng ngay */
+export const useCancelPendingDeposit = () => useDepositAction((id) => `/deposits/${id}/cancel`);
 /** Người thuê: đã nhận phòng → giải ngân cho chủ trọ */
 export const useConfirmMoveIn = () => useDepositAction((id) => `/deposits/${id}/confirm-move-in`);
 /** Người thuê: yêu cầu hoàn 70% trong 48 giờ */
