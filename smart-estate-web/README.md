@@ -2,7 +2,7 @@
 
 Frontend web của hệ thống thuê / mua bán bất động sản Smart Estate (đồ án Lập trình Web nâng cao).
 Kiến trúc **C — Next.js App Router + NestJS REST API**: web này chỉ là FE, mọi dữ liệu lấy từ API Gateway của
-backend `BE/Realestate_Microservice` (cổng 8080).
+backend NestJS ở repo riêng [hoanglv25/Realestate_Microservice](https://github.com/hoanglv25/Realestate_Microservice) (cổng 8080).
 
 ## Công nghệ
 
@@ -40,19 +40,27 @@ Cần: Node.js 22+, npm, pnpm ≥ 10 (`corepack enable`), Docker Desktop, Git.
 
 ### 0. Lấy mã nguồn
 
+Web (repo này) và backend là hai repo riêng, clone cạnh nhau trong cùng một thư mục:
+
+```text
+LTWNC/
+├── 08_LTWNC_CuoiKy/            # repo này: web Next.js
+└── Realestate_Microservice/    # repo backend NestJS
+```
+
 ```powershell
-git clone https://github.com/dotrungthanhCC01/real-estate.git ltwnc
-cd ltwnc          # các lệnh bên dưới chạy từ thư mục gốc này
+mkdir LTWNC; cd LTWNC
+git clone https://github.com/dotrungthanhCC01/08_LTWNC_CuoiKy.git
+git clone -b develop https://github.com/hoanglv25/Realestate_Microservice
 ```
 
 ### 1. Backend (repo riêng)
 
 Backend NestJS nằm ở repo riêng [hoanglv25/Realestate_Microservice](https://github.com/hoanglv25/Realestate_Microservice)
-(nhánh `develop`), clone vào `BE/Realestate_Microservice` bên cạnh thư mục web (chạy từ thư mục gốc `ltwnc`):
+(nhánh `develop`), đã clone ở bước 0:
 
 ```powershell
-git clone -b develop https://github.com/hoanglv25/Realestate_Microservice BE/Realestate_Microservice
-cd BE/Realestate_Microservice
+cd Realestate_Microservice
 pnpm install
 Copy-Item .env.example .env      # điền khóa thật nếu cần: R2 (S3_*), SMTP, payOS, Google
 pnpm keys:generate               # sinh cặp khóa JWT vào secrets/
@@ -62,7 +70,7 @@ curl http://127.0.0.1:8080/health
 
 ### 2. Dữ liệu mẫu (seed)
 
-Chạy ở `BE/Realestate_Microservice` sau khi các container đã lên. Mật khẩu do người chạy đặt qua biến môi trường,
+Chạy ở thư mục `Realestate_Microservice` sau khi các container đã lên. Mật khẩu do người chạy đặt qua biến môi trường,
 không ghi vào file:
 
 ```powershell
@@ -80,7 +88,7 @@ Các script chạy lại nhiều lần vẫn an toàn (id cố định, không t
 ### 3. Web
 
 ```bash
-cd smart-estate-web            # từ thư mục gốc ltwnc
+cd ../08_LTWNC_CuoiKy          # từ thư mục backend sang thư mục web
 cp .env.example .env.local     # mặc định đã trỏ tới http://localhost:8080/api/v1
 npm install
 npm run dev                    # http://localhost:3000
