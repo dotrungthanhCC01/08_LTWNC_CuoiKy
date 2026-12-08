@@ -5,7 +5,8 @@
  *   npm run gen:api            sinh lại src/types/api/<service>.ts từ openapi/<service>.json
  *   npm run gen:api -- --sync  chép trước openapi.json mới nhất từ BE (`pnpm openapi:export` ở từng service)
  *
- * Thư mục BE mặc định ../BE/Realestate_Microservice, đổi bằng biến BE_DIR.
+ * Thư mục BE: biến BE_DIR, nếu không có thì tìm ../Realestate_Microservice (clone cạnh repo web)
+ * rồi ../BE/Realestate_Microservice (bố cục repo gộp cũ).
  * openapi-typescript gọi qua npx (ghim phiên bản) vì nó chỉ nhận TypeScript 5, web dùng TypeScript 6;
  * file sinh ra được commit nên build và test không cần công cụ này.
  */
@@ -18,7 +19,10 @@ const GENERATOR = "openapi-typescript@7.13.0";
 const root = resolve(import.meta.dirname, "..");
 
 if (process.argv.includes("--sync")) {
-  const beDir = resolve(root, process.env.BE_DIR ?? "../BE/Realestate_Microservice");
+  const beDir = process.env.BE_DIR
+    ? resolve(root, process.env.BE_DIR)
+    : ["../Realestate_Microservice", "../BE/Realestate_Microservice"].map((d) => resolve(root, d)).find(existsSync) ??
+      resolve(root, "../Realestate_Microservice");
   for (const s of SERVICES) {
     const src = resolve(beDir, "services", s, "openapi.json");
     if (!existsSync(src)) {
