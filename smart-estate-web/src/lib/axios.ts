@@ -1,7 +1,7 @@
 import axios, { AxiosError, type AxiosRequestConfig, type InternalAxiosRequestConfig } from "axios";
 
 /**
- * Client gọi backend qua API Gateway (BE/Realestate_Microservice, cổng 8080).
+ * Client gọi backend qua API Gateway (Realestate_Microservice, cổng 8080).
  * Mọi response thành công có dạng { data, meta }; lỗi có dạng { error: { code, message, details? }, meta }.
  */
 export const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api/v1";
