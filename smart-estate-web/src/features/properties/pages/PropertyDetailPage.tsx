@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useRequireAuth } from "@/features/auth/context/AuthPromptContext";
@@ -28,7 +28,6 @@ import {
   ShieldCheck,
   Wifi,
   Eye,
-  X,
   Dumbbell,
   Waves,
   Armchair,
@@ -47,7 +46,7 @@ import { listLabel, useLastListUrl } from "@/features/properties/lib/listReturn"
 import { pricePerM2Label } from "@/features/properties/api/properties.api";
 import { Button } from "@/components/ui/button";
 import { useMutation } from "@tanstack/react-query";
-import { Loader2, AlertCircle, UserRound, ChevronLeft, ChevronRight } from "lucide-react";
+import { Loader2, AlertCircle, UserRound } from "lucide-react";
 import { AMENITY_LABEL, BE_AMENITIES, isListingId, type BeAmenity } from "@/features/listings/api/listings.api";
 import {
   AirVent,
@@ -78,6 +77,7 @@ import { BE_STATUS_BADGE, imgFallback, useBeProperty } from "@/features/properti
 import { api, getErrorMessage } from "@/lib/axios";
 import type { Dto } from "@/types/api";
 import { toast, toastError } from "@/lib/toast";
+import { ImageLightbox } from "@/components/common/ImageLightbox";
 
 // Fix Leaflet marker icons in Vite
 delete (L.Icon.Default.prototype as unknown as { _getIconUrl?: unknown })._getIconUrl;
@@ -157,29 +157,6 @@ export const PropertyDetailPage = () => {
 
   // Lightbox: danh sách ảnh đang xem + vị trí hiện tại (có nút chuyển ảnh)
   const [lightbox, setLightbox] = useState<{ images: { url: string; title: string }[]; index: number } | null>(null);
-  const closeLightbox = () => setLightbox(null);
-  const stepLightbox = (delta: number) =>
-    setLightbox((lb) => (lb ? { ...lb, index: (lb.index + delta + lb.images.length) % lb.images.length } : lb));
-
-  // Phím ← → để chuyển ảnh, Esc để đóng
-  const lightboxActive = lightbox !== null;
-  useEffect(() => {
-    if (!lightboxActive) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setLightbox(null);
-      else if (e.key === "ArrowRight")
-        setLightbox((lb) => (lb ? { ...lb, index: (lb.index + 1) % lb.images.length } : lb));
-      else if (e.key === "ArrowLeft")
-        setLightbox((lb) => (lb ? { ...lb, index: (lb.index - 1 + lb.images.length) % lb.images.length } : lb));
-    };
-    window.addEventListener("keydown", onKey);
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [lightboxActive]);
 
   // Mortgage Calculator State
   const [loanYears, setLoanYears] = useState(15);
@@ -882,110 +859,14 @@ export const PropertyDetailPage = () => {
 
       </div>
 
-      {/* ══════════════════════════════════════════════════════════
-          IMAGE LIGHTBOX MODAL
-      ══════════════════════════════════════════════════════════ */}
-      {lightbox && (() => {
-        const current = lightbox.images[lightbox.index];
-        const total = lightbox.images.length;
-        const multi = total > 1;
-        return (
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Xem ảnh"
-            onClick={closeLightbox}
-            className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-zinc-950/95 backdrop-blur-xl text-white animate-in fade-in duration-200"
-          >
-            {/* Thanh trên: bộ đếm · tiêu đề · đóng */}
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="flex items-center justify-between gap-4 px-4 sm:px-8 py-4"
-            >
-              <span className="min-w-16 text-[13px] font-semibold text-white/70 tabular-nums">
-                {multi ? `${lightbox.index + 1} / ${total}` : ""}
-              </span>
-              <p className="flex-1 truncate text-center text-[14px] font-semibold text-white/90">{current.title}</p>
-              <div className="min-w-16 flex justify-end">
-                <button
-                  onClick={closeLightbox}
-                  aria-label="Đóng"
-                  className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-
-            {/* Ảnh chính + nút chuyển hai bên (nằm trong lưới nên không bao giờ bị tràn khỏi màn hình) */}
-            <div className="flex-1 min-h-0 w-full grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 sm:gap-6 px-3 sm:px-8">
-              {multi ? (
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    stepLightbox(-1);
-                  }}
-                  aria-label="Ảnh trước"
-                  className="w-12 h-12 rounded-full bg-white/10 hover:bg-white hover:text-zinc-900 border border-white/15 flex items-center justify-center transition-all"
-                >
-                  <ChevronLeft className="w-6 h-6" />
-                </button>
-              ) : (
-                <span />
-              )}
-              <div className="h-full min-h-0 min-w-0 flex items-center justify-center">
-                <img
-                  key={current.url}
-                  onClick={(e) => e.stopPropagation()}
-                  onError={imgFallback}
-                  src={current.url}
-                  alt={current.title}
-                  className="max-w-full max-h-full object-contain rounded-xl shadow-2xl animate-in fade-in zoom-in-95 duration-300"
-                />
-              </div>
-              {multi ? (
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    stepLightbox(1);
-                  }}
-                  aria-label="Ảnh sau"
-                  className="w-12 h-12 rounded-full bg-white/10 hover:bg-white hover:text-zinc-900 border border-white/15 flex items-center justify-center transition-all"
-                >
-                  <ChevronRight className="w-6 h-6" />
-                </button>
-              ) : (
-                <span />
-              )}
-            </div>
-
-            {/* Dải ảnh nhỏ — có khoảng đệm để viền ảnh đang chọn không bị cắt */}
-            {multi ? (
-              <div onClick={(e) => e.stopPropagation()} className="w-full px-4 pt-4 pb-3">
-                <div className="mx-auto flex w-fit max-w-full gap-2.5 overflow-x-auto p-1.5">
-                  {lightbox.images.map((img, i) => (
-                    <button
-                      key={i}
-                      onClick={() => setLightbox({ ...lightbox, index: i })}
-                      aria-label={`Ảnh ${i + 1}`}
-                      className={`shrink-0 w-20 h-14 sm:w-24 sm:h-16 rounded-xl overflow-hidden border-2 transition-all ${
-                        i === lightbox.index
-                          ? "border-white opacity-100 scale-105"
-                          : "border-transparent opacity-45 hover:opacity-85"
-                      }`}
-                    >
-                      <img onError={imgFallback} src={img.url} alt="" className="w-full h-full object-cover" />
-                    </button>
-                  ))}
-                </div>
-                <p className="mt-1.5 text-center text-[11.5px] text-white/40">Dùng phím ← → để chuyển ảnh · Esc để đóng</p>
-              </div>
-            ) : (
-              <div className="h-6" />
-            )}
-          </div>
-        );
-      })()}
+      {lightbox && (
+        <ImageLightbox
+          images={lightbox.images}
+          index={lightbox.index}
+          onIndexChange={(index) => setLightbox({ ...lightbox, index })}
+          onClose={() => setLightbox(null)}
+        />
+      )}
     </div>
   );
 };

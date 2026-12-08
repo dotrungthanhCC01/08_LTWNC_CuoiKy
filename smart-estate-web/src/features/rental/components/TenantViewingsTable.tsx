@@ -15,6 +15,7 @@ import {
 import { imgFallback, useBeProperty } from "@/features/properties/api/properties.api";
 import { LISTING_PLACEHOLDER } from "@/features/listings/api/listings.api";
 import { ConfirmDialog } from "@/features/rental/components/RentalUi";
+import { ImageLightbox } from "@/components/common/ImageLightbox";
 
 /**
  * Lịch hẹn xem nhà của người thuê — giữ nguyên giao diện bảng, bộ lọc, hàng mở rộng, phân trang.
@@ -97,6 +98,11 @@ const ViewingDetail = ({
   const property = listing.data;
   // Chỉ ảnh thật của tin; tin chưa có ảnh thì không hiện dải ảnh (ảnh placeholder kéo giãn bị vỡ)
   const gallery = (property?.images ?? []).filter((u) => u !== LISTING_PLACEHOLDER).slice(0, 4);
+  // Bấm ảnh thì mở trình xem ảnh ngay tại chỗ (xem được toàn bộ ảnh của tin), không chuyển sang trang chi tiết
+  const [viewer, setViewer] = useState<number | null>(null);
+  const allImages = (property?.images ?? [])
+    .filter((u) => u !== LISTING_PLACEHOLDER)
+    .map((url, i) => ({ url, title: `${v.listingTitle} · ảnh ${i + 1}` }));
 
   const canCancel = v.status === "REQUESTED" || v.status === "CONFIRMED";
 
@@ -177,10 +183,12 @@ const ViewingDetail = ({
           // Mỗi ảnh chiếm 1/4 khung: tin ít ảnh không bị kéo giãn hết chiều ngang rồi cắt mất phần lớn
           <div className="flex h-40 sm:h-44 gap-1" style={{ width: `${gallery.length * 25}%` }}>
             {gallery.map((src, i) => (
-              <Link
+              <button
+                type="button"
                 key={i}
-                href={`/properties/${v.listingId}`}
-                className={`group relative flex-1 hover:flex-[2.2] overflow-hidden bg-zinc-100 dark:bg-zinc-800 transition-[flex-grow] duration-500 ease-out ${
+                onClick={() => setViewer(i)}
+                aria-label={`Xem ảnh ${i + 1}`}
+                className={`group relative flex-1 cursor-zoom-in hover:flex-[2.2] overflow-hidden bg-zinc-100 dark:bg-zinc-800 transition-[flex-grow] duration-500 ease-out ${
                   i === 0 ? "rounded-l-xl" : ""
                 } ${i === gallery.length - 1 ? "rounded-r-xl" : ""}`}
               >
@@ -190,10 +198,14 @@ const ViewingDetail = ({
                   alt={`${v.listingTitle} ${i + 1}`}
                   className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
                 />
-              </Link>
+              </button>
             ))}
           </div>
         )
+      )}
+
+      {viewer !== null && (
+        <ImageLightbox images={allImages} index={viewer} onIndexChange={setViewer} onClose={() => setViewer(null)} />
       )}
     </div>
   );
