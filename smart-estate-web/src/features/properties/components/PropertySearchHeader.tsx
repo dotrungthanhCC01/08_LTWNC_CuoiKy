@@ -15,7 +15,7 @@ export const PropertySearchHeader = ({
 }: PropertySearchHeaderProps) => {
 
   return (
-    <header className="sticky top-2 z-40 w-full mb-3 animate-in slide-in-from-top-4 duration-500">
+    <header className="sticky top-16 lg:top-2 z-30 w-full mb-3 animate-in slide-in-from-top-4 duration-500">
       <div className="w-full max-w-5xl mx-auto px-4 py-2 bg-white/90 dark:bg-[#141417]/90 backdrop-blur-2xl border border-white/80 dark:border-zinc-800/80 rounded-full shadow-[0_12px_40px_rgba(0,0,0,0.08)] dark:shadow-[0_12px_40px_rgba(0,0,0,0.45)] flex items-center justify-between gap-3 transition-all duration-300">
         
         {/* Search Input Section */}

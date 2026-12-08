@@ -261,7 +261,7 @@ const PropertyListCard = memo(function PropertyListCard({
       <div className="p-5 flex flex-col justify-between flex-1 gap-2">
         <div>
           <div className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-2 text-[20px] font-black text-zinc-900 dark:text-white whitespace-nowrap">
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0 text-[18px] sm:text-[20px] font-black text-zinc-900 dark:text-white whitespace-nowrap">
               {property.priceDisplay}
               <span className={typeTagCls}>{typeLabel(property)}</span>
             </span>
@@ -371,6 +371,8 @@ export const PropertyListPage = () => {
   const currentPage = Math.max(1, Number(searchParams.get("page")) || 1);
   const itemsPerPage = 6;
   const cardsScrollRef = useRef<HTMLDivElement>(null);
+  // < lg: hàng thẻ vuốt ngang dưới bản đồ
+  const carouselRef = useRef<HTMLDivElement>(null);
 
   const handlePageChange = (page: number) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -379,6 +381,8 @@ export const PropertyListPage = () => {
     const query = params.toString();
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
     cardsScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+    // < lg: thẻ nằm trên một hàng vuốt ngang → về thẻ đầu
+    carouselRef.current?.scrollTo({ left: 0, behavior: "smooth" });
   };
 
   // Ghi nhớ URL danh sách hiện tại cho nút quay lại ở trang chi tiết
@@ -444,6 +448,24 @@ export const PropertyListPage = () => {
     return filteredProperties.slice(start, start + itemsPerPage);
   }, [filteredProperties, currentPage]);
 
+  // < lg: bản đồ ở trên, thẻ vuốt ngang ở dưới. Vuốt tới thẻ nào thì sáng ghim của thẻ đó trên bản đồ…
+  const onCarouselScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    if (viewMode !== "grid" || window.matchMedia("(min-width: 1024px)").matches) return;
+    const el = e.currentTarget;
+    const first = el.firstElementChild as HTMLElement | null;
+    if (!first) return;
+    const step = first.offsetWidth + 14; // 14px = gap-3.5
+    const p = paginatedProperties[Math.round(el.scrollLeft / step)];
+    if (p && p.id !== hoveredPropertyId) setHoveredPropertyId(p.id);
+  };
+  // …và bấm ghim trên bản đồ thì cuộn hàng thẻ tới đúng tin đó
+  const selectFromMap = (id: string | null) => {
+    setHoveredPropertyId(id);
+    const i = id ? paginatedProperties.findIndex((p) => p.id === id) : -1;
+    const card = i >= 0 ? (carouselRef.current?.children[i] as HTMLElement | undefined) : undefined;
+    card?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+  };
+
   const activeTagsSummary = useMemo(() => {
     const list: string[] = [];
     if (cityName) list.push(cityName);
@@ -470,7 +492,8 @@ export const PropertyListPage = () => {
   ];
 
   return (
-    <div className="w-full flex flex-col" style={{ height: "calc(100dvh - 32px)" }}>
+    // lg+: cao đúng một màn hình, chỉ vùng thẻ cuộn (bản đồ ghim bên phải). < lg: bản đồ trên, hàng thẻ vuốt ngang dưới.
+    <div className="w-full flex flex-col lg:h-[calc(100dvh-32px)]">
       {/* ── Sticky Search Header ── */}
       <PropertySearchHeader
         keyword={filters.keyword}
@@ -497,7 +520,7 @@ export const PropertyListPage = () => {
                 </h1>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <div className="flex items-center p-1 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/60 dark:border-zinc-700/60">
                   <button
                     onClick={() => setViewMode("grid")}
@@ -539,10 +562,21 @@ export const PropertyListPage = () => {
             )}
           </div>
 
-          {/* ② Cards area — only this zone scrolls */}
+          {/* Bản đồ cho < lg: luôn hiện phía trên hàng thẻ (lg+ dùng bản đồ ghim ở cột phải) */}
+          <div className="lg:hidden mt-3 h-[42dvh] min-h-64">
+            <PropertyMap
+              properties={filteredProperties}
+              selectedCity={cityName}
+              selectedDistrict={districtName}
+              hoveredPropertyId={hoveredPropertyId}
+              onSelectProperty={selectFromMap}
+            />
+          </div>
+
+          {/* ② Cards area — lg+: chỉ vùng này cuộn dọc */}
           <div
             ref={cardsScrollRef}
-            className="flex-1 min-h-0 overflow-y-auto [&::-webkit-scrollbar]:hidden"
+            className="lg:flex-1 lg:min-h-0 lg:overflow-y-auto [&::-webkit-scrollbar]:hidden"
             style={{ scrollbarWidth: "none" } as React.CSSProperties}
           >
             {listingsQuery.isLoading ? (
@@ -566,11 +600,17 @@ export const PropertyListPage = () => {
                 <Button onClick={resetFilters} className="rounded-full px-6 font-bold">Xóa tất cả điều kiện lọc</Button>
               </div>
             ) : (
-              <div className={`grid gap-3.5 p-2.5 pt-6 pb-6 ${viewMode === "grid" ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1"}`}>
-                {paginatedProperties.map((property) =>
-                  viewMode === "grid" ? (
+              <div
+                ref={carouselRef}
+                onScroll={onCarouselScroll}
+                className={`grid gap-3.5 p-2.5 pt-6 pb-6 max-lg:pt-4 max-lg:pb-3 [&::-webkit-scrollbar]:hidden ${viewMode === "grid" ? "grid-cols-1 sm:grid-cols-2 max-lg:flex max-lg:overflow-x-auto max-lg:snap-x max-lg:snap-mandatory" : "grid-cols-1"}`}
+              >
+                {paginatedProperties.map((property) => (
+                  // < lg, chế độ lưới: mỗi thẻ rộng 85% (điện thoại) / 46% (máy tính bảng), hít vào giữa khi vuốt ngang.
+                  // Chế độ danh sách: thẻ chiếm hết bề ngang, xếp dọc dưới bản đồ.
+                  <div key={property.id} className={viewMode === "grid" ? "max-lg:shrink-0 max-lg:w-[85%] sm:max-lg:w-[46%] max-lg:snap-center" : undefined}>
+                  {viewMode === "grid" ? (
                     <PropertyGridCard
-                      key={property.id}
                       property={property}
                       isHovered={hoveredPropertyId === property.id}
                       onHover={setHoveredPropertyId}
@@ -579,15 +619,15 @@ export const PropertyListPage = () => {
                     />
                   ) : (
                     <PropertyListCard
-                      key={property.id}
                       property={property}
                       isHovered={hoveredPropertyId === property.id}
                       onHover={setHoveredPropertyId}
                       isComparing={compareIds.includes(property.id)}
                       onToggleCompare={handleToggleCompare}
                     />
-                  )
-                )}
+                  )}
+                  </div>
+                ))}
               </div>
             )}
           </div>
@@ -616,11 +656,12 @@ export const PropertyListPage = () => {
                   >
                     <ChevronLeft className="w-4 h-4" />
                   </button>
+                  {/* Điện thoại: chỉ giữ nút trước/sau, số trang đã hiện bên trái */}
                   {Array.from({ length: totalPages }, (_, i) => i + 1).map((pg) => (
                     <button
                       key={pg}
                       onClick={() => handlePageChange(pg)}
-                      className={`w-8 h-8 rounded-xl text-[12.5px] font-bold transition-all ${
+                      className={`hidden sm:block w-8 h-8 rounded-xl text-[12.5px] font-bold transition-all ${
                         currentPage === pg
                           ? "bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 shadow-md scale-105"
                           : "border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"

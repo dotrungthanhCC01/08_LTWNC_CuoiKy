@@ -257,8 +257,8 @@ export const PropertyDetailPage = () => {
     <div className="min-h-screen bg-[#F9F8F6] dark:bg-[#0c0c0e] text-zinc-900 dark:text-zinc-100 pt-2 pb-24">
 
       {/* ── Top Breadcrumbs Bar ── */}
-      <div className="bg-white/90 dark:bg-[#151518]/90 backdrop-blur-md border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl px-6 py-3 sticky top-2 z-30 shadow-xs mb-4">
-        <div className="max-w-[1440px] mx-auto flex items-center justify-between">
+      <div className="bg-white/90 dark:bg-[#151518]/90 backdrop-blur-md border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl px-4 sm:px-6 py-3 sticky top-16 lg:top-2 z-30 shadow-xs mb-4">
+        <div className="max-w-[1440px] mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-[13px] text-zinc-400 min-w-0">
             <button
               type="button"
@@ -268,20 +268,20 @@ export const PropertyDetailPage = () => {
               <ArrowLeft className="w-4 h-4" />
               Quay lại
             </button>
-            <span>/</span>
+            <span className="hidden sm:inline">/</span>
             <Link
               href={listHref}
-              className="hover:text-zinc-900 dark:hover:text-white transition-colors font-medium shrink-0"
+              className="hidden sm:inline hover:text-zinc-900 dark:hover:text-white transition-colors font-medium shrink-0"
             >
               {listLabel(listHref)}
             </Link>
-            <span>/</span>
-            <span className="text-zinc-700 dark:text-zinc-200 font-semibold truncate max-w-[240px] sm:max-w-md">
+            <span className="hidden sm:inline">/</span>
+            <span className="hidden sm:inline text-zinc-700 dark:text-zinc-200 font-semibold truncate max-w-[240px] sm:max-w-md">
               {property.title}
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               onClick={() => toggleFavorite(id)}
               aria-label={liked ? "Bỏ lưu" : "Lưu BĐS"}
@@ -294,10 +294,18 @@ export const PropertyDetailPage = () => {
               <Heart className={`w-4.5 h-4.5 ${liked ? "fill-rose-500" : ""}`} />
             </button>
             <button
-              onClick={() => {
-                if (navigator.clipboard) {
-                  navigator.clipboard.writeText(window.location.href);
-                  alert("Đã sao chép liên kết BĐS!");
+              onClick={async () => {
+                const url = window.location.href;
+                // Điện thoại: mở bảng chia sẻ của hệ thống; không có thì sao chép liên kết
+                if (navigator.share) {
+                  try { await navigator.share({ title: document.title, url }); } catch { /* người dùng đóng bảng chia sẻ */ }
+                  return;
+                }
+                try {
+                  await navigator.clipboard.writeText(url);
+                  toast.success("Đã sao chép liên kết BĐS");
+                } catch {
+                  toast.error("Không sao chép được, hãy copy địa chỉ trên thanh trình duyệt");
                 }
               }}
               className="w-9 h-9 rounded-full border border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:text-zinc-900 dark:hover:text-white flex items-center justify-center transition-all"
@@ -309,7 +317,7 @@ export const PropertyDetailPage = () => {
         </div>
       </div>
 
-      <div className="max-w-[1440px] mx-auto px-6 sm:px-10 pt-6">
+      <div className="max-w-[1440px] mx-auto px-0 sm:px-6 md:px-10 pt-2 sm:pt-6">
 
         {/* ══════════════════════════════════════════════════════════
             GRID GALLERY (Airbnb / Booking Professional Style - Sắc nét & Bao quát)
@@ -384,7 +392,7 @@ export const PropertyDetailPage = () => {
         {/* ══════════════════════════════════════════════════════════
             MAIN CONTENT AREA
         ══════════════════════════════════════════════════════════ */}
-        <div className="flex flex-col lg:flex-row gap-10 items-start">
+        <div className="flex flex-col lg:flex-row gap-6 lg:gap-10 items-start">
 
           {/* ── Left Column ── */}
           <div className="flex-1 min-w-0 flex flex-col gap-8">
@@ -631,7 +639,7 @@ export const PropertyDetailPage = () => {
           </div>
 
           {/* ── Right Column: Brief Information Box ── */}
-          <div className="w-full lg:w-[360px] shrink-0 sticky top-[138px]">
+          <div className="w-full lg:w-[360px] shrink-0 lg:sticky lg:top-[138px]">
             <div className="bg-white dark:bg-[#151518] rounded-3xl p-6 border border-zinc-200/80 dark:border-zinc-800/80 shadow-xl flex flex-col gap-5">
 
               {/* Brief Information Header */}

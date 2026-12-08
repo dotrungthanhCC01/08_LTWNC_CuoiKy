@@ -171,7 +171,7 @@ export const PropertyComparePage = () => {
   const bestArea = Math.max(...properties.map((p) => p.area));
   const bestRating = Math.max(...properties.map((p) => p.rating ?? 0));
 
-  const colClass = properties.length === 2 ? "grid-cols-2" : "grid-cols-3";
+  const colClass = properties.length === 2 ? "md:grid-cols-2" : "md:grid-cols-3";
 
   return (
     <div className="w-full pb-16 space-y-5">
@@ -196,11 +196,12 @@ export const PropertyComparePage = () => {
       </div>
 
       {/* ── Summary Cards ── */}
-      <div className={`grid ${colClass} gap-4`}>
+      {/* Điện thoại: thẻ vuốt ngang; từ md: lưới 2–3 cột */}
+      <div className={`flex overflow-x-auto snap-x snap-mandatory [&::-webkit-scrollbar]:hidden gap-3 md:gap-4 md:grid md:overflow-visible ${colClass}`}>
         {properties.map((prop) => (
           <div
             key={prop.id}
-            className="bg-white dark:bg-[#151518] rounded-2xl border border-zinc-200/80 dark:border-zinc-800/80 shadow-xs overflow-hidden flex flex-col hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300"
+            className="shrink-0 w-[78%] snap-start md:w-auto bg-white dark:bg-[#151518] rounded-2xl border border-zinc-200/80 dark:border-zinc-800/80 shadow-xs overflow-hidden flex flex-col hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300"
           >
             {/* Image */}
             <div className="relative aspect-[16/10] overflow-hidden bg-zinc-100 dark:bg-zinc-800">
@@ -283,7 +284,7 @@ export const PropertyComparePage = () => {
                   Tiêu chí
                 </th>
                 {properties.map((prop) => (
-                  <th key={prop.id} className="px-5 py-3 text-left">
+                  <th key={prop.id} className="px-5 py-3 text-left min-w-[160px]">
                     <span className="text-[12.5px] font-extrabold text-zinc-900 dark:text-white line-clamp-1">
                       {prop.title}
                     </span>

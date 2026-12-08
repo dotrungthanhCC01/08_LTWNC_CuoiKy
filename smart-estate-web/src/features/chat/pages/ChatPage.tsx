@@ -202,11 +202,11 @@ export const ChatPage = ({ variant }: { variant: ChatVariant }) => {
           <h1 className="text-[28px] font-medium tracking-tight leading-none">{HEADER[variant].title}</h1>
           <p className="mt-2 text-[13px] text-muted-foreground">{HEADER[variant].subtitle}</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* Tin mới đến qua socket; nút này tải lại danh sách hội thoại + tin khi mất kết nối hoặc nghi lệch */}
           <RefreshButton keys={[chatKeys.all]} className="h-10" />
           <span
-            className="flex items-center gap-2 h-10 px-4 rounded-full bg-card text-[13px]"
+            className="flex items-center gap-2 h-10 px-4 rounded-full bg-card text-[13px] whitespace-nowrap"
             title={connected ? "Tin mới hiện ngay" : "Mất kết nối trực tiếp — tin vẫn được lưu, sẽ tải bù khi nối lại"}
           >
             <span className={cn("w-2 h-2 rounded-full", connected ? "bg-[#6B8A60]" : "bg-[#B4B0A8]")} />
@@ -217,7 +217,7 @@ export const ChatPage = ({ variant }: { variant: ChatVariant }) => {
               type="button"
               onClick={startSupport}
               disabled={openSupport.isPending}
-              className="flex items-center gap-2 px-4 h-10 rounded-full bg-primary text-primary-foreground text-[13px] font-medium transition-opacity hover:opacity-90 disabled:opacity-60 cursor-pointer"
+              className="flex items-center gap-2 px-4 h-10 rounded-full bg-primary text-primary-foreground text-[13px] font-medium whitespace-nowrap transition-opacity hover:opacity-90 disabled:opacity-60 cursor-pointer"
             >
               {openSupport.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Headphones className="w-4 h-4" />}
               <span>Liên hệ hỗ trợ</span>
@@ -249,7 +249,7 @@ export const ChatPage = ({ variant }: { variant: ChatVariant }) => {
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-[340px_1fr] gap-3 h-[calc(100vh-17rem)] min-h-[520px]">
+      <div className="grid grid-cols-1 md:grid-cols-[340px_1fr] gap-3 h-[calc(100dvh-15rem)] min-h-[440px] md:h-[calc(100vh-17rem)] md:min-h-[520px]">
         {/* ── Danh sách hội thoại ── */}
         <aside className={cn("rounded-[28px] bg-card p-2 flex flex-col min-h-0", selected && "hidden md:flex")}>
           <label className="flex items-center gap-2 h-10 px-3.5 m-2 rounded-full bg-background">

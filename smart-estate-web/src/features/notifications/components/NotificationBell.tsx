@@ -89,7 +89,7 @@ export const NotificationBell = ({ variant }: { variant: "console" | "home" }) =
         </button>
 
       {open && (
-        <div className="absolute right-0 top-[calc(100%+8px)] z-[60] w-[380px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-xl animate-in fade-in slide-in-from-top-1 duration-150">
+        <div className="absolute right-0 top-[calc(100%+8px)] max-sm:fixed max-sm:inset-x-3 max-sm:top-16 max-sm:w-auto max-sm:max-w-none z-[60] w-[380px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-xl animate-in fade-in slide-in-from-top-1 duration-150">
           <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
             <p className="text-[14px] font-semibold">Thông báo</p>
             <div className="flex items-center gap-1">
