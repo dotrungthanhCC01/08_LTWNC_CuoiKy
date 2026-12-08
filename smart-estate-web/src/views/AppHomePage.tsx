@@ -409,12 +409,12 @@ export const AppHomePage = () => {
           </div>
 
           {/* Minimalist Filter Pills Container (Image 2 Style - No Emojis) */}
-          <div className="inline-flex items-center gap-1.5 p-1.5 rounded-full bg-[#EFEFEF] dark:bg-zinc-800 border border-zinc-200/60 dark:border-zinc-700/60">
+          <div className="inline-flex self-start max-w-full overflow-x-auto [&::-webkit-scrollbar]:hidden items-center gap-1.5 p-1.5 rounded-full bg-[#EFEFEF] dark:bg-zinc-800 border border-zinc-200/60 dark:border-zinc-700/60">
             {FEATURED_TABS.map((tab) => (
               <button
                 key={tab.key}
                 onClick={() => setActiveTab(tab.key)}
-                className={`px-4 py-2 rounded-full text-[13px] font-semibold transition-all ${
+                className={`shrink-0 whitespace-nowrap px-3.5 sm:px-4 py-2 rounded-full text-[13px] font-semibold transition-all ${
                   activeTab === tab.key
                     ? "bg-white dark:bg-zinc-950 text-zinc-950 dark:text-white font-bold shadow-xs"
                     : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white"

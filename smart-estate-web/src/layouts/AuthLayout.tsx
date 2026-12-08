@@ -55,7 +55,8 @@ export const AuthLayout = ({ children }: { children: ReactNode }) => {
       {/* ════════════════════════════════════
           LEFT — Form Panel (45%)
       ════════════════════════════════════ */}
-      <div className="w-[45%] shrink-0 flex flex-col items-center py-8 px-14 bg-white dark:bg-[#121215] rounded-r-3xl shadow-[16px_0_48px_rgba(0,0,0,0.06)] dark:shadow-[16px_0_48px_rgba(0,0,0,0.7)] border-r border-[#EFECE6] dark:border-zinc-800/80 overflow-y-auto h-dvh relative z-10 transition-colors duration-300">
+      {/* Dưới lg: form chiếm toàn màn hình (cột ảnh bị ẩn); pt-20 chừa chỗ cho nút đổi theme */}
+      <div className="w-full lg:w-[45%] shrink-0 flex flex-col items-center pt-20 pb-8 px-5 sm:px-10 lg:py-8 lg:px-14 bg-white dark:bg-[#121215] lg:rounded-r-3xl lg:shadow-[16px_0_48px_rgba(0,0,0,0.06)] lg:dark:shadow-[16px_0_48px_rgba(0,0,0,0.7)] lg:border-r border-[#EFECE6] dark:border-zinc-800/80 overflow-y-auto h-dvh relative z-10 transition-colors duration-300">
 
         {/* Theme Toggle Button — Top Left */}
         <button
@@ -76,7 +77,7 @@ export const AuthLayout = ({ children }: { children: ReactNode }) => {
       {/* ════════════════════════════════════
           RIGHT — Image Panel (55%)
       ════════════════════════════════════ */}
-      <div className="relative flex-1 overflow-hidden bg-[#F9F8F6] dark:bg-[#0c0c0e] h-dvh transition-colors duration-300">
+      <div className="relative hidden lg:block flex-1 overflow-hidden bg-[#F9F8F6] dark:bg-[#0c0c0e] h-dvh transition-colors duration-300">
         
         {/* Ambient background glow */}
         <div className="absolute top-1/4 right-1/4 w-96 h-96 rounded-full bg-amber-500/10 dark:bg-indigo-500/15 blur-3xl pointer-events-none" />

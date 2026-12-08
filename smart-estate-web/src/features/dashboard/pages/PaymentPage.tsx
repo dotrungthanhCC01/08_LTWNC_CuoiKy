@@ -63,13 +63,13 @@ export const PaymentPage = () => {
       <Header />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex items-center p-1 rounded-2xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/60 dark:border-zinc-700/60 w-fit gap-1">
+      <div className="flex items-center p-1 rounded-2xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/60 dark:border-zinc-700/60 w-fit max-w-full overflow-x-auto [&::-webkit-scrollbar]:hidden gap-1">
         {tabs.map(({ key, label, icon: Icon, count }) => (
           <button
             key={key}
             onClick={() => setTab(key)}
             className={cn(
-              "flex items-center gap-1.5 px-4 py-2 rounded-xl text-[12.5px] font-bold transition-all cursor-pointer",
+              "flex shrink-0 whitespace-nowrap items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl text-[12.5px] font-bold transition-all cursor-pointer",
               tab === key
                 ? "bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-sm"
                 : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200",
@@ -87,7 +87,7 @@ export const PaymentPage = () => {
         <RefreshButton />
       </div>
 
-      <section className="bg-white dark:bg-[#151518] rounded-3xl border border-zinc-200/80 dark:border-zinc-800/80 shadow-xs p-5">
+      <section className="bg-white dark:bg-[#151518] rounded-3xl border border-zinc-200/80 dark:border-zinc-800/80 shadow-xs p-4 sm:p-5">
         <p className="mb-4 text-[12.5px] text-zinc-500 dark:text-zinc-400">{TAB_DESC[tab]}</p>
         {tab === "deposits" && <DepositTable key="deposit" mode="deposit" role={role} />}
         {tab === "refunds" && <DepositTable key="refund" mode="refund" role={role} />}

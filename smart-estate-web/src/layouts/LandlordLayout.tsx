@@ -99,25 +99,26 @@ const LandlordShell = ({ children }: { children: ReactNode }) => {
   return (
     <div className="min-h-screen w-full bg-background text-foreground">
       {/* pt: tách header khỏi mép trên trang; pb: tách header khỏi nội dung */}
-      <header className="sticky top-0 z-40 bg-background/85 backdrop-blur-xl pt-5 pb-3">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center gap-4">
+      <header className="sticky top-0 z-40 bg-background/85 backdrop-blur-xl pt-3 lg:pt-5 pb-3">
+        {/* Dưới lg: hàng 1 = logo + công cụ, hàng 2 = menu cuộn ngang chiếm cả bề rộng */}
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:h-16 flex flex-wrap lg:flex-nowrap items-center gap-x-4 gap-y-3">
           {/* Logo */}
           <Link href="/landlord" className="flex items-center gap-3 no-underline shrink-0">
-            <BrandMark className="h-12" />
+            <BrandMark className="h-10 lg:h-12" />
             <span className="hidden sm:block text-[18px] font-semibold tracking-tight text-foreground">
               Smart Estate
             </span>
           </Link>
 
           {/* Menu dạng viên */}
-          <nav className="flex-1 flex justify-center min-w-0">
+          <nav className="order-last lg:order-none w-full lg:w-auto lg:flex-1 flex lg:justify-center min-w-0">
             <div className="flex items-center gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden">
               {NAV_ITEMS.map((item) => (
                 <Link
                   key={item.href}
                   href={item.href}
                   className={cn(
-                    "px-5 h-11 rounded-full flex items-center text-[13.5px] font-medium whitespace-nowrap no-underline transition-colors",
+                    "shrink-0 px-4 h-10 lg:px-5 lg:h-11 rounded-full flex items-center text-[13.5px] font-medium whitespace-nowrap no-underline transition-colors",
                     isActive(item.href, item.exact)
                       ? "bg-primary text-primary-foreground"
                       : "bg-secondary text-foreground hover:bg-accent",
@@ -137,7 +138,7 @@ const LandlordShell = ({ children }: { children: ReactNode }) => {
           </nav>
 
           {/* Công cụ */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="ml-auto lg:ml-0 flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={openPostListing}
@@ -145,7 +146,7 @@ const LandlordShell = ({ children }: { children: ReactNode }) => {
             >
               <Plus className="w-4 h-4" /> <span className="hidden md:inline">Đăng tin</span>
             </button>
-            <div className="hidden lg:flex items-center gap-2">
+            <div className="flex items-center gap-2">
               <NotificationBell variant="console" />
             </div>
             <IconButton label={theme === "dark" ? "Giao diện sáng" : "Giao diện tối"} onClick={toggleTheme}>

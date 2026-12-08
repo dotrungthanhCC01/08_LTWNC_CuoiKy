@@ -83,7 +83,8 @@ const Money = ({ value, className }: { value: number; className?: string }) => (
 /** Một đoạn của thanh tỷ lệ, rê chuột hiện tooltip */
 const BarSegment = ({ width, className, title, value }: { width: number; className: string; title: string; value: number }) => (
   <div className={cn("group relative h-full rounded-full", className)} style={{ width: `${width}%` }}>
-    <div className="ui-tooltip ui-tooltip-hover absolute bottom-full left-1/2 z-20 mb-2 -translate-x-1/2 whitespace-nowrap">
+    {/* hidden khi chưa rê chuột: tooltip trong suốt vẫn chiếm chỗ và làm trang tràn ngang ở màn hẹp */}
+    <div className="ui-tooltip ui-tooltip-hover hidden group-hover:block absolute bottom-full left-1/2 z-20 mb-2 -translate-x-1/2 w-max max-w-64">
       <p className="text-muted-foreground">{title}</p>
       <p className="font-semibold tabular-nums text-foreground">{formatVnd(value)}</p>
     </div>
@@ -705,11 +706,19 @@ export const LandlordOverviewPage = () => {
 
   if (isLoading) {
     return (
-      <div className="grid grid-cols-12 gap-4">
-        {[7, 5, 3, 3, 6, 9, 3].map((span, i) => (
-          <div key={i} className="h-56 rounded-[28px] bg-secondary animate-pulse" style={{ gridColumn: `span ${span} / span ${span}` }} />
-        ))}
-      </div>
+      <>
+        {/* Điện thoại / tablet: khung chờ xếp một cột */}
+        <div className="grid grid-cols-1 gap-4 lg:hidden">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="h-56 rounded-[28px] bg-secondary animate-pulse" />
+          ))}
+        </div>
+        <div className="hidden lg:grid grid-cols-12 gap-4">
+          {[7, 5, 3, 3, 6, 9, 3].map((span, i) => (
+            <div key={i} className="h-56 rounded-[28px] bg-secondary animate-pulse" style={{ gridColumn: `span ${span} / span ${span}` }} />
+          ))}
+        </div>
+      </>
     );
   }
 

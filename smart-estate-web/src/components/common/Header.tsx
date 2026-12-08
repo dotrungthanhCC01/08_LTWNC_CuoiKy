@@ -52,7 +52,7 @@ export const Header = ({ activeSection = "hero" }: HeaderProps) => {
         </Link>
 
         {/* Nav with Active Section Indicator */}
-        <nav className="hidden md:flex items-center gap-1.5 p-1 rounded-full bg-black/5 dark:bg-white/5 border border-black/5 dark:border-white/5">
+        <nav className="hidden lg:flex items-center gap-1.5 p-1 rounded-full bg-black/5 dark:bg-white/5 border border-black/5 dark:border-white/5">
           {navItems.map((item) => {
             const isActive = activeSection === item.id;
             return (
@@ -60,7 +60,7 @@ export const Header = ({ activeSection = "hero" }: HeaderProps) => {
                 key={item.id}
                 href={item.href}
                 onClick={(e) => handleNavClick(e, item.href)}
-                className={`px-4 py-1.5 rounded-full text-[11px] font-extrabold tracking-wider transition-all duration-300 cursor-pointer ${
+                className={`whitespace-nowrap px-3 xl:px-4 py-1.5 rounded-full text-[11px] font-extrabold tracking-wider transition-all duration-300 cursor-pointer ${
                   isActive
                     ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 shadow-md scale-105"
                     : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10"
@@ -77,7 +77,7 @@ export const Header = ({ activeSection = "hero" }: HeaderProps) => {
           {/* Theme Toggle Button */}
           <button
             onClick={toggleTheme}
-            className="w-9 h-9 rounded-full border border-black/10 dark:border-white/15 text-zinc-800 dark:text-zinc-200 flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 transition-all hover:scale-105"
+            className="w-9 h-9 rounded-full border border-black/10 dark:border-white/15 text-zinc-800 dark:text-zinc-200 hidden lg:flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 transition-all hover:scale-105"
             title={theme === "dark" ? "Chuyển sang Chế độ Sáng" : "Chuyển sang Chế độ Tối"}
             aria-label="Toggle Theme"
           >
@@ -86,13 +86,13 @@ export const Header = ({ activeSection = "hero" }: HeaderProps) => {
 
           <Link
             href="/auth/login"
-            className="hidden sm:block text-xs font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white px-3 py-2 transition-colors"
+            className="hidden sm:block whitespace-nowrap text-xs font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white px-3 py-2 transition-colors"
           >
             Đăng nhập
           </Link>
           <Link
             href="/auth/register"
-            className="hidden sm:flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 px-5 py-2.5 rounded-full hover:bg-zinc-800 dark:hover:bg-zinc-100 shadow-sm transition-all hover:scale-105"
+            className="hidden sm:flex whitespace-nowrap items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 px-5 py-2.5 rounded-full hover:bg-zinc-800 dark:hover:bg-zinc-100 shadow-sm transition-all hover:scale-105"
           >
             <span>Bắt đầu ngay</span>
             <ArrowUpRight className="w-3.5 h-3.5 stroke-[2.5]" />
@@ -100,7 +100,7 @@ export const Header = ({ activeSection = "hero" }: HeaderProps) => {
         </div>
 
         {/* Mobile menu toggle */}
-        <div className="md:hidden flex items-center gap-2">
+        <div className="lg:hidden flex items-center gap-2">
           <button
             onClick={toggleTheme}
             className="w-8 h-8 rounded-full border border-black/10 dark:border-white/15 text-zinc-800 dark:text-zinc-200 flex items-center justify-center"
@@ -120,7 +120,7 @@ export const Header = ({ activeSection = "hero" }: HeaderProps) => {
 
       {/* Mobile Dropdown */}
       {mobileOpen && (
-        <div className="md:hidden mt-2 mx-auto max-w-lg bg-white/95 dark:bg-zinc-900/95 border border-black/10 dark:border-white/10 rounded-3xl p-6 space-y-4 shadow-2xl backdrop-blur-2xl pointer-events-auto">
+        <div className="lg:hidden mt-2 mx-auto max-w-lg bg-white/95 dark:bg-zinc-900/95 border border-black/10 dark:border-white/10 rounded-3xl p-6 space-y-4 shadow-2xl backdrop-blur-2xl pointer-events-auto">
           {navItems.map((item) => (
             <a
               key={item.id}

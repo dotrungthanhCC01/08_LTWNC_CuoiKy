@@ -857,10 +857,10 @@ export const DepositTable = ({
   const withdrawnIds = new Set((withdrawals.data ?? []).filter((w) => w.status !== "FAILED").map((w) => w.depositId));
   const gridCols =
     role === "landlord" || showRefundCol
-      ? "md:grid-cols-[92px_minmax(0,1fr)_104px_92px_196px_200px_44px]"
+      ? "@4xl:grid-cols-[92px_minmax(0,1fr)_104px_92px_196px_200px_44px]"
       : role === "admin"
-        ? "md:grid-cols-[96px_minmax(0,1fr)_120px_100px_200px_44px]"
-        : "md:grid-cols-[100px_1fr_130px_120px_150px_44px]";
+        ? "@4xl:grid-cols-[96px_minmax(0,1fr)_120px_100px_200px_44px]"
+        : "@4xl:grid-cols-[100px_1fr_130px_120px_150px_44px]";
   const withdrawalByDeposit = new Map((withdrawals.data ?? []).filter((w) => w.status !== "FAILED").map((w) => [w.depositId, w]));
   // Lệnh rút bị từ chối gần nhất của mỗi đơn (danh sách đã xếp mới nhất trước)
   const failedWithdrawalByDeposit = new Map<string, Withdrawal>();
@@ -962,7 +962,8 @@ export const DepositTable = ({
 
 
   return (
-    <div>
+    // @container: bảng chỉ chuyển sang dạng nhiều cột khi khung chứa đủ rộng (≥ 56rem), không theo bề rộng màn hình
+    <div className="@container min-w-0">
       {role !== "admin" && <BankDialog open={bankOpen} onOpenChange={setBankOpen} />}
       {mode === "refund" && role === "tenant" && <BankReminder />}
 
@@ -980,7 +981,7 @@ export const DepositTable = ({
         <CustomSelect options={PAGE_SIZE_OPTIONS} value={String(p.pageSize)} onChange={(v) => p.setPageSize(Number(v))} />
       </Toolbar>
 
-      <div className={cn("hidden md:grid gap-4 px-1 pb-3 text-[12px] font-medium text-zinc-400 border-b border-zinc-100 dark:border-zinc-800", gridCols)}>
+      <div className={cn("hidden @4xl:grid gap-4 px-1 pb-3 text-[12px] font-medium text-zinc-400 border-b border-zinc-100 dark:border-zinc-800", gridCols)}>
         <span>Mã đơn</span>
         <span>Bất động sản</span>
         <span className="text-right">{mode === "refund" ? "Số tiền hoàn" : "Tiền cọc"}</span>
@@ -1039,7 +1040,7 @@ export const DepositTable = ({
                   className={cn("w-full grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-1 py-3.5 text-left cursor-pointer group", gridCols)}
                 >
                   <span className="text-[12.5px] font-mono font-semibold text-zinc-500">#{shortId(d.id)}</span>
-                  <span className="col-span-2 md:col-span-1 min-w-0 order-last md:order-0">
+                  <span className="col-span-2 @4xl:col-span-1 min-w-0 order-last @4xl:order-0">
                     <span className="block text-[13px] font-semibold text-zinc-900 dark:text-white truncate">{d.listingTitle}</span>
                     {part && (
                       <span className="mt-0.5 flex items-center gap-1 text-[11.5px] text-zinc-500 dark:text-zinc-400">
@@ -1070,7 +1071,7 @@ export const DepositTable = ({
                       </span>
                     )}
                   </span>
-                  <span className="hidden md:block text-right">
+                  <span className="hidden @4xl:block text-right">
                     <span className="block text-[13.5px] font-bold tabular-nums text-zinc-900 dark:text-white">
                       {vnd(part === "tenant" ? refundShare(d.amountVnd) : part === "owner" ? ownerShareAfterRefund(d.amountVnd) : amountOf(d))}
                     </span>
@@ -1081,17 +1082,17 @@ export const DepositTable = ({
                       </span>
                     )}
                   </span>
-                  <span className="hidden md:block text-[12.5px] text-zinc-500 tabular-nums">{dt(d.createdAt).split(" ").pop()}</span>
-                  <span className="hidden md:block">
+                  <span className="hidden @4xl:block text-[12.5px] text-zinc-500 tabular-nums">{dt(d.createdAt).split(" ").pop()}</span>
+                  <span className="hidden @4xl:block">
                     <StatusPill status={d.status} role={role} d={d} override={pillOverride} />
                   </span>
                   {role === "landlord" && (
-                    <span className="col-span-2 md:col-span-1 order-last md:order-0">
+                    <span className="col-span-2 @4xl:col-span-1 order-last @4xl:order-0">
                       <WithdrawCell d={d} withdrawal={withdrawalByDeposit.get(d.id)} failed={failedWithdrawalByDeposit.get(d.id)} onWithdraw={() => requestWithdraw(d)} />
                     </span>
                   )}
                   {showRefundCol && (
-                    <span className="col-span-2 md:col-span-1 order-last md:order-0">
+                    <span className="col-span-2 @4xl:col-span-1 order-last @4xl:order-0">
                       {refundByDeposit.get(d.id) ? (
                         <RefundStatusCell
                           r={refundByDeposit.get(d.id)!}
@@ -1106,7 +1107,7 @@ export const DepositTable = ({
                     </span>
                   )}
                   <span className="flex items-center gap-2 justify-end">
-                    <span className="md:hidden">
+                    <span className="@4xl:hidden">
                       <StatusPill status={d.status} role={role} d={d} override={pillOverride} />
                     </span>
                     <span

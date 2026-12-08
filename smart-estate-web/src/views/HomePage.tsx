@@ -46,31 +46,31 @@ const PROPERTY_TYPES = [
     id: "01",
     name: "Biệt Thự Cao Cấp",
     image: "https://images.unsplash.com/photo-1613977257363-707ba9348227?auto=format&fit=crop&w=800&q=80",
-    offset: "translate-y-4",
+    offset: "lg:translate-y-4",
   },
   {
     id: "02",
     name: "Penthouse Thượng Lưu",
     image: "https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=800&q=80",
-    offset: "-translate-y-4",
+    offset: "lg:-translate-y-4",
   },
   {
     id: "03",
     name: "Căn Hộ Hạng Sang",
     image: "https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=800&q=80",
-    offset: "translate-y-4",
+    offset: "lg:translate-y-4",
   },
   {
     id: "04",
     name: "BĐS Ven Biển",
     image: "https://images.unsplash.com/photo-1512917774080-9991f1c4c750?auto=format&fit=crop&w=800&q=80",
-    offset: "-translate-y-4",
+    offset: "lg:-translate-y-4",
   },
   {
     id: "05",
     name: "Dinh Biệt Sân Golf",
     image: "https://images.unsplash.com/photo-1580587771525-78b9dba3b914?auto=format&fit=crop&w=800&q=80",
-    offset: "translate-y-4",
+    offset: "lg:translate-y-4",
   },
 ];
 
@@ -146,7 +146,7 @@ export const HomePage = () => {
       {/* Snap Scroll Main Container */}
       <div
         ref={containerRef}
-        className="flex-1 h-dvh w-full overflow-y-scroll snap-y snap-mandatory scroll-smooth [-webkit-overflow-scrolling:touch] bg-[#F9F8F6] dark:bg-[#0F0F0F] text-[#121212] dark:text-[#F9F8F6] transition-colors duration-300"
+        className="flex-1 h-dvh w-full overflow-y-scroll overflow-x-hidden lg:snap-y lg:snap-mandatory scroll-smooth [-webkit-overflow-scrolling:touch] bg-[#F9F8F6] dark:bg-[#0F0F0F] text-[#121212] dark:text-[#F9F8F6] transition-colors duration-300"
       >
         
         {/* ══════════════════════════════════════════════════
@@ -154,17 +154,17 @@ export const HomePage = () => {
         ══════════════════════════════════════════════════ */}
         <section
           id="hero"
-          className="snap-start snap-always h-dvh min-h-dvh w-full flex flex-col justify-center relative overflow-hidden px-6 sm:px-12 pt-28 pb-10"
+          className="snap-start snap-always min-h-dvh lg:h-dvh w-full flex flex-col justify-center relative overflow-hidden px-5 sm:px-12 pt-24 lg:pt-28 pb-10"
         >
-          <div className="max-w-[1400px] mx-auto w-full grid grid-cols-12 gap-8 items-center h-full">
+          <div className="max-w-[1400px] mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-8 items-center h-full">
             {/* Left Column — Text & Search */}
-            <div className="col-span-6 space-y-6 my-auto">
+            <div className="lg:col-span-6 space-y-6 my-auto">
               <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 text-xs font-semibold uppercase tracking-widest text-zinc-600 dark:text-zinc-400">
                 <span className="w-2 h-2 rounded-full bg-zinc-900 dark:bg-white" />
                 Kiến Tạo Không Gian Sống Thượng Lưu
               </div>
 
-              <h1 className="text-[58px] font-extrabold leading-[1.02] tracking-tight text-zinc-900 dark:text-white">
+              <h1 className="text-4xl sm:text-5xl lg:text-[58px] font-extrabold leading-[1.02] tracking-tight text-zinc-900 dark:text-white">
                 Bất Động Sản:<br />
                 <span className="text-zinc-400 dark:text-zinc-500 font-light italic">Khái Niệm Mới</span> Cho An Cư & Đầu Tư
               </h1>
@@ -175,7 +175,7 @@ export const HomePage = () => {
 
               {/* Quick Search Box */}
               <div className="p-2.5 rounded-full border border-black/10 dark:border-white/10 bg-white/80 dark:bg-zinc-900/80 backdrop-blur-xl shadow-xl flex items-center gap-3 max-w-xl">
-                <div className="flex-1 flex items-center gap-3 px-4">
+                <div className="flex-1 min-w-0 flex items-center gap-3 px-2 sm:px-4">
                   <Search className="w-4 h-4 text-zinc-400" />
                   <input
                     type="text"
@@ -185,21 +185,21 @@ export const HomePage = () => {
                 </div>
                 <Link
                   href="/properties"
-                  className="flex items-center gap-1.5 px-6 py-3 rounded-full bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-bold uppercase tracking-wider hover:opacity-90 transition shadow-md"
+                  className="shrink-0 flex items-center gap-1.5 px-4 sm:px-6 py-3 rounded-full bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-bold uppercase tracking-wider hover:opacity-90 transition shadow-md"
                 >
                   <span>Tìm kiếm</span>
                   <ArrowUpRight className="w-3.5 h-3.5 stroke-[2.5]" />
                 </Link>
               </div>
 
-              <div className="flex items-center gap-6 pt-2 text-xs text-zinc-500 font-medium">
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 text-xs text-zinc-500 font-medium">
                 <span className="flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-zinc-900 dark:bg-white" /> 12,500+ BĐS Đang Bán</span>
                 <span className="flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-zinc-900 dark:bg-white" /> 480+ Môi Giới Chuyên Nghiệp</span>
               </div>
             </div>
 
             {/* Right Column — Luxury Real Estate Video Preview Box */}
-            <div className="col-span-6 relative rounded-[2.5rem] overflow-hidden h-[625px] border border-black/10 dark:border-white/10 shadow-2xl my-auto group">
+            <div className="lg:col-span-6 relative rounded-4xl lg:rounded-[2.5rem] overflow-hidden h-80 sm:h-105 lg:h-[625px] border border-black/10 dark:border-white/10 shadow-2xl my-auto group">
               <video
                 ref={videoRef}
                 autoPlay
@@ -217,7 +217,7 @@ export const HomePage = () => {
 
               <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/20 pointer-events-none" />
 
-              <div className="absolute bottom-6 left-6 z-20 max-w-xs space-y-1">
+              <div className="absolute bottom-6 left-6 right-6 z-20 max-w-xs space-y-1">
                 <span className="text-[10px] font-bold text-white/70 tracking-widest uppercase">Khu Đô Thị Hạng Sang</span>
                 <h4 className="text-white font-extrabold text-lg leading-snug drop-shadow">
                   Horizon Park Residences & Marina
@@ -232,22 +232,22 @@ export const HomePage = () => {
         ══════════════════════════════════════════════════ */}
         <section
           id="portfolio"
-          className="snap-start snap-always h-dvh min-h-dvh w-full flex flex-col justify-center relative overflow-hidden px-6 sm:px-12 pt-28 pb-10"
+          className="snap-start snap-always min-h-dvh lg:h-dvh w-full flex flex-col justify-center relative overflow-hidden px-5 sm:px-12 pt-24 lg:pt-28 pb-10"
         >
-          <div className="max-w-[1400px] mx-auto w-full flex flex-col justify-between h-full">
+          <div className="max-w-[1400px] mx-auto w-full flex flex-col justify-between gap-6 h-full">
             {/* Top Bar Header */}
             <div className="flex flex-row items-center justify-between gap-4">
-              <h2 className="text-4xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
+              <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
                 Bộ Sưu Tập Bất Động Sản Nổi Bật
               </h2>
             </div>
 
             {/* 2 Large Rounded Cards with HOVER FADE-UP REVEAL */}
-            <div className="grid grid-cols-2 gap-6 my-auto">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 lg:gap-6 my-auto">
               {PORTFOLIO_PROPERTIES.map((prop) => (
                 <div
                   key={prop.id}
-                  className="relative rounded-[2.5rem] overflow-hidden h-[480px] group border border-black/10 dark:border-white/10 shadow-xl transition-all duration-500"
+                  className="relative rounded-[2.5rem] overflow-hidden h-90 sm:h-105 lg:h-[480px] group border border-black/10 dark:border-white/10 shadow-xl transition-all duration-500"
                 >
                   <img
                     src={prop.image}
@@ -303,8 +303,8 @@ export const HomePage = () => {
               ))}
             </div>
 
-            <div className="flex justify-between items-center text-xs text-zinc-500 font-medium pt-2">
-              <p>💡 Rê chuột vào từng bất động sản để xem chi tiết tài chính & thông số</p>
+            <div className="flex flex-wrap justify-between items-center gap-2 text-xs text-zinc-500 font-medium pt-2">
+              <p className="hidden md:block">💡 Rê chuột vào từng bất động sản để xem chi tiết tài chính & thông số</p>
               <Link href="/properties" className="font-bold text-zinc-900 dark:text-white hover:underline flex items-center gap-1">
                 Xem tất cả BĐS <ArrowUpRight className="w-3.5 h-3.5" />
               </Link>
@@ -317,9 +317,9 @@ export const HomePage = () => {
         ══════════════════════════════════════════════════ */}
         <section
           id="about"
-          className="snap-start snap-always h-dvh min-h-dvh w-full flex flex-col justify-center relative overflow-hidden px-12 pt-28 pb-10"
+          className="snap-start snap-always min-h-dvh lg:h-dvh w-full flex flex-col justify-center relative overflow-hidden px-5 sm:px-12 pt-24 lg:pt-28 pb-10"
         >
-          <div className="max-w-[1400px] mx-auto w-full grid grid-cols-2 gap-12 items-center h-full">
+          <div className="max-w-[1400px] mx-auto w-full grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 items-center h-full">
             {/* Left Column — Text & Stat Numbers with POP Animations */}
             <div className="space-y-8 my-auto">
               <div className="space-y-4">
@@ -346,21 +346,21 @@ export const HomePage = () => {
               {/* Huge Numbers Stats with Pop-Up / Scale Effects */}
               <div className="space-y-4 border-t border-black/10 dark:border-white/10 pt-6">
                 <div className="transition-[transform,color] duration-300 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:scale-[1.02] hover:translate-x-[4px] flex items-baseline justify-between gap-4 border-b border-black/5 dark:border-white/5 pb-3 group">
-                  <span className="text-5xl font-black tracking-tight text-zinc-900 dark:text-white group-hover:text-zinc-500 transition-colors">42+</span>
+                  <span className="text-4xl sm:text-5xl font-black tracking-tight text-zinc-900 dark:text-white group-hover:text-zinc-500 transition-colors">42+</span>
                   <span className="text-xs font-semibold text-zinc-600 dark:text-zinc-400 text-right max-w-[220px]">
                     Giao Dịch Thành Công Mỗi Tháng
                   </span>
                 </div>
 
                 <div className="transition-[transform,color] duration-300 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:scale-[1.02] hover:translate-x-[4px] flex items-baseline justify-between gap-4 border-b border-black/5 dark:border-white/5 pb-3 group">
-                  <span className="text-5xl font-black tracking-tight text-zinc-900 dark:text-white group-hover:text-zinc-500 transition-colors">99.4%</span>
+                  <span className="text-4xl sm:text-5xl font-black tracking-tight text-zinc-900 dark:text-white group-hover:text-zinc-500 transition-colors">99.4%</span>
                   <span className="text-xs font-semibold text-zinc-600 dark:text-zinc-400 text-right max-w-[220px]">
                     Tỷ Lệ Hài Lòng Từ Khách Hàng
                   </span>
                 </div>
 
                 <div className="transition-[transform,color] duration-300 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:scale-[1.02] hover:translate-x-[4px] flex items-baseline justify-between gap-4 group">
-                  <span className="text-5xl font-black tracking-tight text-zinc-900 dark:text-white group-hover:text-zinc-500 transition-colors">210+</span>
+                  <span className="text-4xl sm:text-5xl font-black tracking-tight text-zinc-900 dark:text-white group-hover:text-zinc-500 transition-colors">210+</span>
                   <span className="text-xs font-semibold text-zinc-600 dark:text-zinc-400 text-right max-w-[220px]">
                     Bất Động Sản Độc Quyền Sẵn Sàng Giao Dịch
                   </span>
@@ -369,7 +369,7 @@ export const HomePage = () => {
             </div>
 
             {/* Right Column — Arch Building Image with Hover Zoom */}
-            <div className="relative rounded-[2.5rem] overflow-hidden h-[520px] border border-black/10 dark:border-white/10 shadow-2xl my-auto group">
+            <div className="relative rounded-[2.5rem] overflow-hidden h-90 sm:h-110 lg:h-[520px] border border-black/10 dark:border-white/10 shadow-2xl my-auto group">
               <img
                 src="https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1200&q=80"
                 alt="Kiến trúc cao cấp"
@@ -386,7 +386,7 @@ export const HomePage = () => {
                 </Link>
               </div>
 
-              <div className="absolute bottom-6 right-6 z-20 max-w-sm">
+              <div className="absolute bottom-4 left-4 right-4 sm:left-auto sm:bottom-6 sm:right-6 z-20 sm:max-w-sm">
                 <div className="p-4 rounded-3xl bg-white/90 dark:bg-zinc-900/90 backdrop-blur-xl border border-black/10 dark:border-white/10 shadow-2xl flex items-center gap-3 hover:scale-105 transition-transform">
                   <img
                     src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80"
@@ -410,22 +410,22 @@ export const HomePage = () => {
         ══════════════════════════════════════════════════ */}
         <section
           id="types"
-          className="snap-start snap-always h-dvh min-h-dvh w-full flex flex-col justify-center relative overflow-hidden px-6 sm:px-12 pt-28 pb-10"
+          className="snap-start snap-always min-h-dvh lg:h-dvh w-full flex flex-col justify-center relative overflow-hidden px-5 sm:px-12 pt-24 lg:pt-28 pb-10"
         >
-          <div className="max-w-[1400px] mx-auto w-full flex flex-col justify-between h-full">
+          <div className="max-w-[1400px] mx-auto w-full flex flex-col justify-between gap-6 h-full">
             {/* Header */}
             <div className="text-center space-y-2">
-              <h2 className="text-4xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
+              <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
                 Khám Phá Các Loại Hình BĐS
               </h2>
             </div>
 
             {/* STAGGERED VERTICAL OFFSET CARDS GRID WITH HOVER REVEAL */}
-            <div className="grid grid-cols-5 gap-4 my-auto">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4 my-auto">
               {PROPERTY_TYPES.map((type) => (
                 <div
                   key={type.id}
-                  className={`relative rounded-3xl overflow-hidden group border border-black/10 dark:border-white/10 shadow-lg h-[400px] transition-transform duration-500 ${type.offset}`}
+                  className={`relative rounded-3xl overflow-hidden group border border-black/10 dark:border-white/10 shadow-lg h-55 sm:h-75 lg:h-[400px] transition-transform duration-500 ${type.offset}`}
                 >
                   <img
                     src={type.image}
@@ -457,22 +457,22 @@ export const HomePage = () => {
         ══════════════════════════════════════════════════ */}
         <section
           id="faq"
-          className="snap-start snap-always h-dvh min-h-dvh w-full flex flex-col justify-center relative overflow-hidden px-6 sm:px-12 pt-28 pb-10"
+          className="snap-start snap-always min-h-dvh lg:h-dvh w-full flex flex-col justify-center relative overflow-hidden px-5 sm:px-12 pt-24 lg:pt-28 pb-10"
         >
           <div className="max-w-[1400px] mx-auto w-full my-auto space-y-8">
             {/* Logo Partners Bar */}
-            <div className="flex items-center justify-between gap-6 border-b border-black/10 dark:border-white/10 pb-6 opacity-75">
+            <div className="flex flex-wrap items-center justify-center lg:justify-between gap-x-6 gap-y-3 border-b border-black/10 dark:border-white/10 pb-6 opacity-75">
               {PARTNERS.map((brand, i) => (
-                <span key={i} className="text-xl font-black tracking-[0.25em] uppercase text-zinc-800 dark:text-zinc-200">
+                <span key={i} className="text-sm sm:text-base lg:text-xl font-black tracking-[0.2em] lg:tracking-[0.25em] uppercase text-zinc-800 dark:text-zinc-200">
                   {brand}
                 </span>
               ))}
             </div>
 
             {/* FAQ Main Split Grid */}
-            <div className="grid grid-cols-12 gap-8 items-start">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
               {/* Left FAQ Intro */}
-              <div className="col-span-5 space-y-3">
+              <div className="lg:col-span-5 space-y-3">
                 <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-zinc-500">
                   <span className="w-2 h-2 rounded-full bg-zinc-900 dark:bg-white" />
                   Giải Đáp Thắc Mắc
@@ -488,7 +488,7 @@ export const HomePage = () => {
               </div>
 
               {/* Right Accordion List */}
-              <div className="col-span-7 rounded-3xl border border-black/10 dark:border-white/10 bg-white dark:bg-zinc-900 p-6 shadow-xl space-y-3">
+              <div className="lg:col-span-7 rounded-3xl border border-black/10 dark:border-white/10 bg-white dark:bg-zinc-900 p-4 sm:p-6 shadow-xl space-y-3">
                 {FAQS.map((faq, i) => {
                   const isOpen = openFaq === i;
                   return (
@@ -524,7 +524,7 @@ export const HomePage = () => {
         ══════════════════════════════════════════════════ */}
         <section
           id="footer-section"
-          className="snap-start snap-always h-dvh min-h-dvh w-full flex flex-col justify-center relative overflow-hidden"
+          className="snap-start snap-always lg:h-dvh lg:min-h-dvh w-full flex flex-col justify-center relative overflow-hidden"
         >
           <Footer />
         </section>

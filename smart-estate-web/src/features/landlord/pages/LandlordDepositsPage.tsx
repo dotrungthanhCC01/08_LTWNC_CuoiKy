@@ -57,7 +57,7 @@ export const LandlordDepositsPage = () => {
       </div>
 
       <div className="grid items-start gap-5 lg:grid-cols-[1fr_340px]">
-        <div className="rounded-[24px] bg-card p-5">
+        <div className="min-w-0 rounded-[24px] bg-card p-4 sm:p-5">
           <div className="mb-4 flex gap-2">
             {(
               [

@@ -365,7 +365,7 @@ export const PostListingForm = ({ onSuccess, onCancel, scrollBody, initial }: Po
 
         {/* ── Thông số ── */}
         <Section icon={Ruler} title="Thông số">
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div>
               <label className={labelCls}>Diện tích (m²) *</label>
               <input required type="number" step="0.01" min="0.01" value={area} onChange={(e) => setArea(e.target.value)} placeholder="28" className={inputCls} />
@@ -383,7 +383,7 @@ export const PostListingForm = ({ onSuccess, onCancel, scrollBody, initial }: Po
 
         {/* ── Giá & vị trí ── */}
         <Section icon={DollarSign} title="Giá & vị trí">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className={labelCls}>{listingType === "RENT" ? "Giá thuê / tháng *" : "Giá bán *"}</label>
               {/* Ô tiền: hiện "200.000 đ" khi gõ; state `price` chỉ giữ chữ số, gửi BE số nguyên */}
@@ -403,7 +403,7 @@ export const PostListingForm = ({ onSuccess, onCancel, scrollBody, initial }: Po
               {priceVnd > 0 && <p className="mt-1 text-[11.5px] text-muted-foreground">≈ {readMoney(priceVnd)}</p>}
             </div>
             <div>
-              <label className={labelCls}>Tiền cọc (hệ thống tự tính 10%)</label>
+              <label className={labelCls}>Tiền cọc (tự tính 10%)</label>
               <div className={cn(inputCls, "flex items-center justify-between bg-secondary tabular-nums")}>
                 {deposit == null ? (
                   <span>Tin bán không nhận đặt cọc</span>

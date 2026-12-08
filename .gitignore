@@ -32,3 +32,6 @@ Thumbs.db
 *.njsproj
 *.sln
 *.sw?
+
+# Backend clone riêng (repo hoanglv25/Realestate_Microservice), không đưa vào repo này
+BE/Realestate_Microservice/

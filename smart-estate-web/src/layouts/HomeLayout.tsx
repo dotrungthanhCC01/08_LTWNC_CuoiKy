@@ -19,8 +19,8 @@ export const HomeLayout = ({ children }: { children: ReactNode }) => {
       {/* ── Main Content Area ── */}
       <main
         className={`flex-1 w-full transition-all duration-300 ease-in-out ${
-          collapsed ? "pl-[92px]" : "pl-[92px] lg:pl-[284px]"
-        } pr-4 sm:pr-6 py-4`}
+          collapsed ? "lg:pl-[92px]" : "lg:pl-[284px]"
+        } min-w-0 px-3 sm:px-4 lg:pr-6 pt-[68px] pb-4 lg:py-4`}
       >
         {children}
       </main>

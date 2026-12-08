@@ -97,6 +97,9 @@ Xem repo backend: DTO + `ValidationPipe`, `AllExceptionsFilter` trả lỗi dạ
 ## Việc còn lại cho nhóm
 
 - [ ] Ảnh Lighthouse trước/sau và ảnh React Profiler (mục 4, đưa vào báo cáo).
-- [ ] Bảng tài khoản demo từng vai trò trong README (đề yêu cầu).
+- [x] Bảng tài khoản demo từng vai trò + lệnh seed trong README.
+- [x] Giao diện dùng được trên điện thoại (390px) và máy tính bảng (768px): đã quét mọi trang của 4 vai trò với dữ liệu thật, không trang nào tràn ngang.
+- [ ] Đổi tên repository theo mẫu `<MãNhóm>_LTWNC_CuoiKy` (đề yêu cầu; đổi ở GitHub → Settings → Repository name).
+- [ ] Backend nằm ở repo riêng: khi nộp, gửi kèm link repo BE hoặc gộp BE vào repo nộp (submodule).
 - [ ] Trang landing `/` (`src/views/HomePage.tsx`) còn dữ liệu minh hoạ viết cứng (2 dự án mẫu, số liệu "12,500+ BĐS", tên đối tác). Nên thay bằng dữ liệu thật hoặc bỏ đi.
 - [ ] (Tuỳ chọn) Đổi `<img>` sang `next/image` để cải thiện LCP/CLS.

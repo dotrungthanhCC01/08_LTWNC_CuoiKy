@@ -23,6 +23,8 @@ import {
   GitCompare,
   LockKeyhole,
   LogIn,
+  Menu,
+  X,
 } from "lucide-react";
 import { useTheme } from "@/store/theme.context";
 import { useAuth } from "@/features/auth/context/AuthContext";
@@ -56,7 +58,10 @@ interface AppSidebarProps {
 const onNewNotification = (n: AppNotification) => toast.info(n.title, { description: n.body });
 
 export const AppSidebar = ({ onToggleCollapse }: AppSidebarProps) => {
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsedPref, setCollapsed] = useState(false);
+  // Điện thoại (< md): sidebar ẩn, mở dạng ngăn kéo từ thanh trên cùng; khi mở luôn hiện đủ nhãn
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const collapsed = collapsedPref && !mobileOpen;
   const { theme, toggleTheme } = useTheme();
   const pathname = usePathname();
   const { user } = useAuth();
@@ -76,7 +81,7 @@ export const AppSidebar = ({ onToggleCollapse }: AppSidebarProps) => {
   const currentPath = `${pathname}${currentSearch ? `?${currentSearch}` : ""}`;
 
   const handleToggle = () => {
-    const next = !collapsed;
+    const next = !collapsedPref;
     setCollapsed(next);
     onToggleCollapse?.(next);
   };
@@ -206,14 +211,57 @@ export const AppSidebar = ({ onToggleCollapse }: AppSidebarProps) => {
   };
 
   return (
+    <>
+    {/* ── Thanh trên cùng cho điện thoại ── */}
+    <div className="lg:hidden fixed inset-x-0 top-0 z-40 h-14 px-3 flex items-center gap-2 bg-white/90 dark:bg-[#0c0c0e]/90 backdrop-blur-2xl border-b border-zinc-200/80 dark:border-zinc-800/80">
+      <button
+        onClick={() => setMobileOpen(true)}
+        className="w-10 h-10 -ml-1 rounded-xl flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+        aria-label="Mở menu"
+      >
+        <Menu className="w-5 h-5" />
+      </button>
+      <Link href="/home" className="flex items-center gap-2 min-w-0">
+        <BrandMark className="h-8" />
+        <span className="font-extrabold text-[15px] tracking-tight text-zinc-900 dark:text-white truncate">
+          Smart<span className="font-light text-zinc-500">Estate</span>
+        </span>
+      </Link>
+      <button
+        onClick={toggleTheme}
+        className="ml-auto w-10 h-10 rounded-xl flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+        aria-label={theme === "dark" ? "Giao diện sáng" : "Giao diện tối"}
+      >
+        {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+      </button>
+    </div>
+
+    {/* Nền mờ khi ngăn kéo đang mở (điện thoại) */}
+    {mobileOpen && (
+      <div className="lg:hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px]" onClick={() => setMobileOpen(false)} aria-hidden />
+    )}
+
     <aside
+      // Bấm một liên kết trong ngăn kéo → đóng ngăn kéo
+      onClick={(e) => {
+        if (mobileOpen && (e.target as HTMLElement).closest("a")) setMobileOpen(false);
+      }}
       className={cn(
         "fixed left-3 top-3 bottom-3 z-50 flex flex-col p-3 transition-all duration-300 ease-in-out",
+        mobileOpen ? "max-lg:translate-x-0" : "max-lg:-translate-x-[calc(100%+1rem)]",
         "bg-white/90 dark:bg-[#0c0c0e]/90 backdrop-blur-2xl border border-zinc-200/80 dark:border-zinc-800/80 shadow-[0_8px_32px_rgba(0,0,0,0.06)] dark:shadow-[0_8px_32px_rgba(0,0,0,0.4)]",
         "rounded-3xl",
-        collapsed ? "w-[64px]" : "w-[240px]"
+        collapsed ? "w-[64px]" : "w-[240px] max-w-[calc(100vw-1.5rem)]"
       )}
     >
+      {/* Nút đóng ngăn kéo (điện thoại) */}
+      <button
+        onClick={() => setMobileOpen(false)}
+        className="lg:hidden absolute top-4 right-3 w-8 h-8 rounded-lg flex items-center justify-center text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+        aria-label="Đóng menu"
+      >
+        <X className="w-4 h-4" />
+      </button>
       {/* ── Brand ── */}
       <div className={cn("flex items-center px-1 pt-1 pb-3", collapsed && "justify-center")}>
         <Link
@@ -338,7 +386,7 @@ export const AppSidebar = ({ onToggleCollapse }: AppSidebarProps) => {
         <button
           onClick={handleToggle}
           className={cn(
-            "w-full py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800/80 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 flex items-center justify-center gap-2 font-bold text-[11px] transition-all whitespace-nowrap",
+            "hidden lg:flex w-full py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800/80 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 items-center justify-center gap-2 font-bold text-[11px] transition-all whitespace-nowrap",
             collapsed && "px-0"
           )}
           title={collapsed ? "Mở rộng sidebar" : "Thu gọn sidebar"}
@@ -355,5 +403,6 @@ export const AppSidebar = ({ onToggleCollapse }: AppSidebarProps) => {
         </button>
       </div>
     </aside>
+    </>
   );
 };
