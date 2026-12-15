@@ -73,3 +73,7 @@ yarn-error.log
 !.yarn/releases
 !.yarn/sdks
 !.yarn/versions
+
+# Biến môi trường của app (mỗi người tự tạo từ .env.example)
+.env
+.env.production

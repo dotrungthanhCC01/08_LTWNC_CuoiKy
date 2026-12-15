@@ -1,37 +1,44 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { ClientStackParamList } from './types';
 import ClientTabNavigator from './ClientTabNavigator';
 // Module 1 – Thành
-import FilterScreen from '../screens/client/FilterScreen';
-import PropertyListScreen from '../screens/client/PropertyListScreen';
-import { PropertyDetailScreen } from '../screens/client/PropertyDetailScreen';
-import ImageGalleryScreen from '../screens/client/ImageGalleryScreen';
+import PropertyListScreen from '../features/listings/screens/PropertyListScreen';
+import PropertyDetailScreen from '../features/listings/screens/PropertyDetailScreen';
+import ImageGalleryScreen from '../features/listings/screens/ImageGalleryScreen';
 // Module 2 – Hoàng
-import DepositConfirmationScreen from '../screens/client/DepositConfirmationScreen';
-import PaymentQRScreen from '../screens/client/PaymentQRScreen';
-import PaymentResultScreen from '../screens/client/PaymentResultScreen';
-import TransactionsScreen from '../screens/client/TransactionsScreen';
-import TransactionDetailScreen from '../screens/client/TransactionDetailScreen';
+import DepositConfirmationScreen from '../features/deposits/screens/DepositConfirmationScreen';
+import PaymentQRScreen from '../features/deposits/screens/PaymentQRScreen';
+import PaymentResultScreen from '../features/deposits/screens/PaymentResultScreen';
+import TransactionsScreen from '../features/deposits/screens/TransactionsScreen';
+import TransactionDetailScreen from '../features/deposits/screens/TransactionDetailScreen';
 // Dùng chung
-import ProfileScreen from '../screens/shared/ProfileScreen';
-import EditProfileScreen from '../screens/shared/EditProfileScreen';
-import ChangePasswordScreen from '../screens/shared/ChangePasswordScreen';
-import NotificationsScreen from '../screens/shared/NotificationsScreen';
-import NotificationDetailScreen from '../screens/shared/NotificationDetailScreen';
+import ProfileScreen from '../features/profile/screens/ProfileScreen';
+import EditProfileScreen from '../features/profile/screens/EditProfileScreen';
+import ChangePasswordScreen from '../features/profile/screens/ChangePasswordScreen';
+import NotificationsScreen from '../features/notifications/screens/NotificationsScreen';
+import NotificationDetailScreen from '../features/notifications/screens/NotificationDetailScreen';
+
+import { useFavoriteStore } from '../features/favorites/store/useFavoriteStore';
 
 const Stack = createNativeStackNavigator<ClientStackParamList>();
 
 // Giao diện người mua / người thuê (role TENANT):
 // tab ở dưới cùng, các màn con mở đè lên tab (ẩn thanh tab)
 const ClientNavigator = () => {
+  // Vào giao diện khách → tải danh sách yêu thích 1 lần cho mọi trái tim; đăng xuất thì dọn
+  useEffect(() => {
+    const { load, reset } = useFavoriteStore.getState();
+    load();
+    return reset;
+  }, []);
+
   return (
     <Stack.Navigator
       screenOptions={{ headerShown: false, animation: 'slide_from_right' }}
     >
       <Stack.Screen name="ClientTabs" component={ClientTabNavigator} />
 
-      <Stack.Screen name="Filter" component={FilterScreen} options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="PropertyList" component={PropertyListScreen} />
       <Stack.Screen name="PropertyDetail" component={PropertyDetailScreen} />
       <Stack.Screen name="ImageGallery" component={ImageGalleryScreen} options={{ animation: 'fade' }} />

@@ -1,7 +1,8 @@
 import React, { useEffect } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
-import { useAuthStore } from '../store/useAuthStore';
-import SplashScreen from '../screens/auth/SplashScreen';
+import { useAuthStore } from '../features/auth/store/useAuthStore';
+import { restoreSession } from '../features/auth/utils/session';
+import SplashScreen from '../features/auth/screens/SplashScreen';
 import AuthNavigator from './AuthNavigator';
 import ClientNavigator from './ClientNavigator';
 import LandlordNavigator from './LandlordNavigator';
@@ -14,11 +15,13 @@ import LandlordNavigator from './LandlordNavigator';
 // Đăng nhập / đăng xuất chỉ cần đổi user trong useAuthStore, không cần navigate tay:
 // navigator đổi theo → React Navigation tự dọn lịch sử màn cũ (không back về Login được).
 const RootNavigator = () => {
-  const { user, isBooting, bootstrap } = useAuthStore();
+  const user = useAuthStore(state => state.user);
+  const isBooting = useAuthStore(state => state.isBooting);
 
+  // Mở app: đọc phiên đã lưu + hỏi lại BE (GET /auth/me) trong lúc hiện Splash
   useEffect(() => {
-    bootstrap();
-  }, [bootstrap]);
+    restoreSession();
+  }, []);
 
   if (isBooting) {
     return <SplashScreen />;

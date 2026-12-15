@@ -3,19 +3,19 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { LandlordStackParamList } from './types';
 import LandlordTabNavigator from './LandlordTabNavigator';
 // Module 3 – Thông
-import CreatePropertyScreen from '../screens/landlord/CreatePropertyScreen';
-import EditPropertyScreen from '../screens/landlord/EditPropertyScreen';
-import PropertyManagementDetailScreen from '../screens/landlord/PropertyManagementDetailScreen';
-import OrderDetailScreen from '../screens/landlord/OrderDetailScreen';
-import WalletHistoryScreen from '../screens/landlord/WalletHistoryScreen';
-import WithdrawScreen from '../screens/landlord/WithdrawScreen';
-import WithdrawalHistoryScreen from '../screens/landlord/WithdrawalHistoryScreen';
+import CreatePropertyScreen from '../features/landlord/screens/CreatePropertyScreen';
+import EditPropertyScreen from '../features/landlord/screens/EditPropertyScreen';
+import PropertyManagementDetailScreen from '../features/landlord/screens/PropertyManagementDetailScreen';
+import OrderDetailScreen from '../features/landlord/screens/OrderDetailScreen';
+import WalletHistoryScreen from '../features/wallet/screens/WalletHistoryScreen';
+import WithdrawScreen from '../features/wallet/screens/WithdrawScreen';
+import WithdrawalHistoryScreen from '../features/wallet/screens/WithdrawalHistoryScreen';
 // Dùng chung
-import ProfileScreen from '../screens/shared/ProfileScreen';
-import EditProfileScreen from '../screens/shared/EditProfileScreen';
-import ChangePasswordScreen from '../screens/shared/ChangePasswordScreen';
-import NotificationsScreen from '../screens/shared/NotificationsScreen';
-import NotificationDetailScreen from '../screens/shared/NotificationDetailScreen';
+import ProfileScreen from '../features/profile/screens/ProfileScreen';
+import EditProfileScreen from '../features/profile/screens/EditProfileScreen';
+import ChangePasswordScreen from '../features/profile/screens/ChangePasswordScreen';
+import NotificationsScreen from '../features/notifications/screens/NotificationsScreen';
+import NotificationDetailScreen from '../features/notifications/screens/NotificationDetailScreen';
 
 const Stack = createNativeStackNavigator<LandlordStackParamList>();
 
