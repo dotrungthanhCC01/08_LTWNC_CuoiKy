@@ -5,7 +5,7 @@
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
 import App from '../App';
-import { SPLASH_MIN_DURATION } from '../src/constants/config';
+import { SPLASH_MIN_DURATION } from '../src/shared/config/config';
 
 // Đồng hồ giả: tua nhanh qua Splash thay vì chờ thật
 jest.useFakeTimers();

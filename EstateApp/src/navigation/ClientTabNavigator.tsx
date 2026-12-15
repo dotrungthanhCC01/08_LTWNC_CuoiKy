@@ -2,11 +2,11 @@ import React from 'react';
 
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { ClientTabParamList } from './types';
-import { HomeScreen } from '../screens/client/HomeScreen';
-import SearchScreen from '../screens/client/SearchScreen';
-import FavoritesScreen from '../screens/client/FavoritesScreen';
-import MapViewScreen from '../screens/client/MapViewScreen';
-import ProfileScreen from '../screens/shared/ProfileScreen';
+import { HomeScreen } from '../features/listings/screens/HomeScreen';
+import SearchScreen from '../features/listings/screens/SearchScreen';
+import FavoritesScreen from '../features/favorites/screens/FavoritesScreen';
+import MapViewScreen from '../features/listings/screens/MapViewScreen';
+import ProfileScreen from '../features/profile/screens/ProfileScreen';
 import {
   Heart,
   House,
@@ -16,9 +16,9 @@ import {
   UserRound,
 } from 'lucide-react-native';
 import { View } from 'react-native';
-import TabIcon from '../components/TabIcon';
+import TabIcon from '../shared/components/TabIcon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { TAB_BAR_GAP, TAB_BAR_HEIGHT } from '../constants/layout';
+import { TAB_BAR_GAP, TAB_BAR_HEIGHT } from '../shared/theme/layout';
 
 const Tab = createBottomTabNavigator<ClientTabParamList>();
 

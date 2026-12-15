@@ -3,6 +3,7 @@ import type {
   RouteProp,
 } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { ListingFilters } from '../features/listings/types/listing.types';
 
 // ───────────── Chưa đăng nhập ─────────────
 export type AuthStackParamList = {
@@ -10,6 +11,9 @@ export type AuthStackParamList = {
   Login: undefined;
   Register: undefined;
   ForgotPassword: undefined;
+  // resend = true: vào từ màn Đăng nhập (tài khoản chưa xác thực) → tự gửi lại mã khi mở màn
+  VerifyOtp: { email: string; resend?: boolean };
+  ResetPassword: { email?: string } | undefined;
 };
 
 // ───────────── Màn dùng chung cho cả 2 role ─────────────
@@ -33,10 +37,13 @@ export type ClientTabParamList = {
 
 export type ClientStackParamList = SharedStackParamList & {
   ClientTabs: NavigatorScreenParams<ClientTabParamList>;
-  Filter: undefined;
-  PropertyList: undefined;
-  PropertyDetail: { id: string; title: string };
-  ImageGallery: { id: string };
+  // Danh sách tin theo bộ lọc có sẵn (vd: bấm 1 tỉnh ở trang chủ)
+  PropertyList:
+    | { title?: string; filters?: ListingFilters; autoFocus?: boolean; openFilter?: boolean }
+    | undefined;
+  PropertyDetail: { id: string; title?: string };
+  // Xem ảnh toàn màn: truyền sẵn danh sách link ảnh + ảnh đang mở
+  ImageGallery: { images: string[]; index?: number };
   DepositConfirmation: { propertyId: string };
   PaymentQR: { depositId: string };
   PaymentResult: { depositId: string };
@@ -82,5 +89,10 @@ export type LandlordRoute<T extends keyof LandlordStackParamList> = RouteProp<
 >;
 export type SharedRoute<T extends keyof SharedStackParamList> = RouteProp<
   SharedStackParamList,
+  T
+>;
+
+export type AuthRoute<T extends keyof AuthStackParamList> = RouteProp<
+  AuthStackParamList,
   T
 >;

@@ -11,13 +11,13 @@ import {
   Wallet,
 } from 'lucide-react-native';
 import { LandlordTabParamList } from './types';
-import TabIcon from '../components/TabIcon';
-import { TAB_BAR_GAP, TAB_BAR_HEIGHT } from '../constants/layout';
-import { COLORS } from '../constants/colors';
-import LandlordDashboardScreen from '../screens/landlord/LandlordDashboardScreen';
-import MyPropertiesScreen from '../screens/landlord/MyPropertiesScreen';
-import OrdersScreen from '../screens/landlord/OrdersScreen';
-import WalletScreen from '../screens/landlord/WalletScreen';
+import TabIcon from '../shared/components/TabIcon';
+import { TAB_BAR_GAP, TAB_BAR_HEIGHT } from '../shared/theme/layout';
+import { COLORS } from '../shared/theme/colors';
+import LandlordDashboardScreen from '../features/landlord/screens/LandlordDashboardScreen';
+import MyPropertiesScreen from '../features/landlord/screens/MyPropertiesScreen';
+import OrdersScreen from '../features/landlord/screens/OrdersScreen';
+import WalletScreen from '../features/wallet/screens/WalletScreen';
 
 const Tab = createBottomTabNavigator<LandlordTabParamList>();
 
@@ -38,7 +38,7 @@ const renderIcon =
 
 // Nút "+" giữa: tròn trắng nổi lên, viền trùng màu nền màn hình
 const renderCreateIcon = () => (
-  <View className="bg-white w-20 h-20 rounded-full flex items-center justify-center border-[8px] border-[#F6F6F6] -mt-10">
+  <View className="bg-white w-20 h-20 rounded-full flex items-center justify-center border-[8px] border-background -mt-10">
     <Plus size={30} color={COLORS.dark} />
   </View>
 );

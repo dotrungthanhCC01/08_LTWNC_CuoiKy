@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Chỉ áp dụng cho bản release (APK). Android chặn http:// ở bản release;
+     cờ allow_http do android/app/build.gradle tính từ API_URL trong .env.production:
+     API_URL bắt đầu bằng http:// → cho phép, https:// → chặn như mặc định. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application
+        android:usesCleartextTraffic="@bool/allow_http"
+        tools:replace="android:usesCleartextTraffic" />
+</manifest>

@@ -2,6 +2,12 @@ apply plugin: "com.android.application"
 apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"
 
+// react-native-config: đọc biến môi trường cho app (xem .env.example)
+//   build debug (npm run android)  → .env
+//   build release (npm run build:apk) → .env.production
+project.ext.envConfigFiles = [debug: ".env", release: ".env.production"]
+apply from: project(':react-native-config').projectDir.getPath() + "/dotenv.gradle"
+
 /**
  * This is the configuration block to customize your React Native Android app.
  * By default you don't need to apply any configuration, just uncomment the lines you need.
@@ -101,6 +107,9 @@ android {
             // Caution! In production, you need to generate your own keystore file.
             // see https://reactnative.dev/docs/signed-apk-android.
             signingConfig signingConfigs.debug
+            // API_URL trong .env.production là http:// (BE chưa có https) → cho phép gọi http.
+            // Dùng ở src/release/AndroidManifest.xml
+            resValue "bool", "allow_http", String.valueOf((project.env.get("API_URL") ?: "").startsWith("http://"))
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
         }
