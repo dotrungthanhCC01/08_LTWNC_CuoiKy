@@ -16,6 +16,8 @@ import EditProfileScreen from '../features/profile/screens/EditProfileScreen';
 import ChangePasswordScreen from '../features/profile/screens/ChangePasswordScreen';
 import NotificationsScreen from '../features/notifications/screens/NotificationsScreen';
 import NotificationDetailScreen from '../features/notifications/screens/NotificationDetailScreen';
+import ChatListScreen from '../features/chat/screens/ChatListScreen';
+import ChatRoomScreen from '../features/chat/screens/ChatRoomScreen';
 
 const Stack = createNativeStackNavigator<LandlordStackParamList>();
 
@@ -42,6 +44,8 @@ const LandlordNavigator = () => {
       <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} />
       <Stack.Screen name="Notifications" component={NotificationsScreen} />
       <Stack.Screen name="NotificationDetail" component={NotificationDetailScreen} />
+      <Stack.Screen name="ChatList" component={ChatListScreen} />
+      <Stack.Screen name="ChatRoom" component={ChatRoomScreen} />
     </Stack.Navigator>
   );
 };

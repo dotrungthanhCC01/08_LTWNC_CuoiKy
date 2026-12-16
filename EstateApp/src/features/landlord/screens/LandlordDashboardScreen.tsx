@@ -22,6 +22,9 @@ const LandlordDashboardScreen = () => {
           label: 'Notifications',
           onPress: () => navigation.navigate('Notifications'),
         },
+        // Tạm thời: khi dựng header Dashboard thật thì đặt <ChatHeaderButton /> + <NotificationBellButton />
+        // cạnh avatar (giống Home của khách) thay cho 2 dòng này
+        { label: 'Tin nhắn', onPress: () => navigation.navigate('ChatList') },
       ]}
     />
   );

@@ -24,6 +24,10 @@ export type SharedStackParamList = {
   ChangePassword: undefined;
   Notifications: undefined;
   NotificationDetail: { id: string };
+  // Chat (Thông): danh sách hội thoại + khung chat.
+  // askingListingId: vào từ nút "Nhắn tin" ở chi tiết tin → tin đầu tiên gửi đi kèm thẻ tin đó
+  ChatList: undefined;
+  ChatRoom: { conversationId: string; askingListingId?: string; askingTitle?: string };
 };
 
 // ───────────── Client: người mua / người thuê ─────────────
