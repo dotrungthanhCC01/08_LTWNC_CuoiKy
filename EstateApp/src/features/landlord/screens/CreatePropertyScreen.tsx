@@ -3,11 +3,13 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { ChevronRight } from 'lucide-react-native';
 import {
   SafeAreaView,
   useSafeAreaInsets,
@@ -17,6 +19,8 @@ import PrimaryButton from '../../../shared/components/PrimaryButton';
 import ScreenHeader from '../../../shared/components/ScreenHeader';
 import { getErrorMessage } from '../../../shared/utils/getErrorMessage';
 import { LandlordNavProp } from '../../../navigation/types';
+import { COLORS } from '../../../shared/theme/colors';
+import { useAuthStore } from '../../auth/store/useAuthStore';
 import { myListingsApi, uploadImages } from '../api/myListings.api';
 import { LocalImage } from '../components/ImageGrid';
 import ListingForm from '../components/ListingForm';
@@ -34,6 +38,7 @@ const CreatePropertyScreen = () => {
   const navigation = useNavigation<LandlordNavProp>();
   const insets = useSafeAreaInsets();
   const { upsert, load } = useMyListingStore.getState();
+  const phone = useAuthStore(s => s.user?.phone);
   const [form, setForm] = useState<ListingFormState>(emptyForm);
   const [locals, setLocals] = useState<LocalImage[]>([]);
   const [errors, setErrors] = useState<ReturnType<typeof validateForm>>({});
@@ -94,6 +99,23 @@ const CreatePropertyScreen = () => {
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.content}
         >
+          {/* BE bắt buộc hồ sơ có SĐT trước khi đăng tin (để người thuê liên hệ) → báo trước, khỏi điền xong mới lỗi */}
+          {!phone ? (
+            <Pressable
+              onPress={() => navigation.navigate('EditProfile')}
+              className="flex-row items-center gap-3 p-4 mb-3 rounded-2xl bg-amber-50 active:opacity-80"
+            >
+              <View className="flex-1">
+                <Text className="text-sm text-amber-700 font-jakarta-semibold">
+                  Cần số điện thoại trong hồ sơ
+                </Text>
+                <Text className="mt-0.5 text-xs leading-5 text-amber-700 font-jakarta">
+                  Người thuê liên hệ bạn qua số này. Bấm để cập nhật hồ sơ rồi quay lại đăng tin.
+                </Text>
+              </View>
+              <ChevronRight size={18} color={COLORS.warning} />
+            </Pressable>
+          ) : null}
           <ListingForm
             form={form}
             onChange={change}

@@ -85,16 +85,19 @@ const WithdrawalCard = ({ w }: { w: Withdrawal }) => {
           {w.reason}. Sửa tài khoản rồi tạo lệnh mới.
         </Text>
       ) : null}
-      {w.status === 'COMPLETED' ? (
+      {/* Chờ xác nhận: 2 nút chia đôi; đã xác nhận: chỉ 1 nút chiếm hết chiều ngang (chia flex 1 nút bị cắt chữ) */}
+      {awaiting ? (
         <View className="flex-row gap-2 mt-3">
-          <View className="flex-1">
-            <PrimaryButton variant="light" title="Xem chứng từ" onPress={openReceipt} />
+          <View style={styles.half}>
+            <PrimaryButton variant="light" title="Biên lai" onPress={openReceipt} />
           </View>
-          {awaiting ? (
-            <View className="flex-1">
-              <PrimaryButton title="Đã nhận tiền" loading={busy} onPress={confirm} />
-            </View>
-          ) : null}
+          <View style={styles.half}>
+            <PrimaryButton title="Đã nhận tiền" loading={busy} onPress={confirm} />
+          </View>
+        </View>
+      ) : w.status === 'COMPLETED' ? (
+        <View className="mt-3">
+          <PrimaryButton variant="light" title="Xem biên lai" onPress={openReceipt} />
         </View>
       ) : null}
     </View>
@@ -146,6 +149,7 @@ const WithdrawalHistoryScreen = () => {
 const styles = StyleSheet.create({
   list: { flexGrow: 1, paddingHorizontal: 20, paddingTop: 8, gap: 12 },
   card: { boxShadow: '0px 6px 20px rgba(18, 18, 18, 0.06)' },
+  half: { flex: 1 },
 });
 
 export default WithdrawalHistoryScreen;

@@ -3,7 +3,6 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Switch,
@@ -15,7 +14,6 @@ import {
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
-import { Trash2 } from 'lucide-react-native';
 import PrimaryButton from '../../../shared/components/PrimaryButton';
 import ScreenHeader from '../../../shared/components/ScreenHeader';
 import { ErrorView, LoadingView } from '../../../shared/components/StateViews';
@@ -36,7 +34,7 @@ import {
   willResubmit,
 } from '../utils/listingForm';
 
-// Sửa tin: PATCH /listings/:id chỉ gửi trường đổi + tải ảnh mới; ẩn / hiện tin; xóa tin.
+// Sửa tin: PATCH /listings/:id chỉ gửi trường đổi + tải ảnh mới; ẩn / hiện tin (app không có xóa tin).
 // Tin đã duyệt mà sửa tiêu đề, mô tả, loại, địa chỉ, vị trí hoặc thêm ảnh → về Chờ duyệt (hỏi trước khi lưu).
 const EditPropertyScreen = () => {
   const navigation = useNavigation<LandlordNavProp>();
@@ -44,7 +42,7 @@ const EditPropertyScreen = () => {
   const insets = useSafeAreaInsets();
   const listing = useMyListingStore(s => s.listings.find(l => l.id === id));
   const { loaded, loading, error } = useMyListingStore();
-  const { load, upsert, drop } = useMyListingStore.getState();
+  const { load, upsert } = useMyListingStore.getState();
   const [form, setForm] = useState<ListingFormState | null>(null);
   const [locals, setLocals] = useState<LocalImage[]>([]);
   const [errors, setErrors] = useState<ReturnType<typeof validateForm>>({});
@@ -81,8 +79,6 @@ const EditPropertyScreen = () => {
   }
 
   const approval = APPROVAL_META[listing.approvalStatus];
-  const busyStatus =
-    listing.status === 'HELD' || listing.status === 'DEPOSITED';
   const canToggleHide =
     listing.status === 'AVAILABLE' || listing.status === 'HIDDEN';
 
@@ -157,28 +153,6 @@ const EditPropertyScreen = () => {
     }
   };
 
-  const remove = () =>
-    Alert.alert(
-      'Xóa tin này?',
-      'Tin bị xóa sẽ không hiện với người thuê nữa.',
-      [
-        { text: 'Huỷ', style: 'cancel' },
-        {
-          text: 'Xóa',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await myListingsApi.remove(id);
-              drop(id);
-              navigation.navigate('LandlordTabs', { screen: 'PropertiesTab' });
-            } catch (err) {
-              Alert.alert('Chưa xóa được', getErrorMessage(err));
-            }
-          },
-        },
-      ],
-    );
-
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
       <ScreenHeader
@@ -223,7 +197,7 @@ const EditPropertyScreen = () => {
             onLocalsChange={setLocals}
           />
 
-          {/* Ẩn / xóa tin */}
+          {/* Ẩn / hiện tin (app không có xóa tin) */}
           <View
             className="px-5 py-1 mt-3 bg-card rounded-[28px]"
             style={styles.card}
@@ -247,18 +221,6 @@ const EditPropertyScreen = () => {
                 thumbColor={COLORS.card}
               />
             </View>
-            <Pressable
-              onPress={remove}
-              disabled={busyStatus}
-              className={`flex-row items-center gap-2 py-4 border-t border-border ${
-                busyStatus ? 'opacity-40' : ''
-              }`}
-            >
-              <Trash2 size={18} color={COLORS.destructive} />
-              <Text className="text-[15px] text-destructive font-jakarta-medium">
-                Xóa tin
-              </Text>
-            </Pressable>
           </View>
         </ScrollView>
 

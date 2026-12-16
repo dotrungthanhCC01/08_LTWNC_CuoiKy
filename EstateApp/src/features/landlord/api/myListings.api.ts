@@ -22,9 +22,7 @@ export const myListingsApi = {
     apiRequest<MyListing>(`/listings/${id}/hide`, { method: 'POST' }),
   unhide: (id: string) =>
     apiRequest<MyListing>(`/listings/${id}/unhide`, { method: 'POST' }),
-  // Xóa mềm. Tin đang giữ chỗ / đã đặt cọc → BE trả 409
-  remove: (id: string) =>
-    apiRequest<void>(`/listings/${id}`, { method: 'DELETE' }),
+  // App không có xóa tin (chỉ ẩn / hiện), BE vẫn có DELETE /listings/:id cho web
 
   // Ảnh: xin link PUT ký sẵn → PUT thẳng file lên S3 → báo BE xác nhận key
   uploadUrl: (id: string, contentType: string) =>

@@ -86,6 +86,10 @@ const sendOnce = async <T>(
     );
   }
 
+  // 204 No Content (vd DELETE /listings/:id): không có khung { data, meta } → trả data rỗng thay vì lỗi null
+  if (json === null) {
+    return { data: undefined as T, meta: {} as ApiSuccess<T>['meta'] };
+  }
   return json as ApiSuccess<T>;
 };
 
