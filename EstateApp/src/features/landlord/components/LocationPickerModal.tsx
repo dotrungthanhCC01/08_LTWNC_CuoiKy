@@ -8,6 +8,7 @@ import type { WebView, WebViewMessageEvent } from 'react-native-webview';
 import { MapPin, X } from 'lucide-react-native';
 import PrimaryButton from '../../../shared/components/PrimaryButton';
 import { COLORS } from '../../../shared/theme/colors';
+import { regionOf } from '../../../shared/geo/adminBoundaries';
 import { PICKER_MAP_HTML } from './pickerMapHtml';
 
 type MapWebViewProps = {
@@ -30,14 +31,20 @@ const MapWebView: React.ComponentType<MapWebViewProps> | null = (() => {
 interface LocationPickerModalProps {
   visible: boolean;
   initial: { lat: number; lng: number } | null;
+  // Tỉnh / quận đã chọn ở form → bản đồ khoanh đúng vùng đó (giống web)
+  cityName?: string;
+  districtName?: string;
   onClose: () => void;
   onPick: (pos: { lat: number; lng: number }) => void;
 }
 
-// Chọn vị trí tin trên bản đồ (BE bắt buộc lat, lng). Bấm lên bản đồ để đặt ghim rồi "Dùng vị trí này".
+// Chọn vị trí tin trên bản đồ (BE bắt buộc lat, lng). Bản đồ mở sẵn ở quận đã chọn (khoanh viền),
+// bấm vào đúng chỗ căn nhà để đặt ghim rồi "Dùng vị trí này".
 const LocationPickerModal = ({
   visible,
   initial,
+  cityName,
+  districtName,
   onClose,
   onPick,
 }: LocationPickerModalProps) => {
@@ -51,9 +58,13 @@ const LocationPickerModal = ({
       lat?: number;
       lng?: number;
     };
-    if (msg.type === 'ready' && initial) {
+    if (msg.type === 'ready') {
+      const { region, city } = regionOf(cityName, districtName);
+      // Khoanh vùng trước (thu phóng vừa khít), rồi mới đặt ghim cũ
       webRef.current?.injectJavaScript(
-        `window.setPin(${initial.lat}, ${initial.lng}, 16); true;`,
+        `window.setRegion(${JSON.stringify(region)}, ${JSON.stringify(city)});${
+          initial ? ` window.setPin(${initial.lat}, ${initial.lng});` : ''
+        } true;`,
       );
     }
     if (msg.type === 'pick' && msg.lat != null && msg.lng != null)
@@ -77,7 +88,9 @@ const LocationPickerModal = ({
               Vị trí trên bản đồ
             </Text>
             <Text className="text-xs text-muted-foreground font-jakarta">
-              Bấm vào đúng chỗ căn nhà để đặt ghim
+              {districtName
+                ? `${districtName}, ${cityName} · bấm vào đúng chỗ căn nhà để đặt ghim`
+                : 'Bấm vào đúng chỗ căn nhà để đặt ghim'}
             </Text>
           </View>
         </View>

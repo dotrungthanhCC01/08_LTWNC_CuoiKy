@@ -25,6 +25,7 @@ import {
 } from '../utils/listingForm';
 import ImageGrid, { LocalImage } from './ImageGrid';
 import LocationPickerModal from './LocationPickerModal';
+import { regionCenter } from '../../../shared/geo/adminBoundaries';
 import OptionSheet from './OptionSheet';
 
 type Errors = Partial<Record<keyof ListingFormState | 'images', string>>;
@@ -445,7 +446,13 @@ const ListingForm = ({
         loading={cities.loading}
         onClose={() => setSheet(null)}
         onSelect={c =>
-          c.id !== form.cityId && onChange({ cityId: c.id, districtId: '' })
+          c.id !== form.cityId &&
+          // Như web: đổi tỉnh → ghim về giữa tỉnh, chọn quận xong thì về giữa quận
+          onChange({
+            cityId: c.id,
+            districtId: '',
+            ...(regionCenter(c.name) ?? {}),
+          })
         }
       />
       <OptionSheet
@@ -455,7 +462,12 @@ const ListingForm = ({
         selectedId={form.districtId}
         loading={districts.loading}
         onClose={() => setSheet(null)}
-        onSelect={d => onChange({ districtId: d.id })}
+        onSelect={d =>
+          onChange({
+            districtId: d.id,
+            ...(regionCenter(cityName, d.name) ?? {}),
+          })
+        }
       />
       {mapOpen ? (
         <LocationPickerModal
@@ -465,6 +477,8 @@ const ListingForm = ({
               ? { lat: form.lat, lng: form.lng }
               : null
           }
+          cityName={cityName}
+          districtName={districtName}
           onClose={() => setMapOpen(false)}
           onPick={p => onChange({ lat: p.lat, lng: p.lng })}
         />
