@@ -101,7 +101,13 @@ const OrdersScreen = () => {
               </Pressable>
 
               {/* Bộ lọc */}
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+              {/* Cuộn tràn sát 2 mép màn hình (bù padding 20 của danh sách) */}
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={styles.chipsScroll}
+                contentContainerStyle={styles.chips}
+              >
                 {FILTERS.map(f => {
                   const on = f.key === filter;
                   return (
@@ -158,7 +164,8 @@ const OrdersScreen = () => {
 
 const styles = StyleSheet.create({
   list: { flexGrow: 1, paddingHorizontal: 20, paddingTop: 4 },
-  chips: { gap: 8 },
+  chipsScroll: { marginHorizontal: -20 },
+  chips: { gap: 8, paddingHorizontal: 20 },
   card: { boxShadow: '0px 6px 20px rgba(18, 18, 18, 0.06)' },
 });
 
