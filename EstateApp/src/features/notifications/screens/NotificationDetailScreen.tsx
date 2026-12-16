@@ -64,13 +64,20 @@ const NotificationDetailScreen = () => {
       <ScreenHeader title="Chi tiết thông báo" />
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: insets.bottom + 24 },
+        ]}
       >
-        <View className="gap-4 p-6 bg-card rounded-3xl">
-          <View className={`items-center justify-center w-14 h-14 rounded-2xl ${bg}`}>
+        <View className="gap-4 p-6 bg-card rounded-[28px]" style={styles.card}>
+          <View
+            className={`items-center justify-center w-14 h-14 rounded-2xl ${bg}`}
+          >
             <Icon size={26} color={color} />
           </View>
-          <Text className="text-xl text-foreground font-jakarta-bold">{item.title}</Text>
+          <Text className="text-xl text-foreground font-jakarta-bold">
+            {item.title}
+          </Text>
           <Text className="text-xs text-muted-foreground font-jakarta">
             {fullTime(item.createdAt)} · {timeAgo(item.createdAt)}
           </Text>
@@ -96,4 +103,5 @@ export default NotificationDetailScreen;
 
 const styles = StyleSheet.create({
   content: { padding: 20, gap: 16 },
+  card: { boxShadow: '0px 6px 20px rgba(18, 18, 18, 0.06)' },
 });

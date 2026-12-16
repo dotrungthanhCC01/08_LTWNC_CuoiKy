@@ -12,6 +12,7 @@ import {
   SafeAreaView,
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 import { BellOff } from 'lucide-react-native';
 import ScreenHeader from '../../../shared/components/ScreenHeader';
 import {
@@ -32,8 +33,16 @@ import { groupByDay } from '../utils/notificationMeta';
 // Bấm 1 thông báo → đánh dấu đã đọc + mở màn liên quan (đơn cọc, rút tiền, tin đăng...)
 const NotificationsScreen = () => {
   const insets = useSafeAreaInsets();
-  const { items, loaded, loading, loadingMore, error, load, loadMore, markAllRead } =
-    useNotificationStore();
+  const {
+    items,
+    loaded,
+    loading,
+    loadingMore,
+    error,
+    load,
+    loadMore,
+    markAllRead,
+  } = useNotificationStore();
   const unread = useUnreadNotificationCount();
   const open = useOpenNotification();
   const sections = useMemo(() => groupByDay(items), [items]);
@@ -45,8 +54,14 @@ const NotificationsScreen = () => {
 
   const readAllButton =
     unread > 0 ? (
-      <Pressable onPress={markAllRead} hitSlop={8} className="px-4 py-2 rounded-full bg-card">
-        <Text className="text-sm text-foreground font-jakarta-medium">Đọc tất cả</Text>
+      <Pressable
+        onPress={markAllRead}
+        hitSlop={8}
+        className="px-4 py-2 rounded-full bg-card"
+      >
+        <Text className="text-sm text-foreground font-jakarta-medium">
+          Đọc tất cả
+        </Text>
       </Pressable>
     ) : null;
 
@@ -68,7 +83,10 @@ const NotificationsScreen = () => {
           keyExtractor={n => n.id}
           stickySectionHeadersEnabled={false}
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 24 }]}
+          contentContainerStyle={[
+            styles.list,
+            { paddingBottom: insets.bottom + 24 },
+          ]}
           refreshControl={
             <RefreshControl
               refreshing={loaded && loading}
@@ -83,13 +101,22 @@ const NotificationsScreen = () => {
           )}
           // Mỗi nhóm là 1 thẻ trắng bo góc: bo trên ở dòng đầu, bo dưới ở dòng cuối
           renderItem={({ item, index, section }) => (
-            <View
-              className={`px-5 bg-card ${index === 0 ? 'rounded-t-3xl' : ''} ${
-                index === section.data.length - 1 ? 'rounded-b-3xl' : ''
-              }`}
+            // Hiệu ứng vào giống thẻ tin ở Home: trượt lên lần lượt
+            <Animated.View
+              entering={FadeInDown.delay(Math.min(index, 8) * 60).duration(400)}
             >
-              <NotificationItem item={item} onPress={open} divider={index > 0} />
-            </View>
+              <View
+                className={`px-5 bg-card ${
+                  index === 0 ? 'rounded-t-3xl' : ''
+                } ${index === section.data.length - 1 ? 'rounded-b-3xl' : ''}`}
+              >
+                <NotificationItem
+                  item={item}
+                  onPress={open}
+                  divider={index > 0}
+                />
+              </View>
+            </Animated.View>
           )}
           onEndReached={loadMore}
           onEndReachedThreshold={0.3}

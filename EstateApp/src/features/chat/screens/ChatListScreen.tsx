@@ -14,6 +14,7 @@ import {
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 import { MessageCircle, Search } from 'lucide-react-native';
 import ScreenHeader from '../../../shared/components/ScreenHeader';
 import {
@@ -42,7 +43,8 @@ const ChatListScreen = () => {
   const navigation = useNavigation<SharedNavProp>();
   const insets = useSafeAreaInsets();
   const me = useAuthStore(s => s.user);
-  const { conversations, loaded, loading, error, loadConversations, open } = useChatStore();
+  const { conversations, loaded, loading, error, loadConversations, open } =
+    useChatStore();
   const [q, setQ] = useState('');
   const [openingSupport, setOpeningSupport] = useState(false);
 
@@ -61,7 +63,8 @@ const ChatListScreen = () => {
       .filter(c => !term || titleOf(c, me?.id).toLowerCase().includes(term));
   }, [visible, q, me?.id]);
 
-  const goTo = (conversationId: string) => navigation.navigate('ChatRoom', { conversationId });
+  const goTo = (conversationId: string) =>
+    navigation.navigate('ChatRoom', { conversationId });
 
   const openSupport = async () => {
     if (support) return goTo(support.id);
@@ -91,15 +94,24 @@ const ChatListScreen = () => {
           index > 0 ? 'border-t border-border' : ''
         }`}
       >
-        <ChatAvatar name={name} support={isSupport} online={!!c && !isSupport && isPartnerOnline(c, me?.id)} />
+        <ChatAvatar
+          name={name}
+          support={isSupport}
+          online={!!c && !isSupport && isPartnerOnline(c, me?.id)}
+        />
         <View className="flex-1">
-          <Text numberOfLines={1} className="text-base text-foreground font-jakarta-semibold">
+          <Text
+            numberOfLines={1}
+            className="text-base text-foreground font-jakarta-semibold"
+          >
             {name}
           </Text>
           <Text
             numberOfLines={1}
             className={`text-sm mt-0.5 ${
-              unread > 0 ? 'text-foreground font-jakarta-semibold' : 'text-muted-foreground font-jakarta'
+              unread > 0
+                ? 'text-foreground font-jakarta-semibold'
+                : 'text-muted-foreground font-jakarta'
             }`}
           >
             {preview}
@@ -127,7 +139,9 @@ const ChatListScreen = () => {
   };
 
   // Hàng đầu luôn là kênh hỗ trợ (ẩn khi đang tìm theo tên)
-  const data: (Conversation | null)[] = q.trim() ? rows : [support ?? null, ...rows];
+  const data: (Conversation | null)[] = q.trim()
+    ? rows
+    : [support ?? null, ...rows];
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
@@ -154,7 +168,10 @@ const ChatListScreen = () => {
           data={data}
           keyExtractor={(c, i) => c?.id ?? `support-${i}`}
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 24 }]}
+          contentContainerStyle={[
+            styles.list,
+            { paddingBottom: insets.bottom + 24 },
+          ]}
           refreshControl={
             <RefreshControl
               refreshing={loaded && loading}
@@ -164,13 +181,18 @@ const ChatListScreen = () => {
           }
           // Cả danh sách nằm trong 1 thẻ trắng bo góc như bản thiết kế
           renderItem={({ item, index }) => (
-            <View
-              className={`px-5 bg-card ${index === 0 ? 'rounded-t-3xl' : ''} ${
-                index === data.length - 1 ? 'rounded-b-3xl' : ''
-              }`}
+            // Hiệu ứng vào giống thẻ tin ở Home: trượt lên lần lượt
+            <Animated.View
+              entering={FadeInDown.delay(Math.min(index, 8) * 60).duration(400)}
             >
-              {renderRow(item, index)}
-            </View>
+              <View
+                className={`px-5 bg-card ${
+                  index === 0 ? 'rounded-t-3xl' : ''
+                } ${index === data.length - 1 ? 'rounded-b-3xl' : ''}`}
+              >
+                {renderRow(item, index)}
+              </View>
+            </Animated.View>
           )}
           ListFooterComponent={
             !q.trim() && rows.length === 0 ? (
