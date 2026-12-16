@@ -1,3 +1,4 @@
+import type { Tone } from '../../../shared/components/StatusBadge';
 import { COLORS } from '../../../shared/theme/colors';
 import {
   Deposit,
@@ -37,17 +38,21 @@ const FILTER_OF: Record<DepositStatus, DepositFilter | null> = {
 export const matchFilter = (d: Deposit, f: DepositFilter) =>
   f === 'ALL' || FILTER_OF[d.status] === f;
 
-// Nhãn + màu chấm trạng thái
-export const STATUS_META: Record<DepositStatus, { label: string; color: string }> = {
-  PENDING_PAYMENT: { label: 'Chờ người thuê thanh toán', color: COLORS.iconIdle },
-  PAID: { label: 'Chờ chốt', color: COLORS.warning },
-  REFUND_REQUESTED: { label: 'Người thuê xin hoàn cọc', color: COLORS.warning },
-  RELEASED: { label: 'Đã chốt', color: COLORS.foreground },
-  WITHDRAWN: { label: 'Đã chi', color: COLORS.success },
-  REFUNDED: { label: 'Đã hoàn 70%', color: COLORS.iconIdle },
-  EXPIRED: { label: 'Hết hạn giữ chỗ', color: COLORS.iconIdle },
-  CANCELLED: { label: 'Đã hủy', color: COLORS.iconIdle },
+// Nhãn + tone trạng thái (tone theo bộ màu chung của web: warning = cần làm, info = chờ bên khác...)
+export const STATUS_META: Record<DepositStatus, { label: string; tone: Tone }> = {
+  PENDING_PAYMENT: { label: 'Chờ thanh toán', tone: 'neutral' },
+  PAID: { label: 'Chờ chốt', tone: 'info' },
+  REFUND_REQUESTED: { label: 'Xin hoàn cọc', tone: 'warning' },
+  RELEASED: { label: 'Đã chốt', tone: 'success' },
+  WITHDRAWN: { label: 'Đã chi', tone: 'success' },
+  REFUNDED: { label: 'Đã hoàn 70%', tone: 'neutral' },
+  EXPIRED: { label: 'Hết hạn giữ chỗ', tone: 'neutral' },
+  CANCELLED: { label: 'Đã hủy', tone: 'neutral' },
 };
+
+// Màu chấm ở dòng thời gian
+export const TIMELINE_DONE = COLORS.foreground;
+export const TIMELINE_PAST = COLORS.chart3;
 
 export const formatVnd = (v: number) => `${v.toLocaleString('vi-VN')} đ`;
 export const formatShort = (v: number) => v.toLocaleString('vi-VN');

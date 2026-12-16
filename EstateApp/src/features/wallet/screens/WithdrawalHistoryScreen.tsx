@@ -14,7 +14,9 @@ import {
 } from 'react-native-safe-area-context';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Banknote } from 'lucide-react-native';
+import Money from '../../../shared/components/Money';
 import PrimaryButton from '../../../shared/components/PrimaryButton';
+import StatusBadge from '../../../shared/components/StatusBadge';
 import ScreenHeader from '../../../shared/components/ScreenHeader';
 import {
   EmptyState,
@@ -33,7 +35,9 @@ const WithdrawalCard = ({ w }: { w: Withdrawal }) => {
   const confirmReceived = useWalletStore(s => s.confirmReceived);
   const load = useWalletStore(s => s.load);
   const [busy, setBusy] = useState(false);
-  const meta = w.ownerConfirmedAt ? { label: 'Đã nhận tiền', color: COLORS.success } : WITHDRAWAL_STATUS[w.status];
+  const meta = w.ownerConfirmedAt
+    ? { label: 'Đã nhận tiền', tone: 'success' as const }
+    : WITHDRAWAL_STATUS[w.status];
   const failed = w.status === 'FAILED';
   const awaiting = w.status === 'COMPLETED' && !w.ownerConfirmedAt;
 
@@ -64,15 +68,11 @@ const WithdrawalCard = ({ w }: { w: Withdrawal }) => {
   return (
     <View className="gap-1.5 p-5 bg-card rounded-[28px]" style={styles.card}>
       <View className="flex-row items-center justify-between">
-        <Text
-          className={`text-lg font-jakarta-bold ${failed ? 'text-muted-foreground' : 'text-foreground'}`}
-        >
-          {formatVnd(w.amountVnd)}
-        </Text>
-        <View className="flex-row items-center gap-1.5 px-3 py-1.5 rounded-full bg-secondary">
-          <View className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: meta.color }} />
-          <Text className="text-xs text-foreground font-jakarta-semibold">{meta.label}</Text>
-        </View>
+        <Money
+          value={w.amountVnd}
+          className={`text-2xl ${failed ? 'text-muted-foreground line-through' : 'text-foreground'}`}
+        />
+        <StatusBadge label={meta.label} tone={meta.tone} />
       </View>
       <Text className="text-xs text-muted-foreground font-jakarta">
         Lệnh {shortId(w.id)} · Đơn {shortId(w.depositId)} · {dayMonth(w.createdAt)}

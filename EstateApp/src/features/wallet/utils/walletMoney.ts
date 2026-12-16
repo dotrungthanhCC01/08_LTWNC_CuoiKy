@@ -1,4 +1,4 @@
-import { COLORS } from '../../../shared/theme/colors';
+import type { Tone } from '../../../shared/components/StatusBadge';
 import {
   WalletDeposit,
   WalletTxType,
@@ -54,10 +54,11 @@ export const walletSummary = (deposits: WalletDeposit[], withdrawals: Withdrawal
   return m;
 };
 
-export const WITHDRAWAL_STATUS: Record<WithdrawalStatus, { label: string; color: string }> = {
-  PENDING: { label: 'Chờ admin chuyển', color: COLORS.warning },
-  COMPLETED: { label: 'Admin đã chuyển', color: COLORS.foreground },
-  FAILED: { label: 'Bị từ chối', color: COLORS.destructive },
+// Giống WITHDRAWAL_STATUS của web: chờ admin = warning, đã chuyển = success, từ chối = danger
+export const WITHDRAWAL_STATUS: Record<WithdrawalStatus, { label: string; tone: Tone }> = {
+  PENDING: { label: 'Chờ admin chuyển', tone: 'warning' },
+  COMPLETED: { label: 'Admin đã chuyển', tone: 'info' },
+  FAILED: { label: 'Bị từ chối', tone: 'danger' },
 };
 
 // Giao dịch theo góc nhìn chủ trọ (BE ghi sổ theo góc nhìn hệ thống), giống TX_VIEW.landlord của web.

@@ -15,7 +15,9 @@ import {
 import { useNavigation, useRoute } from '@react-navigation/native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Phone } from 'lucide-react-native';
+import Money from '../../../shared/components/Money';
 import PrimaryButton from '../../../shared/components/PrimaryButton';
+import StatusBadge from '../../../shared/components/StatusBadge';
 import ScreenHeader from '../../../shared/components/ScreenHeader';
 import { ErrorView, LoadingView } from '../../../shared/components/StateViews';
 import { useAsync } from '../../../shared/hooks/useAsync';
@@ -36,6 +38,7 @@ import {
   shortId,
   STATUS_META,
   timelineOf,
+  TIMELINE_PAST,
 } from '../utils/depositLabels';
 
 const initials = (name: string) =>
@@ -116,12 +119,7 @@ const OrderDetailScreen = () => {
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
       <ScreenHeader
         title={`Đơn ${shortId(deposit.id)}`}
-        right={
-          <View className="flex-row items-center gap-1.5 px-3 py-1.5 rounded-full bg-secondary">
-            <View className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: meta.color }} />
-            <Text className="text-xs text-foreground font-jakarta-semibold">{meta.label}</Text>
-          </View>
-        }
+        right={<StatusBadge label={meta.label} tone={meta.tone} />}
       />
 
       <ScrollView
@@ -177,28 +175,37 @@ const OrderDetailScreen = () => {
 
         {/* Dòng thời gian */}
         <Card delay={120}>
-          <View className="gap-3.5">
-            {steps.map((s, i) => {
-              const done = !!s.at;
-              const current = i === currentStep;
-              return (
-                <View key={s.label} className="flex-row items-start gap-3">
+          <Text className="mb-3 text-base text-foreground font-jakarta">Tiến trình đơn</Text>
+          {steps.map((s, i) => {
+            const done = !!s.at;
+            const current = i === currentStep;
+            const last = i === steps.length - 1;
+            return (
+              <View key={s.label} className="flex-row gap-3">
+                {/* Chấm + đường nối xuống mốc sau */}
+                <View className="items-center w-3.5">
                   <View
-                    className={`w-2 h-2 mt-1.5 rounded-full ${done ? '' : 'border border-border'}`}
-                    style={done ? { backgroundColor: current ? COLORS.foreground : COLORS.iconIdle } : undefined}
+                    className={`w-3.5 h-3.5 rounded-full border-2 ${
+                      current ? 'border-foreground bg-foreground' : done ? 'border-foreground bg-card' : 'border-border bg-card'
+                    }`}
                   />
+                  {!last ? (
+                    <View className="flex-1 w-0.5 my-1" style={{ backgroundColor: done ? TIMELINE_PAST : COLORS.border }} />
+                  ) : null}
+                </View>
+                <View className={`flex-1 flex-row items-start justify-between gap-2 ${last ? '' : 'pb-4'}`}>
                   <Text
-                    className={`flex-1 text-sm ${
-                      done ? 'text-foreground' : 'text-muted-foreground'
-                    } ${current ? 'font-jakarta-semibold' : 'font-jakarta'}`}
+                    className={`flex-1 text-sm ${done ? 'text-foreground' : 'text-muted-foreground'} ${
+                      current ? 'font-jakarta-semibold' : 'font-jakarta'
+                    }`}
                   >
                     {s.label}
                   </Text>
                   <Text className="text-xs text-muted-foreground font-jakarta">{dateTime(s.at)}</Text>
                 </View>
-              );
-            })}
-          </View>
+              </View>
+            );
+          })}
         </Card>
 
         {/* Tiền */}
@@ -206,15 +213,15 @@ const OrderDetailScreen = () => {
           <View className="gap-2.5">
             <View className="flex-row justify-between">
               <Text className="text-sm text-muted-foreground font-jakarta">Tiền cọc</Text>
-              <Text className="text-sm text-foreground font-jakarta">{formatVnd(deposit.amountVnd)}</Text>
+              <Money value={deposit.amountVnd} className="text-sm text-foreground" />
             </View>
             <View className="flex-row justify-between">
               <Text className="text-sm text-muted-foreground font-jakarta">Đã hoàn người thuê</Text>
-              <Text className="text-sm text-foreground font-jakarta">{formatVnd(refunded)}</Text>
+              <Money value={refunded} className="text-sm text-foreground" />
             </View>
-            <View className="flex-row items-center justify-between pt-3 mt-1 border-t border-border">
-              <Text className="text-base text-foreground font-jakarta-semibold">Bạn được rút</Text>
-              <Text className="text-lg text-foreground font-jakarta-bold">{formatVnd(share)}</Text>
+            <View className="flex-row items-end justify-between pt-3 mt-1 border-t border-border">
+              <Text className="text-base text-foreground font-jakarta">Bạn được rút</Text>
+              <Money value={share} className="text-[28px] leading-[34px] text-foreground" />
             </View>
             {share === 0 ? (
               <Text className="text-xs leading-5 text-muted-foreground font-jakarta">

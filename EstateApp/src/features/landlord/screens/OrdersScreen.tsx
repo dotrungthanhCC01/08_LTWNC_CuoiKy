@@ -15,6 +15,8 @@ import {
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { ClipboardList } from 'lucide-react-native';
+import CornerLink from '../../../shared/components/CornerLink';
+import Money from '../../../shared/components/Money';
 import {
   EmptyState,
   ErrorView,
@@ -30,13 +32,31 @@ import {
   canWithdraw,
   DepositFilter,
   FILTERS,
-  formatVnd,
   matchFilter,
   ownerShare,
 } from '../utils/depositLabels';
 
+// Ô số nhỏ: số đơn của 1 nhóm, bấm để lọc
+const StatTile = ({ label, count, on, onPress }: { label: string; count: number; on: boolean; onPress: () => void }) => (
+  <Pressable
+    onPress={onPress}
+    className={`flex-1 gap-3 p-4 rounded-[22px] ${on ? 'bg-foreground' : 'bg-card'}`}
+    style={on ? undefined : styles.card}
+  >
+    <Text className={`text-xs font-jakarta-medium ${on ? 'text-primary-foreground' : 'text-muted-foreground'}`}>
+      {label}
+    </Text>
+    <Text
+      className={`text-[26px] leading-[30px] font-jakarta ${on ? 'text-primary-foreground' : 'text-foreground'}`}
+      style={styles.nums}
+    >
+      {count}
+    </Text>
+  </Pressable>
+);
+
 // Tab "Đơn cọc" (chủ trọ): GET /deposits/mine + /withdrawals/mine.
-// Thẻ "Có thể rút" ở đầu → tab Ví; lọc theo Chờ chốt / Đã chốt / Đã chi / Đã hoàn.
+// Thẻ "Có thể rút ngay" → tab Ví; 3 ô đếm đơn theo nhóm; lọc Chờ chốt / Đã chốt / Đã chi / Đã hoàn.
 const OrdersScreen = () => {
   const navigation = useNavigation<LandlordNavProp>();
   const insets = useSafeAreaInsets();
@@ -51,10 +71,13 @@ const OrdersScreen = () => {
   );
 
   const rows = useMemo(() => deposits.filter(d => matchFilter(d, filter)), [deposits, filter]);
-  const withdrawable = useMemo(
-    () => deposits.filter(d => canWithdraw(d, withdrawals)).reduce((s, d) => s + ownerShare(d), 0),
-    [deposits, withdrawals],
-  );
+  const counts = useMemo(
+    () => Object.fromEntries(FILTERS.map(f => [f.key, deposits.filter(d => matchFilter(d, f.key)).length])),
+    [deposits],
+  ) as Record<DepositFilter, number>;
+  const ready = useMemo(() => deposits.filter(d => canWithdraw(d, withdrawals)), [deposits, withdrawals]);
+  const readyVnd = ready.reduce((s, d) => s + ownerShare(d), 0);
+  const toggle = (f: DepositFilter) => setFilter(cur => (cur === f ? 'ALL' : f));
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
@@ -82,26 +105,53 @@ const OrdersScreen = () => {
             <RefreshControl refreshing={loaded && loading} onRefresh={load} tintColor={COLORS.foreground} />
           }
           ListHeaderComponent={
-            <View className="gap-4 pb-3">
-              {/* Có thể rút → tab Ví */}
-              <Pressable
-                onPress={() => navigation.navigate('LandlordTabs', { screen: 'WalletTab' })}
-                className="flex-row items-center p-5 bg-card rounded-[28px] active:opacity-90"
-                style={styles.card}
-              >
-                <View className="flex-1">
-                  <Text className="text-sm text-muted-foreground font-jakarta">Có thể rút</Text>
-                  <Text className="mt-1 text-2xl text-foreground font-jakarta-bold">
-                    {formatVnd(withdrawable)}
-                  </Text>
+            <View className="gap-3 pb-4">
+              {/* Có thể rút ngay → tab Ví */}
+              <Animated.View entering={FadeInDown.duration(400)}>
+                <View className="p-5 bg-card rounded-[28px]" style={styles.card}>
+                  <View className="flex-row items-start justify-between">
+                    <Text className="text-base text-foreground font-jakarta">Có thể rút ngay</Text>
+                    <CornerLink
+                      label="Mở ví"
+                      onPress={() => navigation.navigate('LandlordTabs', { screen: 'WalletTab' })}
+                    />
+                  </View>
+                  <View className="flex-row items-end justify-between gap-3 mt-3">
+                    <View className="flex-1">
+                      <Money value={readyVnd} className="text-[34px] leading-[40px] text-foreground" />
+                      <Text className="mt-1 text-xs text-muted-foreground font-jakarta">
+                        {ready.length
+                          ? `Từ ${ready.length} đơn đã chốt / phần còn lại sau hoàn`
+                          : 'Chưa có đơn nào đủ điều kiện rút'}
+                      </Text>
+                    </View>
+                    <Pressable
+                      onPress={() => navigation.navigate('Withdraw')}
+                      disabled={!ready.length}
+                      className={`px-4 py-3 rounded-full bg-foreground ${ready.length ? '' : 'opacity-30'}`}
+                    >
+                      <Text className="text-sm text-primary-foreground font-jakarta-semibold">Rút tiền</Text>
+                    </Pressable>
+                  </View>
                 </View>
-                <View className="px-4 py-2.5 rounded-full bg-foreground">
-                  <Text className="text-sm text-primary-foreground font-jakarta-semibold">Rút tiền</Text>
-                </View>
-              </Pressable>
+              </Animated.View>
 
-              {/* Bộ lọc */}
-              {/* Cuộn tràn sát 2 mép màn hình (bù padding 20 của danh sách) */}
+              {/* 3 ô đếm: bấm để lọc nhanh */}
+              <Animated.View entering={FadeInDown.delay(60).duration(400)}>
+                <View className="flex-row gap-2.5">
+                  {(['WAITING', 'CLOSED', 'PAID_OUT'] as const).map(k => (
+                    <StatTile
+                      key={k}
+                      label={FILTERS.find(f => f.key === k)!.label}
+                      count={counts[k]}
+                      on={filter === k}
+                      onPress={() => toggle(k)}
+                    />
+                  ))}
+                </View>
+              </Animated.View>
+
+              {/* Bộ lọc: cuộn tràn sát 2 mép màn hình (bù padding 20 của danh sách) */}
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
@@ -114,7 +164,9 @@ const OrdersScreen = () => {
                     <Pressable
                       key={f.key}
                       onPress={() => setFilter(f.key)}
-                      className={`px-4 py-2 rounded-full ${on ? 'bg-foreground' : 'bg-card'}`}
+                      className={`flex-row items-center gap-1.5 px-4 py-2 rounded-full ${
+                        on ? 'bg-foreground' : 'bg-card'
+                      }`}
                     >
                       <Text
                         className={`text-sm font-jakarta-medium ${
@@ -122,6 +174,11 @@ const OrdersScreen = () => {
                         }`}
                       >
                         {f.label}
+                      </Text>
+                      <Text
+                        className={`text-xs font-jakarta ${on ? 'text-primary-foreground' : 'text-muted-foreground'}`}
+                      >
+                        {counts[f.key]}
                       </Text>
                     </Pressable>
                   );
@@ -132,8 +189,8 @@ const OrdersScreen = () => {
           renderItem={({ item, index }) => (
             <Animated.View entering={FadeInDown.delay(Math.min(index, 8) * 60).duration(400)}>
               <View
-                className={`px-5 bg-card ${index === 0 ? 'rounded-t-3xl' : ''} ${
-                  index === rows.length - 1 ? 'rounded-b-3xl' : ''
+                className={`px-4 bg-card ${index === 0 ? 'rounded-t-[28px]' : ''} ${
+                  index === rows.length - 1 ? 'rounded-b-[28px]' : ''
                 }`}
               >
                 <DepositRow
@@ -151,7 +208,7 @@ const OrdersScreen = () => {
               title={filter === 'ALL' ? 'Chưa có đơn cọc' : 'Không có đơn nào'}
               description={
                 filter === 'ALL'
-                  ? 'Khi người thuê đặt cọc vào tin của bạn, đơn sẽ hiện ở đây.'
+                  ? 'Khi người thuê đặt cọc vào tin của bạn và admin xác nhận đã nhận tiền, đơn sẽ hiện ở đây.'
                   : 'Thử chọn bộ lọc khác.'
               }
             />
@@ -167,6 +224,7 @@ const styles = StyleSheet.create({
   chipsScroll: { marginHorizontal: -20 },
   chips: { gap: 8, paddingHorizontal: 20 },
   card: { boxShadow: '0px 6px 20px rgba(18, 18, 18, 0.06)' },
+  nums: { fontVariant: ['tabular-nums'] },
 });
 
 export default OrdersScreen;
