@@ -21,7 +21,7 @@ interface PlaceholderScreenProps {
   // Chức năng của màn (lấy từ bảng phân công)
   description: string;
   // Người phụ trách, vd "Thành – Module 1"
-  owner: string;
+  owner?: string;
   // Nút đi tới màn kế tiếp trong luồng, để bấm thử điều hướng
   links?: PlaceholderLink[];
   // Màn nằm trong tab: ẩn nút quay lại + chừa chỗ cho thanh tab nổi
