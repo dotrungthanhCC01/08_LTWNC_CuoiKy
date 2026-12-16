@@ -14,7 +14,7 @@ import {
 } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
-import { Phone } from 'lucide-react-native';
+import { ChevronRight, Phone } from 'lucide-react-native';
 import Money from '../../../shared/components/Money';
 import PrimaryButton from '../../../shared/components/PrimaryButton';
 import StatusBadge from '../../../shared/components/StatusBadge';
@@ -128,7 +128,10 @@ const OrderDetailScreen = () => {
       >
         {/* Tin đăng */}
         <Card>
-          <View className="flex-row items-center gap-3.5">
+          <Pressable
+            onPress={() => navigation.navigate('PropertyManagementDetail', { id: deposit.listingId })}
+            className="flex-row items-center gap-3.5 active:opacity-70"
+          >
             <ListingThumb listingId={deposit.listingId} size={52} />
             <View className="flex-1">
               <Text numberOfLines={2} className="text-base text-foreground font-jakarta-semibold">
@@ -141,7 +144,8 @@ const OrderDetailScreen = () => {
                 </Text>
               ) : null}
             </View>
-          </View>
+            <ChevronRight size={18} color={COLORS.iconIdle} />
+          </Pressable>
         </Card>
 
         {/* Người thuê */}

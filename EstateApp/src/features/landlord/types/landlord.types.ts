@@ -65,6 +65,74 @@ export type ListingBrief = {
   images: { url: string; sortOrder: number }[];
 };
 
+// ───────────── Tin đăng của tôi — chép theo ListingDto / CreateListingDto của service listing ─────────────
+export type ListingType = 'RENT' | 'SALE';
+export type PropertyType = 'ROOM' | 'APARTMENT' | 'HOUSE';
+export type ListingStatus = 'AVAILABLE' | 'HELD' | 'DEPOSITED' | 'RENTED' | 'HIDDEN';
+export type ApprovalStatus = 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED';
+export type Amenity =
+  | 'AIR_CONDITIONER'
+  | 'WATER_HEATER'
+  | 'WASHING_MACHINE'
+  | 'FRIDGE'
+  | 'WIFI'
+  | 'PARKING'
+  | 'ELEVATOR'
+  | 'PRIVATE_BATHROOM'
+  | 'BALCONY'
+  | 'FURNISHED'
+  | 'PET_ALLOWED';
+
+export type MyListing = {
+  id: string;
+  ownerId: string;
+  listingType: ListingType;
+  title: string;
+  description: string | null;
+  propertyType: PropertyType;
+  priceVnd: number;
+  // Tin cho thuê: BE tự tính 10% giá thuê (null với tin bán)
+  depositAmountVnd: number | null;
+  areaM2: number;
+  bedrooms: number | null;
+  bathrooms: number | null;
+  address: string | null;
+  cityId: string;
+  city: string;
+  districtId: string;
+  district: string;
+  amenities: Amenity[];
+  lat: number;
+  lng: number;
+  status: ListingStatus;
+  approvalStatus: ApprovalStatus;
+  rejectReason: string | null;
+  images: { id: string; url: string; sortOrder: number }[];
+  createdAt: string;
+  updatedAt: string;
+};
+
+// Body POST /listings (PATCH gửi một phần, không có listingType). Không gửi depositAmountVnd: BE tự tính
+export type ListingInput = {
+  listingType: ListingType;
+  title: string;
+  description?: string;
+  propertyType: PropertyType;
+  priceVnd: number;
+  areaM2: number;
+  bedrooms?: number | null;
+  bathrooms?: number | null;
+  address: string;
+  cityId: string;
+  districtId: string;
+  amenities: Amenity[];
+  lat: number;
+  lng: number;
+};
+
+export type City = { id: string; name: string };
+export type District = { id: string; cityId: string; name: string };
+
 // Lệnh rút gắn với 1 đơn (chỉ cần để biết đơn đã rút chưa) — WithdrawalDto của service payment
 export type DepositWithdrawal = {
   id: string;

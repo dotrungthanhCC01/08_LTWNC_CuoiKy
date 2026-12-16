@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { useLandlordDepositStore } from '../features/landlord/store/useLandlordDepositStore';
+import { useMyListingStore } from '../features/landlord/store/useMyListingStore';
 import { useWalletStore } from '../features/wallet/store/useWalletStore';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { LandlordStackParamList } from './types';
@@ -29,6 +30,7 @@ const LandlordNavigator = () => {
   useEffect(
     () => () => {
       useLandlordDepositStore.getState().reset();
+      useMyListingStore.getState().reset();
       useWalletStore.getState().reset();
     },
     [],
