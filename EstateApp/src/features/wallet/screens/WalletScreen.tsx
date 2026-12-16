@@ -128,7 +128,7 @@ const WalletScreen = () => {
               <Money value={m.ready} className="text-[40px] leading-[46px] text-foreground" />
               <Text className="text-xs text-muted-foreground font-jakarta">
                 {m.ready > 0
-                  ? 'Đơn đã chốt / phần còn lại sau hoàn — bấm Rút tiền'
+                  ? 'Đơn đã chốt hoặc người thuê hủy cọc — bấm Rút tiền'
                   : 'Chưa có khoản nào đủ điều kiện rút'}
               </Text>
             </View>

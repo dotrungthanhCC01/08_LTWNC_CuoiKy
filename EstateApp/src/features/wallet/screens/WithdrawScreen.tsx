@@ -82,7 +82,7 @@ const WithdrawScreen = () => {
         <EmptyState
           icon={WalletCards}
           title="Chưa có đơn nào để rút"
-          description="Bạn rút được khi đơn cọc đã chốt (người thuê nhận phòng hoặc hết hạn khiếu nại) hoặc phần còn lại sau khi hoàn 70%."
+          description="Bạn rút được khi đơn cọc đã chốt (người thuê nhận phòng hoặc hết hạn khiếu nại) hoặc khi người thuê hủy cọc (bạn được giữ 30%)."
           actionLabel="Xem lệnh rút của tôi"
           onAction={() => navigation.navigate('WithdrawalHistory')}
         />
@@ -114,7 +114,7 @@ const WithdrawScreen = () => {
                       </Text>
                       <Text className="mt-0.5 text-xs text-muted-foreground font-jakarta">
                         {d.status === 'REFUNDED'
-                          ? 'Phần còn lại sau khi hoàn 70%'
+                          ? 'Người thuê hủy cọc · bạn được giữ 30%'
                           : `Đã chốt ${d.releasedAt ? dayMonth(d.releasedAt) : ''}`}
                       </Text>
                     </View>

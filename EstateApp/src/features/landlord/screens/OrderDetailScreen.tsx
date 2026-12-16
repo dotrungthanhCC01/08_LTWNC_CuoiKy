@@ -227,6 +227,11 @@ const OrderDetailScreen = () => {
               <Text className="text-base text-foreground font-jakarta">Bạn được rút</Text>
               <Money value={share} className="text-[28px] leading-[34px] text-foreground" />
             </View>
+            {deposit.status === 'REFUNDED' ? (
+              <Text className="text-xs leading-5 text-muted-foreground font-jakarta">
+                Người thuê hủy cọc trong 48 giờ nên được hoàn 70%. Bạn được giữ 30% và rút một lần.
+              </Text>
+            ) : null}
             {share === 0 ? (
               <Text className="text-xs leading-5 text-muted-foreground font-jakarta">
                 Tiền cọc đang ở ví trung gian. Bạn rút được khi người thuê nhận phòng hoặc hết hạn khiếu nại.

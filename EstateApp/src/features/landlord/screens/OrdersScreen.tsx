@@ -121,7 +121,7 @@ const OrdersScreen = () => {
                       <Money value={readyVnd} className="text-[34px] leading-[40px] text-foreground" />
                       <Text className="mt-1 text-xs text-muted-foreground font-jakarta">
                         {ready.length
-                          ? `Từ ${ready.length} đơn đã chốt / phần còn lại sau hoàn`
+                          ? `Từ ${ready.length} đơn đã chốt hoặc người thuê hủy cọc`
                           : 'Chưa có đơn nào đủ điều kiện rút'}
                       </Text>
                     </View>

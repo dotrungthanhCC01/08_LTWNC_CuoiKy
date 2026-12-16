@@ -20,7 +20,7 @@ export const FILTERS: { key: DepositFilter; label: string }[] = [
   { key: 'WAITING', label: 'Chờ chốt' },
   { key: 'CLOSED', label: 'Đã chốt' },
   { key: 'PAID_OUT', label: 'Đã chi' },
-  { key: 'REFUNDED', label: 'Đã hoàn' },
+  { key: 'REFUNDED', label: 'Khách hủy' },
 ];
 
 const FILTER_OF: Record<DepositStatus, DepositFilter | null> = {
@@ -45,7 +45,7 @@ export const STATUS_META: Record<DepositStatus, { label: string; tone: Tone }> =
   REFUND_REQUESTED: { label: 'Xin hoàn cọc', tone: 'warning' },
   RELEASED: { label: 'Đã chốt', tone: 'success' },
   WITHDRAWN: { label: 'Đã chi', tone: 'success' },
-  REFUNDED: { label: 'Đã hoàn 70%', tone: 'neutral' },
+  REFUNDED: { label: 'Người thuê hủy cọc', tone: 'neutral' },
   EXPIRED: { label: 'Hết hạn giữ chỗ', tone: 'neutral' },
   CANCELLED: { label: 'Đã hủy', tone: 'neutral' },
 };
