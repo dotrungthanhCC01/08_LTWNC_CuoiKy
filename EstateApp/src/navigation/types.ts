@@ -72,7 +72,8 @@ export type LandlordStackParamList = SharedStackParamList & {
   PropertyManagementDetail: { id: string };
   OrderDetail: { id: string };
   WalletHistory: undefined;
-  Withdraw: undefined;
+  // depositId: vào từ chi tiết đơn → chọn sẵn đơn đó
+  Withdraw: { depositId?: string } | undefined;
   WithdrawalHistory: undefined;
 };
 

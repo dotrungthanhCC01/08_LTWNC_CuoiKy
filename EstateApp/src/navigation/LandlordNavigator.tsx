@@ -1,4 +1,6 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { useLandlordDepositStore } from '../features/landlord/store/useLandlordDepositStore';
+import { useWalletStore } from '../features/wallet/store/useWalletStore';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { LandlordStackParamList } from './types';
 import LandlordTabNavigator from './LandlordTabNavigator';
@@ -23,6 +25,15 @@ const Stack = createNativeStackNavigator<LandlordStackParamList>();
 
 // Giao diện chủ nhà / chủ trọ (role LANDLORD)
 const LandlordNavigator = () => {
+  // Đăng xuất (rời giao diện chủ trọ) → dọn đơn cọc / ví của người cũ
+  useEffect(
+    () => () => {
+      useLandlordDepositStore.getState().reset();
+      useWalletStore.getState().reset();
+    },
+    [],
+  );
+
   return (
     <Stack.Navigator
       screenOptions={{ headerShown: false, animation: 'slide_from_right' }}

@@ -1,2 +1,76 @@
-// Kiểu dữ liệu của feature "landlord" — chép theo DTO bên BE (BE/services/.../dto)
-export {};
+// Kiểu dữ liệu đơn đặt cọc phía chủ trọ — chép theo DepositDto của service rental
+// (BE/.../services/rental/src/rental/dto/deposit.dto.ts)
+
+export type DepositStatus =
+  | 'PENDING_PAYMENT'
+  | 'PAID'
+  | 'EXPIRED'
+  | 'CANCELLED'
+  | 'REFUND_REQUESTED'
+  | 'REFUNDED'
+  | 'RELEASED'
+  | 'WITHDRAWN';
+
+// Nút người gọi được bấm, BE tính theo vai trò + trạng thái. Chủ trọ chỉ có ACKNOWLEDGE, CONFIRM_MOVE_OUT
+export type DepositAction =
+  | 'CONFIRM_MOVE_IN'
+  | 'REQUEST_REFUND'
+  | 'ACKNOWLEDGE'
+  | 'HAND_OVER'
+  | 'REQUEST_MOVE_OUT'
+  | 'CANCEL_MOVE_OUT'
+  | 'CONFIRM_MOVE_OUT';
+
+export type Deposit = {
+  id: string;
+  listingId: string;
+  listingTitle: string;
+  tenantId: string;
+  ownerId: string;
+  amountVnd: number;
+  status: DepositStatus;
+  paidAt: string | null;
+  // Người thuê được yêu cầu hoàn 70% tới mốc này (48 giờ sau khi trả)
+  refundDeadlineAt: string | null;
+  // Mốc đơn được chốt nếu người thuê không xác nhận nhận phòng (tiền vẫn ở ví trung gian)
+  autoReleaseAt: string | null;
+  // Admin xác nhận đã nhận tiền cọc và báo chủ trọ
+  adminConfirmedAt: string | null;
+  sellerAcknowledgedAt: string | null;
+  releasedAt: string | null;
+  releaseTrigger: 'TENANT' | 'AUTO' | null;
+  refundedAt: string | null;
+  withdrawnAt: string | null;
+  moveOutRequestedAt: string | null;
+  movedOutAt: string | null;
+  createdAt: string;
+  allowedActions: DepositAction[];
+};
+
+// Hồ sơ công khai (identity GET /users/:id/public): tên + SĐT người thuê
+export type PublicUser = {
+  id: string;
+  fullName: string;
+  phone: string | null;
+  role: 'TENANT' | 'LANDLORD' | 'ADMIN';
+  createdAt: string;
+};
+
+// Vài trường của tin để vẽ ảnh + giá ở thẻ đơn (GET /listings/:id)
+export type ListingBrief = {
+  id: string;
+  title: string;
+  priceVnd: number;
+  listingType: 'RENT' | 'SALE';
+  images: { url: string; sortOrder: number }[];
+};
+
+// Lệnh rút gắn với 1 đơn (chỉ cần để biết đơn đã rút chưa) — WithdrawalDto của service payment
+export type DepositWithdrawal = {
+  id: string;
+  depositId: string;
+  amountVnd: number;
+  status: 'PENDING' | 'COMPLETED' | 'FAILED';
+  ownerConfirmedAt: string | null;
+  createdAt: string;
+};
