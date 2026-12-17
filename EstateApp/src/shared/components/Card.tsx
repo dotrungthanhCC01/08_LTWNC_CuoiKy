@@ -1,23 +1,21 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { COLORS } from '../../../shared/theme/colors';
+import { COLORS } from '../theme/colors';
 
-interface ProfileCardProps {
-  // Tiêu đề card, vd "Thông tin cá nhân"
+interface CardProps {
   title?: string;
-  // Nội dung bên trong card (InfoRow, MenuRow...)
   children: React.ReactNode;
-  // Nút ở góc phải hàng tiêu đề, vd "Chỉnh sửa". Không truyền thì không hiện.
   headerAction?: React.ReactNode;
 }
 
 // Khung card trắng bo góc: hàng tiêu đề (+ nút tuỳ chọn) rồi tới nội dung
-const ProfileCard = ({ title, children, headerAction }: ProfileCardProps) => (
+const Card = ({ title, children, headerAction }: CardProps) => (
   <View style={styles.card}>
-    <View style={styles.header}>
-      <Text style={styles.title}>{title}</Text>
-      {headerAction}
-    </View>
+    {title || headerAction ? (
+  <View style={styles.header}>
+    <Text style={styles.title}>{title}</Text>
+    {headerAction}
+  </View>) : null}
     {children}
   </View>
 );
@@ -44,4 +42,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default ProfileCard;
+export default Card;

@@ -6,12 +6,12 @@ import { useNavigation } from '@react-navigation/native';
 import {Bell,Headset,History,KeyRound,LogOut,Receipt,UserPen,
 } from 'lucide-react-native';
 import ScreenHeader from '../../../shared/components/ScreenHeader';
-import ProfileCard from '../components/ProfileCard';
 import MenuRow, { MenuItem } from '../components/MenuRow';
 import { COLORS } from '../../../shared/theme/colors';
 import { useAuthStore } from '../../auth/store/useAuthStore';
 import { endSession } from '../../auth/utils/session';
 import { ClientNavProp, LandlordNavProp } from '../../../navigation/types';
+import Card from '../../../shared/components/Card';
 
 // Dùng chung 2 role — Hoàng – Module 2
 // Client: tab "Hồ sơ" | Landlord: mở từ Dashboard
@@ -84,7 +84,7 @@ const ProfileScreen = () => {
           </View>
         </View>
 
-        <ProfileCard title="Tài khoản">
+        <Card title="Tài khoản">
           {accountMenu.map((item, index) => (
             <MenuRow
               key={item.label}
@@ -92,14 +92,14 @@ const ProfileScreen = () => {
               last={index === accountMenu.length - 1}
             />
           ))}
-        </ProfileCard>
+        </Card>
 
-        <ProfileCard title="Về ứng dụng">
+        <Card title="Về ứng dụng">
           <MenuRow
             item={{ label: 'Hỗ trợ', icon: Headset, onPress: openSupport }}
             last
           />
-        </ProfileCard>
+        </Card>
 
         {/* ── Đăng xuất → RootNavigator tự quay về màn Đăng nhập ── */}
         <Pressable onPress={endSession}>

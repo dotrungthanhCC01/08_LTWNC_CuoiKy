@@ -10,9 +10,9 @@ import { getErrorMessage } from '../../../shared/utils/getErrorMessage';
 import FormAlert from '../../auth/components/FormAlert';
 import { useAuthStore } from '../../auth/store/useAuthStore';
 import { PHONE_RE, validateFullName } from '../../auth/utils/validation';
-import ProfileCard from '../components/ProfileCard';
 import InfoRow from '../components/InfoRow';
 import { profileApi } from '../api/profile.api';
+import Card from '../../../shared/components/Card';
 
 type Errors = { fullName?: string; phone?: string };
 
@@ -81,7 +81,7 @@ const EditProfileScreen = () => {
 
           {/* ── Họ tên, SĐT: sửa được | Email: chỉ xem ── */}
           <View style={styles.section}>
-            <ProfileCard title="Thông tin cá nhân">
+            <Card title="Thông tin cá nhân">
               <InfoRow
                 label="Họ và tên"
                 icon={UserRound}
@@ -109,7 +109,7 @@ const EditProfileScreen = () => {
                 }}
               />
               <InfoRow label="Email" value={user?.email} icon={Mail} last />
-            </ProfileCard>
+            </Card>
             <Text style={styles.note}>
               Email dùng để đăng nhập nên không thể thay đổi.
             </Text>
