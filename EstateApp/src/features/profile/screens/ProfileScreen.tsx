@@ -12,6 +12,7 @@ import { useAuthStore } from '../../auth/store/useAuthStore';
 import { endSession } from '../../auth/utils/session';
 import { ClientNavProp, LandlordNavProp } from '../../../navigation/types';
 import Card from '../../../shared/components/Card';
+import MediaHeader from '../../../shared/components/MediaHeader';
 
 // Dùng chung 2 role — Hoàng – Module 2
 // Client: tab "Hồ sơ" | Landlord: mở từ Dashboard
@@ -68,21 +69,14 @@ const ProfileScreen = () => {
         contentContainerStyle={styles.content}
       >
         {/* ── Phần đầu: avatar bên trái, tên + vai trò bên phải ── */}
-        <View style={styles.top}>
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{initial}</Text>
-          </View>
-          <View style={styles.topInfo}>
-            <Text style={styles.name} numberOfLines={1}>
-              {user?.fullName}
-            </Text>
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>
-                {isLandlord ? 'Chủ nhà' : 'Người thuê'}
-              </Text>
-            </View>
-          </View>
-        </View>
+        <Card>
+                  <MediaHeader
+  title={user?.fullName ?? ''}
+  media={<View style={styles.avatar}><Text style={styles.avatarText}>{initial}</Text></View>}
+>
+  <View style={styles.badge}><Text style={styles.badgeText}>{isLandlord ? 'Chủ nhà' : 'Người thuê'}</Text></View>
+</MediaHeader>
+          </Card>
 
         <Card title="Tài khoản">
           {accountMenu.map((item, index) => (
