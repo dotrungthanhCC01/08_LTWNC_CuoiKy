@@ -78,12 +78,21 @@ export const timeAgo = (iso: string) => {
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} · ${time}`;
 };
 
-// Chia 2 nhóm như bản thiết kế: "Hôm nay" / "Trước đó" (nhóm rỗng thì bỏ)
+// Chia 3 nhóm: "Hôm nay" / "Hôm qua" / "Trước đó" (nhóm rỗng thì bỏ)
 export const groupByDay = (items: AppNotification[]) => {
   const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  const dayOf = (n: AppNotification) => new Date(n.createdAt);
   const groups = [
-    { title: 'Hôm nay', data: items.filter(n => isSameDay(new Date(n.createdAt), today)) },
-    { title: 'Trước đó', data: items.filter(n => !isSameDay(new Date(n.createdAt), today)) },
+    { title: 'Hôm nay', data: items.filter(n => isSameDay(dayOf(n), today)) },
+    { title: 'Hôm qua', data: items.filter(n => isSameDay(dayOf(n), yesterday)) },
+    {
+      title: 'Trước đó',
+      data: items.filter(
+        n => !isSameDay(dayOf(n), today) && !isSameDay(dayOf(n), yesterday),
+      ),
+    },
   ];
   return groups.filter(g => g.data.length > 0);
 };

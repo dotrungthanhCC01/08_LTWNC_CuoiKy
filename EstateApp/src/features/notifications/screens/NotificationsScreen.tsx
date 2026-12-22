@@ -6,7 +6,6 @@ import {
   SectionList,
   StyleSheet,
   Text,
-  View,
 } from 'react-native';
 import {
   SafeAreaView,
@@ -99,23 +98,14 @@ const NotificationsScreen = () => {
               {section.title}
             </Text>
           )}
-          // Mỗi nhóm là 1 thẻ trắng bo góc: bo trên ở dòng đầu, bo dưới ở dòng cuối
-          renderItem={({ item, index, section }) => (
+          // Mỗi thông báo là 1 thẻ bo góc riêng, cách nhau 10px
+          renderItem={({ item, index }) => (
             // Hiệu ứng vào giống thẻ tin ở Home: trượt lên lần lượt
             <Animated.View
               entering={FadeInDown.delay(Math.min(index, 8) * 60).duration(400)}
+              style={styles.card}
             >
-              <View
-                className={`px-5 bg-card ${
-                  index === 0 ? 'rounded-t-3xl' : ''
-                } ${index === section.data.length - 1 ? 'rounded-b-3xl' : ''}`}
-              >
-                <NotificationItem
-                  item={item}
-                  onPress={open}
-                  divider={index > 0}
-                />
-              </View>
+              <NotificationItem item={item} onPress={open} />
             </Animated.View>
           )}
           onEndReached={loadMore}
@@ -142,4 +132,5 @@ export default NotificationsScreen;
 
 const styles = StyleSheet.create({
   list: { flexGrow: 1, paddingHorizontal: 20 },
+  card: { marginBottom: 10 },
 });

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { COLORS } from '../../../shared/theme/colors';
 import { AppNotification } from '../types/notifications.types';
 import { metaOf, timeAgo } from '../utils/notificationMeta';
@@ -7,46 +7,70 @@ import { metaOf, timeAgo } from '../utils/notificationMeta';
 interface NotificationItemProps {
   item: AppNotification;
   onPress: (n: AppNotification) => void;
-  // Kẻ ngăn cách với dòng phía trên (không kẻ cho dòng đầu nhóm)
-  divider?: boolean;
 }
 
-// 1 dòng thông báo: icon theo loại, tiêu đề, nội dung, thời gian, chấm vàng = chưa đọc
-const NotificationItem = ({ item, onPress, divider }: NotificationItemProps) => {
+// 1 thẻ thông báo: icon theo loại, tiêu đề + giờ, nội dung, chấm cam = chưa đọc.
+// Chưa đọc: thẻ có bóng, chữ đậm. Đã đọc: thẻ phẳng viền mảnh, chữ nhạt hơn.
+const NotificationItem = ({ item, onPress }: NotificationItemProps) => {
   const { icon: Icon, bg, color } = metaOf(item.type);
   const unread = !item.readAt;
 
   return (
     <Pressable
       onPress={() => onPress(item)}
-      className={`flex-row gap-3 py-4 active:opacity-70 ${divider ? 'border-t border-border' : ''}`}
+      className={`flex-row gap-3 p-4 rounded-3xl active:opacity-70 ${
+        unread ? 'bg-card' : 'bg-card border border-border/60'
+      }`}
+      style={unread ? styles.shadow : undefined}
     >
-      <View className={`items-center justify-center w-10 h-10 rounded-full ${bg}`}>
-        <Icon size={18} color={color} />
+      <View
+        className={`items-center justify-center w-11 h-11 rounded-2xl ${bg}`}
+      >
+        <Icon size={20} color={color} />
       </View>
       <View className="flex-1 gap-1">
-        <Text
-          className={`text-sm text-foreground ${unread ? 'font-jakarta-bold' : 'font-jakarta-semibold'}`}
-        >
-          {item.title}
-        </Text>
+        <View className="flex-row items-start gap-2">
+          <Text
+            numberOfLines={2}
+            className={`flex-1 text-[15px] leading-5 ${
+              unread
+                ? 'text-foreground font-jakarta-bold'
+                : 'text-foreground/80 font-jakarta-semibold'
+            }`}
+          >
+            {item.title}
+          </Text>
+          <Text className="mt-0.5 text-xs text-muted-foreground font-jakarta">
+            {timeAgo(item.createdAt)}
+          </Text>
+          {unread ? (
+            <View
+              className="w-2 h-2 mt-1.5 rounded-full"
+              style={{ backgroundColor: COLORS.warning }}
+            />
+          ) : null}
+        </View>
         {item.body ? (
-          <Text numberOfLines={2} className="text-sm leading-5 text-muted-foreground font-jakarta">
+          <Text
+            numberOfLines={2}
+            className="text-[13px] leading-5 text-muted-foreground font-jakarta"
+          >
             {item.body}
           </Text>
         ) : null}
-        <Text className="text-xs text-muted-foreground font-jakarta">
-          {timeAgo(item.createdAt)}
-        </Text>
       </View>
-      {unread ? (
-        <View
-          className="w-2 h-2 mt-2 rounded-full"
-          style={{ backgroundColor: COLORS.warning }}
-        />
-      ) : null}
     </Pressable>
   );
 };
 
 export default NotificationItem;
+
+const styles = StyleSheet.create({
+  shadow: {
+    shadowColor: '#121212',
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
+  },
+});
