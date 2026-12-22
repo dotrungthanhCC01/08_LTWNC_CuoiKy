@@ -6,6 +6,7 @@ import SplashScreen from '../features/auth/screens/SplashScreen';
 import AuthNavigator from './AuthNavigator';
 import ClientNavigator from './ClientNavigator';
 import LandlordNavigator from './LandlordNavigator';
+import { useRealtime } from './useRealtime';
 
 // Điểm chia luồng của cả app:
 //   đang khởi tạo        → Splash
@@ -22,6 +23,9 @@ const RootNavigator = () => {
   useEffect(() => {
     restoreSession();
   }, []);
+
+  // Chat + thông báo realtime: mở socket khi có user, đóng khi đăng xuất
+  useRealtime(isBooting ? undefined : user?.id);
 
   if (isBooting) {
     return <SplashScreen />;

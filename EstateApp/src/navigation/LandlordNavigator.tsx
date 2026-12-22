@@ -1,4 +1,7 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { useLandlordDepositStore } from '../features/landlord/store/useLandlordDepositStore';
+import { useMyListingStore } from '../features/landlord/store/useMyListingStore';
+import { useWalletStore } from '../features/wallet/store/useWalletStore';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { LandlordStackParamList } from './types';
 import LandlordTabNavigator from './LandlordTabNavigator';
@@ -16,11 +19,23 @@ import EditProfileScreen from '../features/profile/screens/EditProfileScreen';
 import ChangePasswordScreen from '../features/profile/screens/ChangePasswordScreen';
 import NotificationsScreen from '../features/notifications/screens/NotificationsScreen';
 import NotificationDetailScreen from '../features/notifications/screens/NotificationDetailScreen';
+import ChatListScreen from '../features/chat/screens/ChatListScreen';
+import ChatRoomScreen from '../features/chat/screens/ChatRoomScreen';
 
 const Stack = createNativeStackNavigator<LandlordStackParamList>();
 
 // Giao diện chủ nhà / chủ trọ (role LANDLORD)
 const LandlordNavigator = () => {
+  // Đăng xuất (rời giao diện chủ trọ) → dọn đơn cọc / ví của người cũ
+  useEffect(
+    () => () => {
+      useLandlordDepositStore.getState().reset();
+      useMyListingStore.getState().reset();
+      useWalletStore.getState().reset();
+    },
+    [],
+  );
+
   return (
     <Stack.Navigator
       screenOptions={{ headerShown: false, animation: 'slide_from_right' }}
@@ -42,6 +57,8 @@ const LandlordNavigator = () => {
       <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} />
       <Stack.Screen name="Notifications" component={NotificationsScreen} />
       <Stack.Screen name="NotificationDetail" component={NotificationDetailScreen} />
+      <Stack.Screen name="ChatList" component={ChatListScreen} />
+      <Stack.Screen name="ChatRoom" component={ChatRoomScreen} />
     </Stack.Navigator>
   );
 };

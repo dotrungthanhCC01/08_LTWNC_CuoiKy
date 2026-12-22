@@ -25,6 +25,12 @@ export const COLORS = {
   error: '#DC2626',
   success: '#16A34A',
   warning: '#D97706',
+
+  // ── Màu biểu đồ giống web (globals.css --chart-1..4): thanh tỷ lệ tiền ở Ví ──
+  chart1: '#121212',
+  chart2: '#D9B26F',
+  chart3: '#A8A29E',
+  chart4: '#E5E0D8',
 };
 
 // Tên app hiển thị cạnh logo — đổi tên thương hiệu chỉ cần sửa 1 chỗ

@@ -13,11 +13,13 @@ import {
 } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
-import { Bell, Search, SlidersHorizontal } from 'lucide-react-native';
+import { Search, SlidersHorizontal } from 'lucide-react-native';
 import { COLORS } from '../../../shared/theme/colors';
 import { getTabBarSpace } from '../../../shared/theme/layout';
 import { ClientNavProp } from '../../../navigation/types';
 import { useAuthStore } from '../../auth/store/useAuthStore';
+import ChatHeaderButton from '../../chat/components/ChatHeaderButton';
+import NotificationBellButton from '../../notifications/components/NotificationBellButton';
 import Chip from '../components/Chip';
 import ListingCard from '../components/ListingCard';
 import LocationCard from '../components/LocationCard';
@@ -101,12 +103,11 @@ export const HomeScreen = () => {
               </Text>
             </View>
           </View>
-          <Pressable
-            onPress={() => navigation.navigate('Notifications')}
-            className="items-center justify-center rounded-full w-11 h-11 bg-card"
-          >
-            <Bell size={20} color={COLORS.foreground} />
-          </Pressable>
+          {/* Tin nhắn + thông báo (Thông): có số chưa đọc */}
+          <View className="flex-row items-center gap-2">
+            <ChatHeaderButton />
+            <NotificationBellButton />
+          </View>
         </View>
 
         {/* Ô tìm kiếm (bấm vào mở màn tìm kiếm) + nút lọc */}
