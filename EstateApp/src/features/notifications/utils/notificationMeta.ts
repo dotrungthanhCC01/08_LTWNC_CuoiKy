@@ -62,6 +62,15 @@ export const metaOf = (type: string) => {
 const pad = (n: number) => String(n).padStart(2, '0');
 const isSameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
 
+// Giờ trên thẻ ở danh sách: nhóm "Hôm qua" đã ghi ngày rồi nên chỉ hiện "19:20"
+export const listTime = (iso: string) => {
+  const d = new Date(iso);
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (isSameDay(d, yesterday)) return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return timeAgo(iso);
+};
+
 // "vừa xong", "5 phút trước", "3 giờ trước", "Hôm qua · 19:20", "10/12 · 09:15"
 export const timeAgo = (iso: string) => {
   const d = new Date(iso);

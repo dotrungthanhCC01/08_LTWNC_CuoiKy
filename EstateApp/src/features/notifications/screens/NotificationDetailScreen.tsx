@@ -79,7 +79,9 @@ const NotificationDetailScreen = () => {
             {item.title}
           </Text>
           <Text className="text-xs text-muted-foreground font-jakarta">
-            {fullTime(item.createdAt)} · {timeAgo(item.createdAt)}
+            {/* Chỉ thêm "5 phút trước"/"3 giờ trước" cho tin trong ngày, tin cũ hơn thì ngày giờ là đủ */}
+            {fullTime(item.createdAt)}
+            {timeAgo(item.createdAt).includes('·') ? '' : ` · ${timeAgo(item.createdAt)}`}
           </Text>
           {item.body ? (
             <Text className="text-base leading-6 text-foreground font-jakarta">

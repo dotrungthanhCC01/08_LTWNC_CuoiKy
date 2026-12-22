@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { COLORS } from '../../../shared/theme/colors';
 import { AppNotification } from '../types/notifications.types';
-import { metaOf, timeAgo } from '../utils/notificationMeta';
+import { listTime, metaOf } from '../utils/notificationMeta';
 
 interface NotificationItemProps {
   item: AppNotification;
@@ -41,7 +41,7 @@ const NotificationItem = ({ item, onPress }: NotificationItemProps) => {
             {item.title}
           </Text>
           <Text className="mt-0.5 text-xs text-muted-foreground font-jakarta">
-            {timeAgo(item.createdAt)}
+            {listTime(item.createdAt)}
           </Text>
           {unread ? (
             <View
