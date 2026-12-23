@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Alert,
   FlatList,
   Pressable,
   RefreshControl,
@@ -17,6 +16,7 @@ import { useNavigation } from '@react-navigation/native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { MessageCircle, Search } from 'lucide-react-native';
 import ScreenHeader from '../../../shared/components/ScreenHeader';
+import ReloadButton from '../../../shared/components/ReloadButton';
 import {
   EmptyState,
   ErrorView,
@@ -36,9 +36,8 @@ import {
   previewText,
   titleOf,
 } from '../utils/chatFormat';
+import { appAlert } from '../../../shared/components/AppDialog';
 
-// Danh sách hội thoại (dùng chung 2 role): GET /conversations, tin mới qua socket.
-// Kênh "Hỗ trợ SmartEstate" luôn ghim đầu; chưa có thì bấm vào sẽ mở (POST /conversations type SUPPORT).
 const ChatListScreen = () => {
   const navigation = useNavigation<SharedNavProp>();
   const insets = useSafeAreaInsets();
@@ -72,7 +71,7 @@ const ChatListScreen = () => {
     try {
       goTo((await open({ type: 'SUPPORT' })).id);
     } catch (e) {
-      Alert.alert('Không mở được kênh hỗ trợ', getErrorMessage(e));
+      appAlert('Không mở được kênh hỗ trợ', getErrorMessage(e));
     } finally {
       setOpeningSupport(false);
     }
@@ -138,14 +137,21 @@ const ChatListScreen = () => {
     );
   };
 
-  // Hàng đầu luôn là kênh hỗ trợ (ẩn khi đang tìm theo tên)
   const data: (Conversation | null)[] = q.trim()
     ? rows
     : [support ?? null, ...rows];
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
-      <ScreenHeader title="Tin nhắn" right={<NotificationBellButton />} />
+      <ScreenHeader
+        title="Tin nhắn"
+        right={
+          <View className="flex-row items-center gap-2">
+            <ReloadButton onPress={loadConversations} loading={loaded && loading} />
+            <NotificationBellButton />
+          </View>
+        }
+      />
 
       <View className="flex-row items-center gap-3 px-5 mx-5 mt-2 mb-3 rounded-full h-14 bg-card">
         <Search size={20} color={COLORS.mutedForeground} />
@@ -179,9 +185,7 @@ const ChatListScreen = () => {
               tintColor={COLORS.foreground}
             />
           }
-          // Cả danh sách nằm trong 1 thẻ trắng bo góc như bản thiết kế
           renderItem={({ item, index }) => (
-            // Hiệu ứng vào giống thẻ tin ở Home: trượt lên lần lượt
             <Animated.View
               entering={FadeInDown.delay(Math.min(index, 8) * 60).duration(400)}
             >

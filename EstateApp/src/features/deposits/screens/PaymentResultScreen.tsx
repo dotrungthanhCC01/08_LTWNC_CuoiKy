@@ -15,7 +15,6 @@ import Attribute from '../component/Attribute';
 import { DepositStatus } from '../types/deposits.types';
 import { formatDateTime } from '../utils/formatDateTime';
 
-// Nội dung đầu màn theo trạng thái đơn. Màn QR chỉ chuyển sang đây khi đơn đã thôi PENDING_PAYMENT
 const RESULT: Partial<Record<DepositStatus, { icon: typeof CircleCheck; color: string; bg: string; title: string; message: string }>> = {
   PAID: {
     icon: CircleCheck,
@@ -40,7 +39,6 @@ const RESULT: Partial<Record<DepositStatus, { icon: typeof CircleCheck; color: s
   },
 };
 
-// Sau khi cọc xong: giống bước "Hoàn tất" bên web (DepositDialog → PaidStep)
 const NEXT_STEPS = [
   'Chủ trọ nhận thông báo và liên hệ bạn để bàn giao phòng.',
   'Nhận phòng xong, bấm "Đã nhận phòng" trong chi tiết đơn.',
@@ -50,20 +48,14 @@ const NEXT_STEPS = [
 const PaymentResultScreen = () => {
   const navigation = useNavigation<ClientNavProp>();
   const { depositId } = useRoute<ClientRoute<'PaymentResult'>>().params;
-  // Đơn đã ở trạng thái cuối của bước thanh toán → chỉ cần tải 1 lần, không hỏi lại
   const { data: deposit, loading, error, reload } = useAsync(() => depositsApi.detail(depositId), [depositId]);
 
-  // Về tab Trang chủ, bỏ hết các màn đặt cọc khỏi ngăn xếp.
-  // Back cứng Android không cần chặn: màn QR / xác nhận đã bị replace nên back chỉ về màn chi tiết tin
   const goHome = () => navigation.popTo('ClientTabs', { screen: 'HomeTab' });
 
-  // Chỉ có nội dung cho PAID / EXPIRED / CANCELLED; trạng thái khác (gần như không xảy ra) → hiện lỗi
   const result = deposit ? RESULT[deposit.status] : undefined;
   const paid = deposit?.status === 'PAID';
-  // Hết hạn / đã hủy: cho đặt cọc lại ngay phòng đó
   const canRetry = deposit?.status === 'EXPIRED' || deposit?.status === 'CANCELLED';
 
-  // Một khung chung: header + nút "Về trang chủ" luôn có, phần giữa đổi theo đang tải / lỗi / có dữ liệu
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
       <ScreenHeader title="Kết quả thanh toán" showBack={false} />
@@ -106,7 +98,6 @@ const PaymentResultScreen = () => {
         </ScrollView>
       )}
 
-      {/* Style nút đặt ở View bên trong: NativeWind bọc Pressable nên style dạng hàm bị bỏ qua */}
       <View style={styles.footer}>
         {!deposit ? null : canRetry ? (
           <Pressable onPress={() => navigation.replace('DepositConfirmation', { propertyId: deposit.listingId })}>

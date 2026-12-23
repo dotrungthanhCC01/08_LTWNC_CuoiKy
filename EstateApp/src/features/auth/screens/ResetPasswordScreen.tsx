@@ -1,28 +1,23 @@
 import React, { useState } from 'react';
-import { Alert } from 'react-native';
+import { View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import FormField from '../../../shared/components/FormField';
 import PrimaryButton from '../../../shared/components/PrimaryButton';
-import Reveal from '../../../shared/components/Reveal';
-import { getErrorMessage } from '../../../shared/utils/getErrorMessage';
+import { formErrorOf } from '../../../shared/utils/getErrorMessage';
 import { AuthNavProp } from '../../../navigation/types';
 import AuthLayout from '../components/AuthLayout';
 import FormAlert from '../components/FormAlert';
 import PasswordField from '../components/PasswordField';
 import { authApi } from '../api/auth.api';
-import { validateConfirm, validatePassword } from '../utils/validation';
-
-// Email BE gửi chứa link dạng https://.../reset-password?token=XXXX
-// → cho dán cả link hoặc chỉ mã, tự tách lấy token
-const extractToken = (input: string) => {
-  const value = input.trim();
-  const match = value.match(/[?&]token=([^&\s#]+)/);
-  return match ? decodeURIComponent(match[1]) : value;
-};
+import {
+  extractResetToken as extractToken,
+  validateConfirm,
+  validatePassword,
+} from '../utils/validation';
+import { appAlert } from '../../../shared/components/AppDialog';
 
 type Errors = { token?: string; password?: string; confirm?: string };
 
-// Đặt lại mật khẩu: POST /auth/reset-password { token, newPassword }
 const ResetPasswordScreen = () => {
   const navigation = useNavigation<AuthNavProp>();
   const [link, setLink] = useState('');
@@ -46,10 +41,12 @@ const ResetPasswordScreen = () => {
     setLoading(true);
     try {
       await authApi.resetPassword(token, password);
-      Alert.alert('Thành công', 'Mật khẩu đã được đổi. Hãy đăng nhập lại.');
+      appAlert('Thành công', 'Mật khẩu đã được đổi. Hãy đăng nhập lại.');
       navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
     } catch (e) {
-      setFormError(getErrorMessage(e));
+      const { fields, message } = formErrorOf(e, { token: 'token', newPassword: 'password' });
+      setErrors(prev => ({ ...prev, ...fields }));
+      setFormError(message);
       setLoading(false);
     }
   };
@@ -59,7 +56,7 @@ const ResetPasswordScreen = () => {
       title="Đặt mật khẩu mới"
       subtitle="Dán link trong email đặt lại mật khẩu, rồi nhập mật khẩu mới."
     >
-      <Reveal delay={150} className="gap-4">
+      <View className="animate-fade-up gap-4">
         <FormAlert message={formError} />
         <FormField
           label="Link hoặc mã đặt lại"
@@ -85,14 +82,14 @@ const ResetPasswordScreen = () => {
           error={errors.confirm}
           onSubmitEditing={handleReset}
         />
-      </Reveal>
-      <Reveal delay={250} className="mt-6">
+      </View>
+      <View className="animate-fade-up mt-6">
         <PrimaryButton
           title="Đổi mật khẩu"
           onPress={handleReset}
           loading={loading}
         />
-      </Reveal>
+      </View>
     </AuthLayout>
   );
 };

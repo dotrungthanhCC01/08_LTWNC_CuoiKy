@@ -6,10 +6,6 @@ import { useChatStore } from '../features/chat/store/useChatStore';
 import { attachNotificationRealtime } from '../features/notifications/realtime/notificationRealtime';
 import { useNotificationStore } from '../features/notifications/store/useNotificationStore';
 
-// Realtime cho cả app (Thông – chat + thông báo), gọi 1 lần ở RootNavigator:
-//   đăng nhập  → tải danh sách hội thoại + thông báo (cho số chưa đọc trên header), mở socket
-//   đăng xuất  → đóng socket, dọn dữ liệu của người cũ
-//   app quay lại từ nền → tải lại (socket ngủ khi app ở nền nên có thể đã lỡ tin)
 export const useRealtime = (userId: string | undefined) => {
   useEffect(() => {
     if (!userId) return;

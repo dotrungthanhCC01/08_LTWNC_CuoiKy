@@ -12,15 +12,12 @@ export type MenuItem = {
 
 interface MenuRowProps {
   item: MenuItem;
-  // Dòng cuối card: bỏ đường kẻ dưới
   last?: boolean;
 }
 
-// Một dòng bấm được để chuyển màn: icon + chữ + mũi tên
 const MenuRow = ({ item, last }: MenuRowProps) => {
   const Icon = item.icon;
   return (
-    // Style đặt ở View bên trong: NativeWind bọc Pressable nên style dạng hàm bị bỏ qua
     <Pressable onPress={item.onPress}>
       {({ pressed }) => (
         <View

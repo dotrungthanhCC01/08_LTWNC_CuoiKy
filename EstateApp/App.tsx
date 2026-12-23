@@ -3,15 +3,18 @@ import './global.css';
 import { cssInterop } from 'nativewind';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import RootNavigator from './src/navigation/RootNavigator';
+import AppErrorBoundary from './src/shared/components/AppErrorBoundary';
+import { AppDialogHost } from './src/shared/components/AppDialog';
 
-// SafeAreaView là component bên ngoài → phải đăng ký để dùng được className.
-// Đăng ký 1 lần ở đây là dùng được ở mọi màn hình.
 cssInterop(SafeAreaView, { className: 'style' });
 
 const App = () => {
   return (
     <SafeAreaProvider>
-      <RootNavigator />
+      <AppErrorBoundary>
+        <RootNavigator />
+        <AppDialogHost />
+      </AppErrorBoundary>
     </SafeAreaProvider>
   );
 };

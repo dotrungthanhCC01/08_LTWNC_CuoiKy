@@ -8,7 +8,6 @@ interface CardProps {
   headerAction?: React.ReactNode;
 }
 
-// Khung card trắng bo góc: hàng tiêu đề (+ nút tuỳ chọn) rồi tới nội dung
 const Card = ({ title, children, headerAction }: CardProps) => (
   <View style={styles.card}>
     {title || headerAction ? (

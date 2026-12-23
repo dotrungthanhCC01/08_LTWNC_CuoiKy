@@ -8,7 +8,6 @@ interface EyeToggleProps {
   onToggle: () => void;
 }
 
-// Nút con mắt ẩn/hiện mật khẩu — đặt vào prop `right` của FormField
 const EyeToggle = ({ visible, onToggle }: EyeToggleProps) => (
   <Pressable onPress={onToggle} hitSlop={10}>
     {({ pressed }) =>

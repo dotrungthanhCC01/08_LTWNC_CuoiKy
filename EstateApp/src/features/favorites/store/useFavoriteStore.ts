@@ -1,11 +1,10 @@
 import { create } from 'zustand';
-import { Alert } from 'react-native';
+
 import { getErrorMessage } from '../../../shared/utils/getErrorMessage';
 import { ListingSummary } from '../../listings/types/listing.types';
 import { favoritesApi } from '../api/favorites.api';
+import { appAlert } from '../../../shared/components/AppDialog';
 
-// Danh sách yêu thích lấy từ BE (GET /favorites), giữ trong store để
-// trái tim ở mọi màn (trang chủ, tìm kiếm, chi tiết, bản đồ) cùng đồng bộ.
 interface FavoriteState {
   items: ListingSummary[];
   ids: Record<string, true>;
@@ -14,7 +13,6 @@ interface FavoriteState {
   error: string | null;
 
   load: () => Promise<void>;
-  // Bấm trái tim: đổi giao diện ngay, gọi BE sau; BE lỗi thì trả lại như cũ
   toggle: (listing: ListingSummary) => Promise<void>;
   reset: () => void;
 }
@@ -53,7 +51,7 @@ export const useFavoriteStore = create<FavoriteState>((set, get) => ({
       else await favoritesApi.add(listing.id);
     } catch (e) {
       set({ items: before, ids: toIds(before) });
-      Alert.alert('Không lưu được', getErrorMessage(e));
+      appAlert('Không lưu được', getErrorMessage(e));
     }
   },
 

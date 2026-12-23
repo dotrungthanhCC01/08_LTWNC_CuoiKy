@@ -13,7 +13,6 @@ import { X } from 'lucide-react-native';
 import { toDeviceUrl } from '../../../shared/api/apiClient';
 import { ClientRoute } from '../../../navigation/types';
 
-// Xem ảnh toàn màn hình, vuốt ngang để chuyển ảnh
 const ImageGalleryScreen = () => {
   const navigation = useNavigation();
   const { images, index = 0 } = useRoute<ClientRoute<'ImageGallery'>>().params;

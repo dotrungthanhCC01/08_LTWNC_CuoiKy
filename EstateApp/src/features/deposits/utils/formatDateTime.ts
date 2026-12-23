@@ -1,4 +1,3 @@
-// "23/12/2026 · 14:05" (giờ máy). null → "—". Dùng chung cho danh sách, kết quả, chi tiết giao dịch
 export const formatDateTime = (iso: string | null | undefined) => {
   if (!iso) return '—';
   const d = new Date(iso);

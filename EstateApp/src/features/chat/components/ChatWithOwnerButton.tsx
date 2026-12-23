@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable } from 'react-native';
+import { ActivityIndicator, Pressable } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { MessageCircle } from 'lucide-react-native';
 import { COLORS } from '../../../shared/theme/colors';
 import { getErrorMessage } from '../../../shared/utils/getErrorMessage';
 import { SharedNavProp } from '../../../navigation/types';
 import { useChatStore } from '../store/useChatStore';
+import { appAlert } from '../../../shared/components/AppDialog';
 
 interface ChatWithOwnerButtonProps {
   ownerId: string;
@@ -13,9 +14,6 @@ interface ChatWithOwnerButtonProps {
   listingTitle?: string;
 }
 
-// Nút tròn "Nhắn tin" ở chi tiết tin (người thuê): mở / tạo hội thoại với chủ trọ rồi vào khung chat.
-// Mỗi cặp người thuê – chủ trọ chỉ 1 hội thoại (không gửi listingId, giống web);
-// tin đang xem được gửi kèm thành thẻ ở tin nhắn đầu tiên (askingListingId).
 const ChatWithOwnerButton = ({ ownerId, listingId, listingTitle }: ChatWithOwnerButtonProps) => {
   const navigation = useNavigation<SharedNavProp>();
   const open = useChatStore(s => s.open);
@@ -31,7 +29,7 @@ const ChatWithOwnerButton = ({ ownerId, listingId, listingTitle }: ChatWithOwner
         askingTitle: listingTitle,
       });
     } catch (e) {
-      Alert.alert('Không mở được tin nhắn', getErrorMessage(e));
+      appAlert('Không mở được tin nhắn', getErrorMessage(e));
     } finally {
       setOpening(false);
     }

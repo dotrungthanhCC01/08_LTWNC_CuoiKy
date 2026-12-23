@@ -8,7 +8,6 @@ interface MasonryGridProps {
   onPressItem: (item: ListingSummary) => void;
 }
 
-// Lưới 2 cột so le: cột trái ảnh cao-thấp, cột phải thấp-cao
 const HEIGHTS = [[170, 135], [135, 170]];
 
 const MasonryGrid = ({ items, onPressItem }: MasonryGridProps) => {

@@ -3,7 +3,6 @@ import {
   Modal,
   Pressable,
   ScrollView,
-  Switch,
   Text,
   View,
 } from 'react-native';
@@ -69,7 +68,6 @@ interface FilterSheetProps {
   onApply: (filters: ListingFilters) => void;
 }
 
-// Bảng lọc trượt từ dưới lên. Sửa trên bản nháp, bấm "Xem kết quả" mới áp dụng.
 const FilterSheet = ({ visible, value, onClose, onApply }: FilterSheetProps) => {
   const insets = useSafeAreaInsets();
   const [draft, setDraft] = useState<ListingFilters>(value);
@@ -80,7 +78,6 @@ const FilterSheet = ({ visible, value, onClose, onApply }: FilterSheetProps) => 
     [draft.cityId],
   );
 
-  // Mỗi lần mở: bắt đầu từ bộ lọc đang dùng
   useEffect(() => {
     if (visible) setDraft(value);
   }, [visible, value]);
@@ -140,7 +137,6 @@ const FilterSheet = ({ visible, value, onClose, onApply }: FilterSheetProps) => 
                   key={t}
                   label={LISTING_TYPE_LABEL[t]}
                   active={draft.listingType === t}
-                  // Đổi thuê ↔ bán thì khoảng giá cũ không còn hợp → bỏ
                   onPress={() =>
                     set({ listingType: t, minPrice: undefined, maxPrice: undefined })
                   }
@@ -273,22 +269,6 @@ const FilterSheet = ({ visible, value, onClose, onApply }: FilterSheetProps) => 
               ))}
             </Section>
 
-            <View className="flex-row items-center justify-between px-4 py-3 rounded-2xl bg-card">
-              <View className="flex-1 pr-3">
-                <Text className="text-base text-foreground font-jakarta-semibold">
-                  Chỉ tin còn trống
-                </Text>
-                <Text className="text-xs text-muted-foreground font-jakarta">
-                  Ẩn tin đang giữ chỗ, đã đặt cọc hoặc đã cho thuê
-                </Text>
-              </View>
-              <Switch
-                value={!!draft.available}
-                onValueChange={v => set({ available: v || undefined })}
-                trackColor={{ true: COLORS.foreground, false: COLORS.border }}
-                thumbColor={COLORS.card}
-              />
-            </View>
           </ScrollView>
 
           <View
@@ -320,7 +300,6 @@ const FilterSheet = ({ visible, value, onClose, onApply }: FilterSheetProps) => 
   );
 };
 
-// Đếm số bộ lọc đang bật (hiện chấm số trên nút lọc)
 export const countActiveFilters = (f: ListingFilters) =>
   [
     f.listingType,
@@ -331,7 +310,6 @@ export const countActiveFilters = (f: ListingFilters) =>
     f.minBedrooms,
     f.minBathrooms,
     f.amenities?.length ? 1 : undefined,
-    f.available,
   ].filter(v => v !== undefined && v !== null).length;
 
 export default FilterSheet;

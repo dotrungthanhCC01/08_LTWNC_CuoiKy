@@ -9,11 +9,9 @@ import TypeBadge from './TypeBadge';
 interface ListingGridCardProps {
   listing: ListingSummary;
   onPress: () => void;
-  // Ảnh cao thấp xen kẽ để lưới 2 cột so le (kiểu masonry)
   imageHeight?: number;
 }
 
-// Thẻ tin nhỏ cho lưới 2 cột (tìm kiếm, yêu thích)
 const ListingGridCard = ({
   listing,
   onPress,

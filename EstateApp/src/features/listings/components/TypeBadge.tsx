@@ -3,7 +3,6 @@ import { Text, View } from 'react-native';
 import { ListingType } from '../types/listing.types';
 import { LISTING_TYPE_LABEL } from '../utils/listingLabels';
 
-// Nhãn "Cho thuê" (nền đen) / "Đang bán" (nền trắng) đặt trên ảnh
 const TypeBadge = ({
   type,
   className = '',

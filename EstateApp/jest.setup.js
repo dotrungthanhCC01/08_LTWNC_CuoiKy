@@ -11,6 +11,9 @@ jest.mock('react-native-safe-area-context', () =>
   require('react-native-safe-area-context/jest/mock').default,
 );
 
+// Đăng nhập Google: dùng bản giả lập thư viện tự cung cấp
+require('./node_modules/@react-native-google-signin/google-signin/jest/build/jest/setup');
+
 jest.mock('@sbaiahmed1/react-native-blur', () => ({
   BlurView: 'BlurView',
 }));

@@ -15,7 +15,6 @@ import {
 import { COLORS } from '../../../shared/theme/colors';
 import { AppNotification } from '../types/notifications.types';
 
-// Icon + màu theo loại thông báo (giống web: smart-estate-web/src/features/notifications/lib/notificationMeta.ts)
 type Tone = 'info' | 'success' | 'warning' | 'danger' | 'neutral';
 
 const TYPE_META: Record<string, { icon: LucideIcon; tone: Tone }> = {
@@ -45,7 +44,6 @@ const TYPE_META: Record<string, { icon: LucideIcon; tone: Tone }> = {
   MAINTENANCE_RESOLVED: { icon: ShieldAlert, tone: 'danger' },
 };
 
-// Nền ô icon + màu icon theo tone
 const TONE_STYLE: Record<Tone, { bg: string; color: string }> = {
   info: { bg: 'bg-secondary', color: COLORS.foreground },
   success: { bg: 'bg-green-50', color: COLORS.success },
@@ -62,7 +60,6 @@ export const metaOf = (type: string) => {
 const pad = (n: number) => String(n).padStart(2, '0');
 const isSameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
 
-// Giờ trên thẻ ở danh sách: nhóm "Hôm qua" đã ghi ngày rồi nên chỉ hiện "19:20"
 export const listTime = (iso: string) => {
   const d = new Date(iso);
   const yesterday = new Date();
@@ -71,7 +68,6 @@ export const listTime = (iso: string) => {
   return timeAgo(iso);
 };
 
-// "vừa xong", "5 phút trước", "3 giờ trước", "Hôm qua · 19:20", "10/12 · 09:15"
 export const timeAgo = (iso: string) => {
   const d = new Date(iso);
   const minutes = Math.floor((Date.now() - d.getTime()) / 60_000);
@@ -87,7 +83,6 @@ export const timeAgo = (iso: string) => {
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} · ${time}`;
 };
 
-// Chia 3 nhóm: "Hôm nay" / "Hôm qua" / "Trước đó" (nhóm rỗng thì bỏ)
 export const groupByDay = (items: AppNotification[]) => {
   const today = new Date();
   const yesterday = new Date();
@@ -106,8 +101,6 @@ export const groupByDay = (items: AppNotification[]) => {
   return groups.filter(g => g.data.length > 0);
 };
 
-// Màn cần mở khi bấm thông báo, theo deepLink của BE và vai trò người xem.
-// null = app chưa có màn tương ứng (lịch xem phòng, bảo trì...) → mở màn Chi tiết thông báo.
 export type NotificationTarget = { name: string; params?: Record<string, string> };
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
@@ -132,7 +125,6 @@ export const targetOf = (
     return null;
   }
 
-  // Người thuê
   if (link.startsWith('/deposits')) return { name: 'Transactions' };
   if (link.startsWith('/listings')) {
     const id = idIn('listingId');

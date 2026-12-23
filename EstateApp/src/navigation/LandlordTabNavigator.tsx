@@ -8,7 +8,7 @@ import {
   LayoutDashboard,
   LucideIcon,
   Plus,
-  Wallet,
+  UserRound,
 } from 'lucide-react-native';
 import { LandlordTabParamList } from './types';
 import TabIcon from '../shared/components/TabIcon';
@@ -17,14 +17,12 @@ import { COLORS } from '../shared/theme/colors';
 import LandlordDashboardScreen from '../features/landlord/screens/LandlordDashboardScreen';
 import MyPropertiesScreen from '../features/landlord/screens/MyPropertiesScreen';
 import OrdersScreen from '../features/landlord/screens/OrdersScreen';
-import WalletScreen from '../features/wallet/screens/WalletScreen';
+import ProfileScreen from '../features/profile/screens/ProfileScreen';
 
 const Tab = createBottomTabNavigator<LandlordTabParamList>();
 
-// Tab "+" không có nội dung riêng: bấm vào bị chặn và mở CreateProperty toàn màn hình
 const EmptyScreen = () => null;
 
-// Icon tab thường: đang chọn → ô trắng icon đen (ngược lại với Client)
 const renderIcon =
   (Icon: LucideIcon) =>
   ({ focused }: { focused: boolean }) =>
@@ -36,15 +34,12 @@ const renderIcon =
       </TabIcon>
     );
 
-// Nút "+" giữa: tròn trắng nổi lên, viền trùng màu nền màn hình
 const renderCreateIcon = () => (
   <View className="bg-white w-20 h-20 rounded-full flex items-center justify-center border-[8px] border-background -mt-10">
     <Plus size={30} color={COLORS.dark} />
   </View>
 );
 
-// Thanh tab của Landlord (chủ trọ): NỀN TỐI để khác hẳn giao diện Client,
-// cùng kích thước / vị trí nổi như Client để dùng chung getTabBarSpace()
 export const LandlordTabNavigator = () => {
   const insets = useSafeAreaInsets();
 
@@ -57,7 +52,6 @@ export const LandlordTabNavigator = () => {
         tabBarStyle: {
           position: 'absolute',
           height: TAB_BAR_HEIGHT,
-          // Dùng margin (không dùng padding) để đẩy cả thanh lên khỏi thanh vuốt home
           marginBottom: insets.bottom + TAB_BAR_GAP,
           marginHorizontal: 20,
           paddingBottom: 0,
@@ -73,46 +67,40 @@ export const LandlordTabNavigator = () => {
         },
       }}
     >
-      {/* 1. Tổng quan */}
       <Tab.Screen
         name="DashboardTab"
         component={LandlordDashboardScreen}
         options={{ tabBarIcon: renderIcon(LayoutDashboard) }}
       />
 
-      {/* 2. Tin đăng */}
       <Tab.Screen
         name="PropertiesTab"
         component={MyPropertiesScreen}
         options={{ tabBarIcon: renderIcon(Building2) }}
       />
 
-      {/* 3. NÚT GIỮA "+" */}
       <Tab.Screen
         name="CreateTab"
         component={EmptyScreen}
         options={{ tabBarIcon: renderCreateIcon }}
         listeners={({ navigation }) => ({
           tabPress: e => {
-            // Chặn chuyển tab, mở màn đăng tin ở stack cha (đè lên cả thanh tab)
             e.preventDefault();
             navigation.getParent()?.navigate('CreateProperty');
           },
         })}
       />
 
-      {/* 4. Đơn cọc */}
       <Tab.Screen
         name="OrdersTab"
         component={OrdersScreen}
         options={{ tabBarIcon: renderIcon(ClipboardList) }}
       />
 
-      {/* 5. Ví */}
       <Tab.Screen
-        name="WalletTab"
-        component={WalletScreen}
-        options={{ tabBarIcon: renderIcon(Wallet) }}
+        name="AccountTab"
+        component={ProfileScreen}
+        options={{ tabBarIcon: renderIcon(UserRound) }}
       />
     </Tab.Navigator>
   );

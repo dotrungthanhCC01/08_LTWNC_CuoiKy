@@ -11,13 +11,11 @@ import ResetPasswordScreen from '../features/auth/screens/ResetPasswordScreen';
 
 const Stack = createNativeStackNavigator<AuthStackParamList>();
 
-// Luồng chưa đăng nhập — dùng chung cho cả 2 role
 const AuthNavigator = () => {
   const hasSeenOnboarding = useAuthStore(state => state.hasSeenOnboarding);
 
   return (
     <Stack.Navigator
-      // Đã xem giới thiệu (vd: vừa đăng xuất) → vào thẳng Đăng nhập
       initialRouteName={hasSeenOnboarding ? 'Login' : 'Onboarding'}
       screenOptions={{ headerShown: false, animation: 'slide_from_right' }}
     >

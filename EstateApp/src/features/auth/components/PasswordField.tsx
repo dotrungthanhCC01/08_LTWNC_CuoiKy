@@ -8,7 +8,6 @@ type PasswordFieldProps = TextInputProps & {
   error?: string;
 };
 
-// Ô mật khẩu có nút con mắt ẩn/hiện — mỗi ô tự giữ trạng thái riêng
 const PasswordField = (props: PasswordFieldProps) => {
   const [visible, setVisible] = useState(false);
   return (

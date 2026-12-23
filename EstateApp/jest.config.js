@@ -12,7 +12,7 @@ module.exports = {
   },
   // Các thư viện này phát hành code chưa biên dịch (JSX / ESM) → cho Babel biên dịch lại khi test
   transformIgnorePatterns: [
-    'node_modules/(?!((jest-)?react-native[^/]*|@react-native(-community)?|@react-navigation|nativewind|react-native-css-interop|lucide-react-native|@sbaiahmed1)/)',
+    'node_modules/(?!((jest-)?react-native[^/]*|@react-native(-community)?|@react-native-google-signin|@react-navigation|nativewind|react-native-css-interop|lucide-react-native|@sbaiahmed1)/)',
   ],
   setupFiles: ['<rootDir>/jest.setup.js'],
 };

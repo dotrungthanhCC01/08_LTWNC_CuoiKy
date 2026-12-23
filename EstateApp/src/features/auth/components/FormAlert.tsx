@@ -7,7 +7,6 @@ interface FormAlertProps {
   tone?: 'error' | 'success';
 }
 
-// Khung báo lỗi / báo thành công chung của form (lỗi từ BE, mất mạng...)
 const FormAlert = ({ message, tone = 'error' }: FormAlertProps) => {
   if (!message) return null;
   const isError = tone === 'error';

@@ -7,11 +7,9 @@ interface ChipProps {
   label: string;
   active?: boolean;
   onPress: () => void;
-  // Hiện mũi tên ▾ (chip mở danh sách chọn)
   dropdown?: boolean;
 }
 
-// Chip lọc: đang chọn = nền đen chữ kem (màu chủ đạo), chưa chọn = nền trắng
 const Chip = ({ label, active, onPress, dropdown }: ChipProps) => (
   <Pressable
     onPress={onPress}

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   FlatList,
   Image,
   Pressable,
@@ -17,21 +18,21 @@ import {
   Building2,
   ChevronLeft,
   ChevronRight,
-  ClipboardList,
-  LucideIcon,
   MapPin,
-  MessageCircle,
+  RotateCw,
 } from 'lucide-react-native';
 import { toDeviceUrl } from '../../../shared/api/apiClient';
 import Money from '../../../shared/components/Money';
 import PrimaryButton from '../../../shared/components/PrimaryButton';
 import { ErrorView, LoadingView } from '../../../shared/components/StateViews';
 import StatusBadge from '../../../shared/components/StatusBadge';
+import MiniMap from '../../listings/components/MiniMap';
 import { COLORS } from '../../../shared/theme/colors';
 import { LandlordNavProp, LandlordRoute } from '../../../navigation/types';
 import { useLandlordDepositStore } from '../store/useLandlordDepositStore';
 import { useMyListingStore } from '../store/useMyListingStore';
-import { dateTime } from '../utils/depositLabels';
+import { dateTime, formatVnd, statusMetaOf } from '../utils/depositLabels';
+import { Deposit } from '../types/landlord.types';
 import {
   AMENITIES,
   APPROVAL_META,
@@ -84,42 +85,38 @@ const InfoRow = ({
   </View>
 );
 
-const LinkRow = ({
-  icon: Icon,
-  label,
-  value,
+const OrderRow = ({
+  order,
   onPress,
   divider,
 }: {
-  icon: LucideIcon;
-  label: string;
-  value?: string;
+  order: Deposit;
   onPress: () => void;
   divider?: boolean;
-}) => (
-  <Pressable
-    onPress={onPress}
-    className={`flex-row items-center gap-3.5 py-3.5 active:opacity-70 ${
-      divider ? 'border-t border-border' : ''
-    }`}
-  >
-    <View className="items-center justify-center w-10 h-10 rounded-2xl bg-background">
-      <Icon size={18} color={COLORS.foreground} />
-    </View>
-    <Text className="flex-1 text-[15px] text-foreground font-jakarta-medium">
-      {label}
-    </Text>
-    {value ? (
-      <Text className="text-sm text-muted-foreground font-jakarta">
-        {value}
-      </Text>
-    ) : null}
-    <ChevronRight size={18} color={COLORS.iconIdle} />
-  </Pressable>
-);
+}) => {
+  const withdrawals = useLandlordDepositStore(s => s.withdrawals);
+  const meta = statusMetaOf(order, withdrawals);
+  return (
+    <Pressable
+      onPress={onPress}
+      className={`flex-row items-center gap-3 py-3.5 active:opacity-70 ${
+        divider ? 'border-t border-border' : ''
+      }`}
+    >
+      <View className="flex-1 gap-0.5">
+        <Text className="text-[15px] text-foreground font-jakarta-semibold">
+          {formatVnd(order.amountVnd)}
+        </Text>
+        <Text className="text-xs text-muted-foreground font-jakarta">
+          Đặt lúc {dateTime(order.paidAt ?? order.createdAt)}
+        </Text>
+      </View>
+      <StatusBadge label={meta.label} tone={meta.tone} />
+      <ChevronRight size={18} color={COLORS.iconIdle} />
+    </Pressable>
+  );
+};
 
-// Chi tiết tin của tôi (chủ trọ): ảnh, trạng thái tin + duyệt, lý do từ chối, đơn cọc của tin, thông tin, nút Sửa tin.
-// Lấy từ /listings/mine (GET /listings/:id chỉ trả tin đã duyệt).
 const PropertyManagementDetailScreen = () => {
   const navigation = useNavigation<LandlordNavProp>();
   const { id } = useRoute<LandlordRoute<'PropertyManagementDetail'>>().params;
@@ -144,7 +141,9 @@ const PropertyManagementDetailScreen = () => {
         .map(i => i.url),
     [listing?.images],
   );
-  const orders = deposits.filter(d => d.listingId === id);
+  const orders = deposits
+    .filter(d => d.listingId === id && d.status !== 'PENDING_PAYMENT' && d.status !== 'EXPIRED' && d.status !== 'CANCELLED')
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
   if (!listing) {
     return (
@@ -188,7 +187,6 @@ const PropertyManagementDetailScreen = () => {
           />
         }
       >
-        {/* Ảnh: vuốt ngang */}
         <View style={{ height: HERO + insets.top }}>
           {images.length ? (
             <FlatList
@@ -244,7 +242,6 @@ const PropertyManagementDetailScreen = () => {
         </View>
 
         <View className="gap-5 px-5 pt-6 -mt-6 bg-background rounded-t-[32px]">
-          {/* Tiêu đề */}
           <Animated.View entering={FadeInDown.duration(400)}>
             <View className="gap-2">
               <View className="flex-row flex-wrap gap-2">
@@ -282,38 +279,34 @@ const PropertyManagementDetailScreen = () => {
                 Admin từ chối tin
               </Text>
               <Text className="mt-1 text-sm leading-5 text-rose-700 font-jakarta">
-                {listing.rejectReason ?? 'Không ghi lý do.'} Bấm Sửa tin để
-                chỉnh và gửi duyệt lại.
+                {listing.rejectReason ?? 'Không ghi lý do.'} Sửa lại theo lý do
+                trên rồi gửi duyệt lại.
               </Text>
             </View>
           ) : listing.approvalStatus === 'PENDING_REVIEW' ? (
-            <View className="p-4 rounded-2xl bg-amber-50">
-              <Text className="text-sm leading-5 text-amber-700 font-jakarta">
+            <View className="flex-row items-center gap-3 p-4 rounded-2xl bg-amber-50">
+              <Text className="flex-1 text-sm leading-5 text-amber-700 font-jakarta">
                 Tin đang chờ admin duyệt, chưa hiện với người thuê.
               </Text>
+              <Pressable
+                onPress={load}
+                disabled={loading}
+                hitSlop={6}
+                className="flex-row items-center gap-1.5 px-3 py-2 rounded-full bg-card active:opacity-70"
+              >
+                {loading ? (
+                  <ActivityIndicator size="small" color={COLORS.warning} />
+                ) : (
+                  <RotateCw size={14} color={COLORS.warning} />
+                )}
+                <Text className="text-xs text-amber-700 font-jakarta-semibold">
+                  Tải lại
+                </Text>
+              </Pressable>
             </View>
           ) : null}
 
-          <Panel title="Hoạt động" delay={60}>
-            <LinkRow
-              icon={ClipboardList}
-              label="Đặt cọc & rút tiền"
-              value={orders.length ? `${orders.length} đơn` : undefined}
-              onPress={() =>
-                orders.length === 1
-                  ? navigation.navigate('OrderDetail', { id: orders[0].id })
-                  : navigation.navigate('LandlordTabs', { screen: 'OrdersTab' })
-              }
-            />
-            <LinkRow
-              divider
-              icon={MessageCircle}
-              label="Tin nhắn"
-              onPress={() => navigation.navigate('ChatList')}
-            />
-          </Panel>
-
-          <Panel title="Thông tin" delay={120}>
+          <Panel title="Thông tin" delay={60}>
             <InfoRow
               label="Loại"
               value={`${LISTING_TYPE_LABEL[listing.listingType]} · ${
@@ -346,10 +339,35 @@ const PropertyManagementDetailScreen = () => {
           </Panel>
 
           {listing.description ? (
-            <Panel title="Mô tả" delay={180}>
+            <Panel title="Mô tả" delay={120}>
               <Text className="py-3.5 text-sm leading-6 text-foreground font-jakarta">
                 {listing.description}
               </Text>
+            </Panel>
+          ) : null}
+
+          <Animated.View entering={FadeInDown.delay(240).duration(400)}>
+            <View className="p-5 bg-card rounded-[28px]" style={styles.card}>
+              <MiniMap
+                lat={listing.lat}
+                lng={listing.lng}
+                address={[listing.address, listing.district, listing.city]
+                  .filter(Boolean)
+                  .join(', ')}
+              />
+            </View>
+          </Animated.View>
+
+          {orders.length ? (
+            <Panel title={`Đơn đặt cọc của tin · ${orders.length}`} delay={300}>
+              {orders.map((o, i) => (
+                <OrderRow
+                  key={o.id}
+                  order={o}
+                  divider={i > 0}
+                  onPress={() => navigation.navigate('OrderDetail', { id: o.id })}
+                />
+              ))}
             </Panel>
           ) : null}
         </View>
@@ -360,7 +378,11 @@ const PropertyManagementDetailScreen = () => {
         style={{ paddingBottom: insets.bottom + 12 }}
       >
         <PrimaryButton
-          title="Sửa tin"
+          title={
+            listing.approvalStatus === 'REJECTED'
+              ? 'Sửa & gửi duyệt lại'
+              : 'Sửa tin'
+          }
           onPress={() => navigation.navigate('EditProperty', { id })}
         />
       </View>

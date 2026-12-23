@@ -3,9 +3,9 @@ import React from 'react'
 import { COLORS } from '../theme/colors';
 
 interface MediaHeaderProps {
-  media: React.ReactNode;     // phần hình bên trái: màn nào tự vẽ
+  media: React.ReactNode;
   title: string;
-  children?: React.ReactNode; // dòng phụ bên dưới: badge, địa chỉ...
+  children?: React.ReactNode;
 }
 
 const MediaHeader = ({ media, title, children }: MediaHeaderProps) => (

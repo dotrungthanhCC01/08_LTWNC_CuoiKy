@@ -1,8 +1,3 @@
-// Đọc thông tin chuyển khoản từ chuỗi VietQR (chuẩn EMVCo) mà payOS trả về trong deposit.qrCode.
-// BE không gửi riêng ngân hàng / số tài khoản / nội dung CK, nhưng các thông tin này đều nằm trong chuỗi QR.
-// Chuỗi QR của payOS KHÔNG có tên chủ tài khoản.
-
-// Chuỗi EMV là các khối nối tiếp: [mã 2 ký tự][độ dài 2 chữ số][giá trị]
 const parseTlv = (text: string) => {
   const fields: Record<string, string> = {};
   let i = 0;
@@ -16,7 +11,6 @@ const parseTlv = (text: string) => {
   return fields;
 };
 
-// Mã BIN (NAPAS) → tên ngân hàng. Không có trong danh sách thì hiện mã BIN
 const BANK_NAMES: Record<string, string> = {
   '970422': 'MB Bank',
   '970436': 'Vietcombank',
@@ -38,15 +32,13 @@ const BANK_NAMES: Record<string, string> = {
 export type VietQrInfo = {
   bankName: string;
   accountNumber: string;
-  transferNote: string; // nội dung chuyển khoản, vd "DC12345678"
+  transferNote: string;
 };
 
 export const parseVietQr = (qr?: string | null): VietQrInfo | null => {
   if (!qr) return null;
   const root = parseTlv(qr);
-  // Trường 38: thông tin tài khoản nhận → 01: { 00: mã BIN, 01: số tài khoản }
   const beneficiary = parseTlv(parseTlv(root['38'] ?? '')['01'] ?? '');
-  // Trường 62: thông tin thêm → 08: nội dung chuyển khoản
   const transferNote = parseTlv(root['62'] ?? '')['08'] ?? '';
   const bin = beneficiary['00'] ?? '';
   const accountNumber = beneficiary['01'] ?? '';
@@ -54,5 +46,4 @@ export const parseVietQr = (qr?: string | null): VietQrInfo | null => {
   return { bankName: BANK_NAMES[bin] ?? `Ngân hàng (BIN ${bin})`, accountNumber, transferNote };
 };
 
-// "012345678901" → "0123 4567 8901" cho dễ đọc
 export const groupDigits = (s: string) => s.replace(/(.{4})(?=.)/g, '$1 ');

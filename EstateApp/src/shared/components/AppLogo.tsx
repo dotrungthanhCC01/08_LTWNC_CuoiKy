@@ -4,7 +4,6 @@ import { APP_NAME } from '../theme/colors';
 
 interface AppLogoProps {
   size?: 'sm' | 'md' | 'lg';
-  // Ẩn chữ, chỉ giữ huy hiệu (vd: chỗ chật)
   hideText?: boolean;
 }
 
@@ -14,7 +13,6 @@ const SIZES = {
   lg: { image: 'w-24 h-24', text: 'text-3xl' },
 };
 
-// Logo giống web: huy hiệu SMARTESTATE (assets/brand/logo.png, chép từ web public/brand/logo.png) + tên app
 const AppLogo = ({ size = 'md', hideText }: AppLogoProps) => {
   const s = SIZES[size];
   return (

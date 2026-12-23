@@ -1,12 +1,27 @@
 import React from 'react';
-import {Alert,Pressable,ScrollView,StyleSheet,Text,View,} from 'react-native';
-import {SafeAreaView,
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
 } from 'react-native-safe-area-context';
+import { getTabBarSpace } from '../../../shared/theme/layout';
 import { useNavigation } from '@react-navigation/native';
-import {Bell,Headset,History,KeyRound,LogOut,Receipt,UserPen,
+import {
+  Bell,
+  CalendarDays,
+  FileText,
+  Headset,
+  House,
+  History,
+  KeyRound,
+  LogOut,
+  Receipt,
+  WalletCards,
+  UserPen,
 } from 'lucide-react-native';
 import ScreenHeader from '../../../shared/components/ScreenHeader';
 import MenuRow, { MenuItem } from '../components/MenuRow';
+import BankAccountRow from '../components/BankAccountRow';
 import { COLORS } from '../../../shared/theme/colors';
 import { useAuthStore } from '../../auth/store/useAuthStore';
 import { endSession } from '../../auth/utils/session';
@@ -14,19 +29,17 @@ import { ClientNavProp, LandlordNavProp } from '../../../navigation/types';
 import Card from '../../../shared/components/Card';
 import MediaHeader from '../../../shared/components/MediaHeader';
 
-// Dùng chung 2 role — Hoàng – Module 2
-// Client: tab "Hồ sơ" | Landlord: mở từ Dashboard
 const ProfileScreen = () => {
   const user = useAuthStore(state => state.user);
   const isLandlord = user?.role === 'LANDLORD';
+  const insets = useSafeAreaInsets();
+  const bottomSpace = getTabBarSpace(insets.bottom);
 
-  // Cùng 1 object navigation, khai báo 2 kiểu để navigate đúng route của từng role
   const clientNav = useNavigation<ClientNavProp>();
   const landlordNav = useNavigation<LandlordNavProp>();
 
   const initial = user?.fullName.trim().charAt(0).toUpperCase() || '?';
 
-  // Card "Tài khoản": các màn liên quan tới tài khoản
   const accountMenu: MenuItem[] = [
     {
       label: 'Thông tin cá nhân',
@@ -43,40 +56,104 @@ const ProfileScreen = () => {
       icon: Bell,
       onPress: () => clientNav.navigate('Notifications'),
     },
-    isLandlord
-      ? {
-          label: 'Lịch sử rút tiền',
-          icon: History,
-          onPress: () => landlordNav.navigate('WithdrawalHistory'),
-        }
-      : {
-          label: 'Lịch sử giao dịch',
-          icon: Receipt,
-          onPress: () => clientNav.navigate('Transactions'),
-        },
+    ...(isLandlord
+      ? [
+          {
+            label: 'Lịch sử rút tiền',
+            icon: History,
+            onPress: () => landlordNav.navigate('WithdrawalHistory'),
+          },
+          {
+            label: 'Lịch sử biến động',
+            icon: WalletCards,
+            onPress: () => landlordNav.navigate('WalletHistory'),
+          },
+        ]
+      : [
+          {
+            label: 'Lịch sử giao dịch',
+            icon: Receipt,
+            onPress: () => clientNav.navigate('Transactions'),
+          },
+        ]),
   ];
 
-  // Tạm thời: chưa có màn chat. Có màn rồi thì đổi thành navigate tới route chat
-  const openSupport = () =>
-    Alert.alert('Hỗ trợ', 'Tính năng chat hỗ trợ sẽ có ở bản sau.');
+  const activityMenu: MenuItem[] = [
+    {
+      label: 'Lịch xem nhà',
+      icon: CalendarDays,
+      onPress: () => clientNav.navigate('Viewings'),
+    },
+    ...(isLandlord
+      ? []
+      : [
+          {
+            label: 'Quản lý BĐS',
+            icon: House,
+            onPress: () => clientNav.navigate('MyRentals'),
+          },
+        ]),
+  ];
+
+  const aboutMenu: MenuItem[] = [
+    {
+      label: 'Hỗ trợ',
+      icon: Headset,
+      onPress: () => clientNav.navigate('AppInfo', { kind: 'support' }),
+    },
+    {
+      label: 'Điều khoản dịch vụ',
+      icon: FileText,
+      onPress: () => clientNav.navigate('AppInfo', { kind: 'terms' }),
+    },
+  ];
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-      <ScreenHeader title="Hồ sơ" showBack={isLandlord ? undefined : false} />
+      <ScreenHeader title={isLandlord ? 'Tài khoản' : 'Hồ sơ'} showBack={false} />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingBottom: bottomSpace }]}
       >
-        {/* ── Phần đầu: avatar bên trái, tên + vai trò bên phải ── */}
         <Card>
-                  <MediaHeader
-  title={user?.fullName ?? ''}
-  media={<View style={styles.avatar}><Text style={styles.avatarText}>{initial}</Text></View>}
->
-  <View style={styles.badge}><Text style={styles.badgeText}>{isLandlord ? 'Chủ nhà' : 'Người thuê'}</Text></View>
-</MediaHeader>
-          </Card>
+          <View style={styles.top}>
+            <MediaHeader
+              title={user?.fullName ?? ''}
+              media={
+                <View style={styles.avatar}>
+                  <Text style={styles.avatarText}>{initial}</Text>
+                </View>
+              }
+            >
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>
+                  {isLandlord ? 'Chủ nhà' : 'Người thuê'}
+                </Text>
+              </View>
+            </MediaHeader>
+          </View>
+        </Card>
+
+        <Card title="Hoạt động">
+          {activityMenu.map((item, index) => (
+            <MenuRow
+              key={item.label}
+              item={item}
+              last={index === activityMenu.length - 1}
+            />
+          ))}
+        </Card>
+
+        <Card title="Tài khoản nhận tiền">
+          <BankAccountRow
+            hint={
+              isLandlord
+                ? 'Nhận tiền khi rút tiền cọc của khách'
+                : 'Nhận lại 70% tiền cọc khi yêu cầu hoàn'
+            }
+          />
+        </Card>
 
         <Card title="Tài khoản">
           {accountMenu.map((item, index) => (
@@ -89,13 +166,15 @@ const ProfileScreen = () => {
         </Card>
 
         <Card title="Về ứng dụng">
-          <MenuRow
-            item={{ label: 'Hỗ trợ', icon: Headset, onPress: openSupport }}
-            last
-          />
+          {aboutMenu.map((item, index) => (
+            <MenuRow
+              key={item.label}
+              item={item}
+              last={index === aboutMenu.length - 1}
+            />
+          ))}
         </Card>
 
-        {/* ── Đăng xuất → RootNavigator tự quay về màn Đăng nhập ── */}
         <Pressable onPress={endSession}>
           {({ pressed }) => (
             <View style={[styles.logout, pressed && styles.pressed]}>
@@ -120,18 +199,8 @@ const styles = StyleSheet.create({
     gap: 16,
   },
 
-  // Phần đầu
   top: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 16,
-    paddingVertical: 8,
-  },
-  // Cột bên phải avatar: tên ở trên, nhãn vai trò ở dưới
-  topInfo: {
-    flex: 1,
-    alignItems: 'flex-start',
-    gap: 6,
+    paddingBottom: 12,
   },
   avatar: {
     width: 88,
@@ -167,7 +236,6 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
 
-  // Đăng xuất
   logout: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Alert,
   Linking,
   Pressable,
   ScrollView,
@@ -19,6 +18,8 @@ import Money from '../../../shared/components/Money';
 import PrimaryButton from '../../../shared/components/PrimaryButton';
 import StatusBadge from '../../../shared/components/StatusBadge';
 import ScreenHeader from '../../../shared/components/ScreenHeader';
+import ReloadButton from '../../../shared/components/ReloadButton';
+import ReceiptViewer from '../../../shared/components/ReceiptViewer';
 import { ErrorView, LoadingView } from '../../../shared/components/StateViews';
 import { useAsync } from '../../../shared/hooks/useAsync';
 import { COLORS } from '../../../shared/theme/colors';
@@ -32,14 +33,18 @@ import { Deposit } from '../types/landlord.types';
 import {
   activeWithdrawalOf,
   canWithdraw,
+  failedWithdrawalOf,
   dateTime,
   formatVnd,
   ownerShare,
   shortId,
-  STATUS_META,
+  statusMetaOf,
   timelineOf,
   TIMELINE_PAST,
 } from '../utils/depositLabels';
+import { appAlert } from '../../../shared/components/AppDialog';
+import { ApiError } from '../../../shared/api/apiClient';
+import { useWalletStore } from '../../wallet/store/useWalletStore';
 
 const initials = (name: string) =>
   name.split(/\s+/).filter(Boolean).slice(-2).map(w => w[0]?.toUpperCase()).join('') || '?';
@@ -52,8 +57,6 @@ const Card = ({ children, delay = 0 }: { children: React.ReactNode; delay?: numb
   </Animated.View>
 );
 
-// Chi tiết 1 đơn cọc (chủ trọ): GET /deposits/:id, người thuê (GET /users/:id/public),
-// nút theo allowedActions của BE (xác nhận đơn, xác nhận trả phòng) + rút tiền khi đơn đã chốt / đã hoàn
 const OrderDetailScreen = () => {
   const navigation = useNavigation<LandlordNavProp>();
   const { id } = useRoute<LandlordRoute<'OrderDetail'>>().params;
@@ -62,8 +65,24 @@ const OrderDetailScreen = () => {
   const withdrawals = useLandlordDepositStore(s => s.withdrawals);
   const { replace, loadTenant } = useLandlordDepositStore.getState();
   const [busy, setBusy] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
+  const [viewingReceipt, setViewingReceipt] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const bank = useWalletStore(s => s.bank);
+  useEffect(() => {
+    if (bank === undefined) useWalletStore.getState().loadBank();
+  }, [bank]);
+  const [reloading, setReloading] = useState(false);
+  const reloadOrder = async () => {
+    setReloading(true);
+    try {
+      await useLandlordDepositStore.getState().load();
+      if (fetched.data) fetched.reload();
+    } finally {
+      setReloading(false);
+    }
+  };
 
-  // Mở từ thông báo khi danh sách chưa tải: gọi thẳng BE
   const fetched = useAsync(
     () => (fromList ? Promise.resolve(null) : landlordApi.deposit(id)),
     [id, !!fromList],
@@ -85,8 +104,10 @@ const OrderDetailScreen = () => {
     );
   }
 
-  const meta = STATUS_META[deposit.status];
+  const meta = statusMetaOf(deposit, withdrawals);
   const withdrawal = activeWithdrawalOf(deposit, withdrawals);
+  const failed = failedWithdrawalOf(deposit, withdrawals);
+  const awaitingConfirm = withdrawal?.status === 'COMPLETED' && !withdrawal.ownerConfirmedAt;
   const share = ownerShare(deposit);
   const refunded = deposit.status === 'REFUNDED' ? deposit.amountVnd - share : 0;
   const steps = timelineOf(deposit, withdrawal);
@@ -98,16 +119,86 @@ const OrderDetailScreen = () => {
       const d = await action();
       replace(d);
       if (!fromList) fetched.setData(d);
-      Alert.alert('Đã cập nhật', done);
+      appAlert('Đã cập nhật', done);
     } catch (e) {
-      Alert.alert('Chưa thực hiện được', getErrorMessage(e));
+      appAlert('Chưa thực hiện được', getErrorMessage(e));
     } finally {
       setBusy(false);
     }
   };
 
+  const askBank = () =>
+    appAlert('Chưa có tài khoản nhận tiền', 'Khai báo tài khoản ngân hàng để admin chuyển tiền rút về cho bạn.', [
+      { text: 'Để sau', style: 'cancel' },
+      { text: 'Cập nhật tài khoản', onPress: () => navigation.navigate('BankAccount') },
+    ]);
+
+  const withdraw = () => {
+    if (bank === null) return askBank();
+    if (!bank) return appAlert('Đang tải tài khoản nhận tiền', 'Vui lòng thử lại sau giây lát.');
+    const what = deposit.status === 'REFUNDED' ? 'phần 30% còn lại của đơn' : 'tiền cọc của đơn';
+    appAlert(
+      'Xác nhận rút tiền?',
+      `Rút ${formatVnd(share)} (${what} ${shortId(deposit.id)}) về tài khoản ${bank.bankName} •••• ${bank.accountLast4} — ${bank.accountHolder}.`,
+      [
+        { text: 'Không', style: 'cancel' },
+        {
+          text: 'Rút tiền',
+          onPress: async () => {
+            setWithdrawing(true);
+            try {
+              await useWalletStore.getState().createWithdrawal(deposit.id);
+              await useLandlordDepositStore.getState().load();
+              appAlert(
+                'Đã gửi yêu cầu rút tiền',
+                `Đợi admin chuyển ${formatVnd(share)} về ${bank.bankName} •••• ${bank.accountLast4}. Admin chuyển xong sẽ gửi kèm chứng từ để bạn xác nhận.`,
+                [
+                  { text: 'Đóng', style: 'cancel' },
+                  { text: 'Xem lịch sử rút tiền', onPress: () => navigation.navigate('WithdrawalHistory') },
+                ],
+              );
+            } catch (e) {
+              if (e instanceof ApiError && e.code === 'PAYMENT_BANK_ACCOUNT_MISSING') askBank();
+              else appAlert('Chưa rút được tiền', getErrorMessage(e));
+            } finally {
+              setWithdrawing(false);
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const openReceipt = () =>
+    withdrawal?.receiptUrl
+      ? setViewingReceipt(true)
+      : appAlert('Chưa có biên lai', 'Bấm tải lại ở góc trên để lấy biên lai mới nhất.');
+
+  const confirmReceived = () => {
+    if (!withdrawal) return;
+    appAlert('Đã nhận được tiền?', `Bạn xác nhận đã nhận ${formatVnd(withdrawal.amountVnd)} vào tài khoản.`, [
+      { text: 'Hủy', style: 'cancel' },
+      {
+        text: 'Đã nhận',
+        onPress: async () => {
+          setConfirming(true);
+          try {
+            await useWalletStore.getState().confirmReceived(withdrawal.id);
+            await useLandlordDepositStore.getState().load();
+            setViewingReceipt(false);
+            appAlert('Đã xác nhận nhận tiền', `${formatVnd(withdrawal.amountVnd)} của đơn ${shortId(deposit.id)}.`);
+          } catch (e) {
+            appAlert('Chưa xác nhận được', getErrorMessage(e));
+          } finally {
+            setConfirming(false);
+          }
+        },
+      },
+    ]);
+  };
+
   const confirmMoveOut = () =>
-    Alert.alert('Xác nhận trả phòng?', 'Người thuê đã trả phòng, tin sẽ về trạng thái Khả dụng.', [
+    appAlert('Xác nhận trả phòng?', 'Người thuê đã trả phòng, tin sẽ về trạng thái Khả dụng.', [
       { text: 'Huỷ', style: 'cancel' },
       {
         text: 'Xác nhận',
@@ -119,14 +210,18 @@ const OrderDetailScreen = () => {
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
       <ScreenHeader
         title={`Đơn ${shortId(deposit.id)}`}
-        right={<StatusBadge label={meta.label} tone={meta.tone} />}
+        right={
+          <View className="flex-row items-center gap-2">
+            <StatusBadge label={meta.label} tone={meta.tone} />
+            <ReloadButton onPress={reloadOrder} loading={reloading} />
+          </View>
+        }
       />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}
       >
-        {/* Tin đăng */}
         <Card>
           <Pressable
             onPress={() => navigation.navigate('PropertyManagementDetail', { id: deposit.listingId })}
@@ -148,7 +243,6 @@ const OrderDetailScreen = () => {
           </Pressable>
         </Card>
 
-        {/* Người thuê */}
         <Card delay={60}>
           <View className="flex-row items-center gap-3">
             <View className="items-center justify-center w-12 h-12 rounded-full bg-secondary">
@@ -177,7 +271,6 @@ const OrderDetailScreen = () => {
           </View>
         </Card>
 
-        {/* Dòng thời gian */}
         <Card delay={120}>
           <Text className="mb-3 text-base text-foreground font-jakarta">Tiến trình đơn</Text>
           {steps.map((s, i) => {
@@ -186,7 +279,6 @@ const OrderDetailScreen = () => {
             const last = i === steps.length - 1;
             return (
               <View key={s.label} className="flex-row gap-3">
-                {/* Chấm + đường nối xuống mốc sau */}
                 <View className="items-center w-3.5">
                   <View
                     className={`w-3.5 h-3.5 rounded-full border-2 ${
@@ -212,7 +304,6 @@ const OrderDetailScreen = () => {
           })}
         </Card>
 
-        {/* Tiền */}
         <Card delay={180}>
           <View className="gap-2.5">
             <View className="flex-row justify-between">
@@ -232,6 +323,11 @@ const OrderDetailScreen = () => {
                 Người thuê hủy cọc trong 48 giờ nên được hoàn 70%. Bạn được giữ 30% và rút một lần.
               </Text>
             ) : null}
+            {failed ? (
+              <Text className="text-xs leading-5 text-destructive font-jakarta">
+                Lệnh rút bị từ chối{failed.reason ? `: ${failed.reason}` : ''}
+              </Text>
+            ) : null}
             {share === 0 ? (
               <Text className="text-xs leading-5 text-muted-foreground font-jakarta">
                 Tiền cọc đang ở ví trung gian. Bạn rút được khi người thuê nhận phòng hoặc hết hạn khiếu nại.
@@ -240,32 +336,43 @@ const OrderDetailScreen = () => {
           </View>
         </Card>
 
-        {/* Hành động: theo allowedActions của BE */}
         <View className="gap-3 mt-1">
-          {deposit.allowedActions.includes('ACKNOWLEDGE') ? (
-            <PrimaryButton
-              title="Xác nhận đã nhận đơn"
-              loading={busy}
-              onPress={() => run(() => landlordApi.acknowledge(deposit.id), 'Bạn đã xác nhận đơn này.')}
-            />
-          ) : null}
           {deposit.allowedActions.includes('CONFIRM_MOVE_OUT') ? (
             <PrimaryButton title="Xác nhận người thuê đã trả phòng" loading={busy} onPress={confirmMoveOut} />
           ) : null}
           {canWithdraw(deposit, withdrawals) ? (
             <PrimaryButton
-              title={`Rút ${formatVnd(share)}`}
-              onPress={() => navigation.navigate('Withdraw', { depositId: deposit.id })}
+              title={failed ? `Tạo lại lệnh rút ${formatVnd(share)}` : `Rút ${formatVnd(share)}`}
+              loading={withdrawing}
+              onPress={withdraw}
             />
-          ) : withdrawal ? (
+          ) : null}
+          {withdrawal?.status === 'COMPLETED' ? (
             <PrimaryButton
-              variant="light"
-              title={withdrawal.status === 'PENDING' ? 'Đã tạo lệnh rút · chờ admin chuyển' : 'Xem lệnh rút'}
-              onPress={() => navigation.navigate('WithdrawalHistory')}
+              variant={awaitingConfirm ? 'light' : 'dark'}
+              title="Xem biên lai"
+              onPress={openReceipt}
             />
+          ) : null}
+          {awaitingConfirm ? (
+            <PrimaryButton title="Đã nhận tiền" loading={confirming} onPress={confirmReceived} />
           ) : null}
         </View>
       </ScrollView>
+      {withdrawal?.receiptUrl ? (
+        <ReceiptViewer
+          visible={viewingReceipt}
+          url={withdrawal.receiptUrl}
+          subtitle={`Đơn ${shortId(deposit.id)} · ${formatVnd(withdrawal.amountVnd)}`}
+          onClose={() => setViewingReceipt(false)}
+          onExpired={() => useLandlordDepositStore.getState().load()}
+          footer={
+            awaitingConfirm ? (
+              <PrimaryButton title="Đã nhận tiền" loading={confirming} onPress={confirmReceived} />
+            ) : null
+          }
+        />
+      ) : null}
     </SafeAreaView>
   );
 };

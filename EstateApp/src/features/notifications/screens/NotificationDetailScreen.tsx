@@ -14,7 +14,6 @@ import { useOpenNotification } from '../hooks/useOpenNotification';
 import { useNotificationStore } from '../store/useNotificationStore';
 import { metaOf, targetOf, timeAgo } from '../utils/notificationMeta';
 
-// Tên nút theo màn đích
 const TARGET_LABEL: Record<string, string> = {
   OrderDetail: 'Xem đơn cọc',
   LandlordTabs: 'Xem danh sách đơn',
@@ -33,8 +32,6 @@ const fullTime = (iso: string) =>
     year: 'numeric',
   });
 
-// Chi tiết 1 thông báo (dùng chung 2 role). BE không có GET /notifications/:id
-// → lấy từ danh sách trong store (đã tải lúc đăng nhập / mở màn Thông báo).
 const NotificationDetailScreen = () => {
   const { id } = useRoute<SharedRoute<'NotificationDetail'>>().params;
   const insets = useSafeAreaInsets();
@@ -79,7 +76,6 @@ const NotificationDetailScreen = () => {
             {item.title}
           </Text>
           <Text className="text-xs text-muted-foreground font-jakarta">
-            {/* Chỉ thêm "5 phút trước"/"3 giờ trước" cho tin trong ngày, tin cũ hơn thì ngày giờ là đủ */}
             {fullTime(item.createdAt)}
             {timeAgo(item.createdAt).includes('·') ? '' : ` · ${timeAgo(item.createdAt)}`}
           </Text>

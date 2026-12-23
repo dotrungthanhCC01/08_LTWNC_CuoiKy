@@ -5,17 +5,12 @@ import { useIsFocused } from '@react-navigation/native';
 interface TabIconProps {
   focused: boolean;
   children: React.ReactNode;
-  // Màu chấm dưới icon: thanh tab tối (Chủ trọ) cần chấm sáng
   dotColor?: string;
 }
 
 const TabIcon = ({ children, dotColor }: TabIconProps) => {
-  // Không dùng prop `focused`: React Navigation render icon 2 bản với
-  // focused cố định (true/false) nên prop này không bao giờ đổi.
-  // useIsFocused() lấy trạng thái thật của tab → đổi khi chuyển tab.
   const focused = useIsFocused();
 
-  // 0 = không focus, 1 = đang focus
   const progress = useRef(new Animated.Value(focused ? 1 : 0)).current;
 
   useEffect(() => {
@@ -27,7 +22,6 @@ const TabIcon = ({ children, dotColor }: TabIconProps) => {
     }).start();
   }, [focused, progress]);
 
-  // Icon dịch lên 6px khi focus
   const translateY = progress.interpolate({
     inputRange: [0, 1],
     outputRange: [0, -6],
@@ -39,7 +33,6 @@ const TabIcon = ({ children, dotColor }: TabIconProps) => {
         {children}
       </Animated.View>
 
-      {/* Chấm hiện dần + phóng to khi focus */}
       <Animated.View
         style={[
           styles.dot,

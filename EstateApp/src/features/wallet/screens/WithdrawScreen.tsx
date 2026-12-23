@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -33,9 +32,8 @@ import {
   shortId,
   withdrawableDeposits,
 } from '../utils/walletMoney';
+import { appAlert } from '../../../shared/components/AppDialog';
 
-// Rút tiền: chọn 1 đơn đã chốt / đã hoàn → POST /withdrawals { depositId }.
-// Mỗi lệnh rút gắn với 1 đơn; số tiền + tài khoản nhận do BE lấy (không gửi từ app).
 const WithdrawScreen = () => {
   const navigation = useNavigation<LandlordNavProp>();
   const params = useRoute<LandlordRoute<'Withdraw'>>().params;
@@ -50,7 +48,6 @@ const WithdrawScreen = () => {
   }, [load]);
 
   const options = useMemo(() => withdrawableDeposits(deposits, withdrawals), [deposits, withdrawals]);
-  // Chưa chọn (hoặc đơn đã chọn không còn rút được) → chọn đơn đầu tiên
   const chosen = options.find(d => d.id === selected) ?? options[0];
 
   const submit = async () => {
@@ -62,13 +59,13 @@ const WithdrawScreen = () => {
     setSending(true);
     try {
       await createWithdrawal(chosen.id);
-      Alert.alert(
+      appAlert(
         'Đã gửi yêu cầu rút',
         'Admin sẽ chuyển khoản và gửi chứng từ. Bạn theo dõi ở "Lệnh rút của tôi".',
         [{ text: 'OK', onPress: () => navigation.replace('WithdrawalHistory') }],
       );
     } catch (e) {
-      Alert.alert('Chưa tạo được lệnh rút', getErrorMessage(e));
+      appAlert('Chưa tạo được lệnh rút', getErrorMessage(e));
     } finally {
       setSending(false);
     }
@@ -82,7 +79,7 @@ const WithdrawScreen = () => {
         <EmptyState
           icon={WalletCards}
           title="Chưa có đơn nào để rút"
-          description="Bạn rút được khi đơn cọc đã chốt (người thuê nhận phòng hoặc hết hạn khiếu nại) hoặc khi người thuê hủy cọc (bạn được giữ 30%)."
+          description="Bạn rút được khi đơn cọc đã giải ngân (người thuê nhận phòng hoặc hết hạn khiếu nại) hoặc khi người thuê hủy cọc (bạn được giữ 30%)."
           actionLabel="Xem lệnh rút của tôi"
           onAction={() => navigation.navigate('WithdrawalHistory')}
         />
@@ -115,7 +112,7 @@ const WithdrawScreen = () => {
                       <Text className="mt-0.5 text-xs text-muted-foreground font-jakarta">
                         {d.status === 'REFUNDED'
                           ? 'Người thuê hủy cọc · bạn được giữ 30%'
-                          : `Đã chốt ${d.releasedAt ? dayMonth(d.releasedAt) : ''}`}
+                          : `Đã giải ngân ${d.releasedAt ? dayMonth(d.releasedAt) : ''}`}
                       </Text>
                     </View>
                     <Text className="text-sm text-foreground font-jakarta-bold">
@@ -163,7 +160,7 @@ const WithdrawScreen = () => {
             onPress={submit}
           />
           <Text className="mt-2.5 text-xs text-center text-muted-foreground font-jakarta">
-            Admin chuyển khoản và gửi chứng từ, thường trong 1 ngày làm việc
+            Admin chuyển khoản và gửi chứng từ
           </Text>
         </View>
       </>

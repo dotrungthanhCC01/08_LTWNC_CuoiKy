@@ -1,40 +1,19 @@
-import { StyleSheet, Text, View } from 'react-native'
-import React from 'react'
-import { COLORS } from '../../../shared/theme/colors'
+import React from 'react';
+import { Text, View } from 'react-native';
 
 interface PolicyRowProps {
-  label?: string;
-  icon?: React.ReactNode;
-  title?: string;        // phần in đậm đứng đầu câu
+  label: string;
   description: string;
+  divider?: boolean;
 }
 
-const PolicyRow = ({ label, icon, title, description }: PolicyRowProps) => (
-  <View style={styles.row}>
-    {/* Ô label (hoặc ô icon) kéo cao bằng phần mô tả, nội dung nằm giữa ô */}
-    {label ? (
-      <View style={styles.labelBox}>
-        <Text style={styles.text1}>{label}</Text>
-      </View>
-    ) : icon ? (
-      <View style={styles.iconBox}>{icon}</View>
-    ) : null}
-    <Text style={styles.text2}>
-      {title ? <Text style={styles.title}>{title}. </Text> : null}
-      {description}
-    </Text>
+const PolicyRow = ({ label, description, divider }: PolicyRowProps) => (
+  <View className={`flex-row items-center gap-3 py-3 ${divider ? 'border-t border-border' : ''}`}>
+    <View className="items-center w-20 py-2 rounded-full bg-secondary">
+      <Text className="text-sm text-foreground font-jakarta-bold">{label}</Text>
+    </View>
+    <Text className="flex-1 text-sm leading-5 text-muted-foreground font-jakarta">{description}</Text>
   </View>
 );
 
-export default PolicyRow
-
-const styles = StyleSheet.create({
-    // stretch: mọi ô con cao bằng ô cao nhất (phần mô tả)
-    // paddingVertical: tách các dòng ra để ô label không dính thành 1 cột
-    row : { flexDirection: 'row', alignItems: 'stretch', gap: 16, paddingVertical: 4 },
-    labelBox: { width: 80, backgroundColor: COLORS.secondary, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 4 },
-    iconBox: { justifyContent: 'center' },
-    text1 : { fontSize: 18, fontWeight: 'bold', textAlign: 'center' },
-    text2 : { fontSize: 16, color: COLORS.mutedForeground, flexShrink: 1 },
-    title: { fontWeight: 'bold', color: COLORS.mutedForeground },
-})
+export default PolicyRow;

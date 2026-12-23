@@ -6,20 +6,14 @@ import { rowStyles } from './rowStyles';
 
 interface InfoRowProps {
   label: string;
-  // Chỉ xem: trống thì hiện "Chưa cập nhật"
   value?: string;
   icon?: LucideIcon;
-  // Dòng cuối card: bỏ đường kẻ dưới
   last?: boolean;
-  // Có onChangeText → giá trị thành ô nhập để sửa (dùng ở màn Chỉnh sửa hồ sơ)
   onChangeText?: (text: string) => void;
-  // Tuỳ chọn thêm cho ô nhập: placeholder, keyboardType, maxLength...
   inputProps?: TextInputProps;
-  // Câu báo lỗi hiện dưới dòng
   error?: string;
 }
 
-// Một dòng thông tin: nhãn bên trái, giá trị (hoặc ô nhập) bên phải
 const InfoRow = ({
   label,
   value,
@@ -62,7 +56,6 @@ const styles = StyleSheet.create({
     color: COLORS.mutedForeground,
     fontFamily: 'PlusJakartaSans-Regular',
   },
-  // Ô nhập chiếm phần bên phải, chữ căn phải giống dòng chỉ xem
   input: {
     flex: 1,
     padding: 0,

@@ -1,45 +1,23 @@
-import React, { useRef, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { Modal, Pressable, Text, View } from 'react-native';
 import {
   SafeAreaView,
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
-import type { WebView, WebViewMessageEvent } from 'react-native-webview';
 import { MapPin, X } from 'lucide-react-native';
 import PrimaryButton from '../../../shared/components/PrimaryButton';
 import { COLORS } from '../../../shared/theme/colors';
-import { regionOf } from '../../../shared/geo/adminBoundaries';
-import { PICKER_MAP_HTML } from './pickerMapHtml';
-
-type MapWebViewProps = {
-  ref?: React.Ref<WebView>;
-  source: { html: string };
-  originWhitelist: string[];
-  onMessage: (e: WebViewMessageEvent) => void;
-  style?: object;
-};
-
-// WebView là module native: nạp lười như MapViewScreen để Jest (không có native) vẫn chạy
-const MapWebView: React.ComponentType<MapWebViewProps> | null = (() => {
-  try {
-    return require('react-native-webview').WebView;
-  } catch {
-    return null;
-  }
-})();
+import PickerMap from './PickerMap';
 
 interface LocationPickerModalProps {
   visible: boolean;
   initial: { lat: number; lng: number } | null;
-  // Tỉnh / quận đã chọn ở form → bản đồ khoanh đúng vùng đó (giống web)
   cityName?: string;
   districtName?: string;
   onClose: () => void;
   onPick: (pos: { lat: number; lng: number }) => void;
 }
 
-// Chọn vị trí tin trên bản đồ (BE bắt buộc lat, lng). Bản đồ mở sẵn ở quận đã chọn (khoanh viền),
-// bấm vào đúng chỗ căn nhà để đặt ghim rồi "Dùng vị trí này".
 const LocationPickerModal = ({
   visible,
   initial,
@@ -49,27 +27,7 @@ const LocationPickerModal = ({
   onPick,
 }: LocationPickerModalProps) => {
   const insets = useSafeAreaInsets();
-  const webRef = useRef<WebView>(null);
   const [pos, setPos] = useState(initial);
-
-  const onMessage = (e: WebViewMessageEvent) => {
-    const msg = JSON.parse(e.nativeEvent.data) as {
-      type: string;
-      lat?: number;
-      lng?: number;
-    };
-    if (msg.type === 'ready') {
-      const { region, city } = regionOf(cityName, districtName);
-      // Khoanh vùng trước (thu phóng vừa khít), rồi mới đặt ghim cũ
-      webRef.current?.injectJavaScript(
-        `window.setRegion(${JSON.stringify(region)}, ${JSON.stringify(city)});${
-          initial ? ` window.setPin(${initial.lat}, ${initial.lng});` : ''
-        } true;`,
-      );
-    }
-    if (msg.type === 'pick' && msg.lat != null && msg.lng != null)
-      setPos({ lat: msg.lat, lng: msg.lng });
-  };
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
@@ -96,21 +54,12 @@ const LocationPickerModal = ({
         </View>
 
         <View className="flex-1 mx-5 overflow-hidden rounded-[28px] bg-secondary">
-          {MapWebView ? (
-            <MapWebView
-              ref={webRef}
-              source={{ html: PICKER_MAP_HTML }}
-              originWhitelist={['*']}
-              onMessage={onMessage}
-              style={styles.map}
-            />
-          ) : (
-            <View className="items-center justify-center flex-1">
-              <Text className="text-sm text-muted-foreground font-jakarta">
-                Không mở được bản đồ
-              </Text>
-            </View>
-          )}
+          <PickerMap
+            cityName={cityName}
+            districtName={districtName}
+            pin={pos}
+            onPick={setPos}
+          />
         </View>
 
         <View
@@ -138,9 +87,5 @@ const LocationPickerModal = ({
     </Modal>
   );
 };
-
-const styles = StyleSheet.create({
-  map: { backgroundColor: COLORS.background },
-});
 
 export default LocationPickerModal;

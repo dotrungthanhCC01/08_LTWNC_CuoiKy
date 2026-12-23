@@ -5,8 +5,6 @@ import { AppNotification } from '../types/notifications.types';
 
 const PAGE_SIZE = 30;
 
-// Danh sách thông báo giữ trong store để chuông (số chưa đọc) ở header,
-// màn Thông báo và màn Chi tiết cùng đồng bộ; socket thêm thông báo mới vào đầu.
 interface NotificationState {
   items: AppNotification[];
   page: number;
@@ -18,9 +16,7 @@ interface NotificationState {
 
   load: () => Promise<void>;
   loadMore: () => Promise<void>;
-  // Thông báo mới từ socket (trùng id thì bỏ qua)
   receive: (n: AppNotification) => void;
-  // Đổi giao diện ngay, gọi BE sau; BE lỗi thì trả lại như cũ
   markRead: (ids: string[]) => Promise<void>;
   markAllRead: () => Promise<void>;
   reset: () => void;
@@ -57,7 +53,6 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
     set({ loadingMore: true });
     try {
       const res = await notificationsApi.list(page + 1, PAGE_SIZE);
-      // Có thông báo mới trong lúc xem → trang sau lặp lại vài cái cũ: lọc trùng theo id
       const seen = new Set(get().items.map(n => n.id));
       set({
         items: [...get().items, ...res.items.filter(n => !seen.has(n.id))],
@@ -65,7 +60,6 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
         totalPages: res.totalPages,
       });
     } catch {
-      // Kéo xuống lần nữa sẽ thử lại
     } finally {
       set({ loadingMore: false });
     }
@@ -97,6 +91,5 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
   reset: () => set(initial),
 }));
 
-// Số chưa đọc cho chấm đỏ trên chuông
 export const useUnreadNotificationCount = () =>
   useNotificationStore(s => s.items.reduce((sum, n) => sum + (n.readAt ? 0 : 1), 0));

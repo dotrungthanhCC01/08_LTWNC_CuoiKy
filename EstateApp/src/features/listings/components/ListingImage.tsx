@@ -11,7 +11,6 @@ interface ListingImageProps {
   iconSize?: number;
 }
 
-// Ảnh tin đăng: chưa có ảnh / link hết hạn → khung xám có icon toà nhà
 const ListingImage = ({
   uri,
   className = '',

@@ -6,6 +6,7 @@ import {
   SectionList,
   StyleSheet,
   Text,
+  View,
 } from 'react-native';
 import {
   SafeAreaView,
@@ -14,6 +15,7 @@ import {
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { BellOff } from 'lucide-react-native';
 import ScreenHeader from '../../../shared/components/ScreenHeader';
+import ReloadButton from '../../../shared/components/ReloadButton';
 import {
   EmptyState,
   ErrorView,
@@ -28,8 +30,6 @@ import {
 } from '../store/useNotificationStore';
 import { groupByDay } from '../utils/notificationMeta';
 
-// Thông báo (dùng chung 2 role): GET /notifications, thông báo mới tới qua socket.
-// Bấm 1 thông báo → đánh dấu đã đọc + mở màn liên quan (đơn cọc, rút tiền, tin đăng...)
 const NotificationsScreen = () => {
   const insets = useSafeAreaInsets();
   const {
@@ -46,7 +46,6 @@ const NotificationsScreen = () => {
   const open = useOpenNotification();
   const sections = useMemo(() => groupByDay(items), [items]);
 
-  // Store đã tải lúc đăng nhập; mở màn thì làm mới cho chắc
   useEffect(() => {
     load();
   }, [load]);
@@ -69,7 +68,12 @@ const NotificationsScreen = () => {
       <ScreenHeader
         title="Thông báo"
         subtitle={unread > 0 ? `${unread} chưa đọc` : undefined}
-        right={readAllButton}
+        right={
+          <View className="flex-row items-center gap-2">
+            {readAllButton}
+            <ReloadButton onPress={load} loading={loaded && loading} />
+          </View>
+        }
       />
 
       {!loaded && loading ? (
@@ -98,9 +102,7 @@ const NotificationsScreen = () => {
               {section.title}
             </Text>
           )}
-          // Mỗi thông báo là 1 thẻ bo góc riêng, cách nhau 10px
           renderItem={({ item, index }) => (
-            // Hiệu ứng vào giống thẻ tin ở Home: trượt lên lần lượt
             <Animated.View
               entering={FadeInDown.delay(Math.min(index, 8) * 60).duration(400)}
               style={styles.card}

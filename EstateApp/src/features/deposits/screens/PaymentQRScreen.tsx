@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import QRCode from 'react-native-qrcode-svg';
@@ -15,9 +15,11 @@ import { ClientNavProp, ClientRoute } from '../../../navigation/types';
 import { Clock, Smartphone } from 'lucide-react-native';
 import { depositsApi } from '../api/deposits.api';
 import Attribute from '../component/Attribute';
+import ResultModal from '../../../shared/components/ResultModal';
 import { groupDigits, parseVietQr } from '../utils/vietQr';
+import { isOverduePending } from '../utils/depositStatus';
+import { appAlert } from '../../../shared/components/AppDialog';
 
-// payOS báo tiền về cho BE qua webhook → app hỏi lại trạng thái đơn mỗi 3 giây
 const POLL_MS = 3000;
 
 const PaymentQRScreen = () => {
@@ -28,7 +30,6 @@ const PaymentQRScreen = () => {
   const left = useCountdown(deposit?.expiresAt);
   const pending = deposit?.status === 'PENDING_PAYMENT';
 
-  // Đang chờ tiền: hỏi lại mỗi 3 giây. Đơn đổi trạng thái hoặc rời màn thì dừng; lỗi mạng thì bỏ qua, lượt sau hỏi tiếp
   useEffect(() => {
     if (!pending) return;
     const timer = setInterval(async () => {
@@ -39,18 +40,22 @@ const PaymentQRScreen = () => {
     return () => clearInterval(timer);
   }, [pending, depositId, setData]);
 
-  // Đơn hết chờ (PAID / EXPIRED / CANCELLED...) → sang màn kết quả. replace: không quay lại được màn QR
+  const paid = deposit?.status === 'PAID';
   useEffect(() => {
-    if (deposit && !pending) navigation.replace('PaymentResult', { depositId });
-  }, [deposit, pending, navigation, depositId]);
+    if (deposit && !pending && !paid) navigation.replace('PaymentResult', { depositId });
+  }, [deposit, pending, paid, navigation, depositId]);
+
+  useEffect(() => {
+    if (deposit && isOverduePending(deposit)) navigation.replace('TransactionDetail', { id: depositId });
+  }, [deposit, navigation, depositId]);
 
   const openPayOS = () => {
     if (!deposit?.checkoutUrl) return;
-    Linking.openURL(deposit.checkoutUrl).catch(() => Alert.alert('Không mở được trang thanh toán', 'Vui lòng quét mã QR bằng app ngân hàng.'));
+    Linking.openURL(deposit.checkoutUrl).catch(() => appAlert('Không mở được trang thanh toán', 'Vui lòng quét mã QR bằng app ngân hàng.'));
   };
 
   const cancelHold = () => {
-    Alert.alert('Hủy giao dịch?', 'Phòng sẽ được mở lại cho người khác đặt ngay.', [
+    appAlert('Hủy giao dịch?', 'Phòng sẽ được mở lại cho người khác đặt ngay.', [
       { text: 'Không', style: 'cancel' },
       {
         text: 'Hủy giao dịch',
@@ -58,10 +63,9 @@ const PaymentQRScreen = () => {
         onPress: async () => {
           setCancelling(true);
           try {
-            // BE trả lại đơn CANCELLED → effect ở trên tự chuyển sang màn kết quả
             setData(await depositsApi.cancel(depositId));
           } catch (e) {
-            Alert.alert('Không thể hủy giao dịch', getErrorMessage(e));
+            appAlert('Không thể hủy giao dịch', getErrorMessage(e));
           } finally {
             setCancelling(false);
           }
@@ -70,7 +74,6 @@ const PaymentQRScreen = () => {
     ]);
   };
 
-  // Đang tải / lỗi: vẫn giữ header để người dùng có nút quay lại
   if (loading || !deposit) {
     return (
       <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
@@ -83,7 +86,6 @@ const PaymentQRScreen = () => {
   const mm = String(Math.floor(left / 60)).padStart(2, '0');
   const ss = String(left % 60).padStart(2, '0');
   const urgent = left <= 60;
-  // Ngân hàng / số tài khoản / nội dung CK đọc từ chuỗi VietQR (BE không gửi riêng)
   const bank = parseVietQr(deposit.qrCode);
 
   return (
@@ -91,7 +93,6 @@ const PaymentQRScreen = () => {
       <ScreenHeader title="Thanh toán tiền cọc" />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
         <Card>
-          {/* Đồng hồ giữ chỗ ở góc phải, đỏ khi còn dưới 1 phút */}
           <View style={styles.timerRow}>
             <View style={[styles.timerPill, urgent && styles.timerPillUrgent]}>
               <Clock size={14} color={urgent ? COLORS.destructive : COLORS.foreground} />
@@ -111,8 +112,6 @@ const PaymentQRScreen = () => {
           </View>
           <Text style={styles.hint}>Quét bằng app ngân hàng hoặc ví hỗ trợ VietQR</Text>
 
-          {/* Mở trang payOS: trên đó có danh sách app ngân hàng để mở thẳng.
-              Style đặt ở View bên trong: NativeWind bọc Pressable nên style dạng hàm bị bỏ qua */}
           <Pressable onPress={openPayOS} disabled={!deposit.checkoutUrl || cancelling}>
             {({ pressed }) => (
               <View style={[styles.bankButton, (pressed || !deposit.checkoutUrl) && styles.pressed]}>
@@ -136,7 +135,6 @@ const PaymentQRScreen = () => {
         </View>
       </ScrollView>
 
-      {/* Nút ghim ở đáy màn hình. Quay lại không hủy giữ chỗ: đơn tự hết hạn sau 10 phút */}
       <View style={styles.footer}>
         <Pressable onPress={cancelHold} disabled={cancelling}>
           {({ pressed }) => (
@@ -146,6 +144,16 @@ const PaymentQRScreen = () => {
           )}
         </Pressable>
       </View>
+
+      <ResultModal
+        visible={paid}
+        title="Thanh toán thành công"
+        message={`Đã nhận ${formatVndFull(deposit.amountVnd)} tiền cọc. Tiền được giữ ở ví trung gian, chủ trọ chỉ nhận sau khi bạn nhận phòng.`}
+        primaryLabel="Xem lịch sử giao dịch"
+        onPrimary={() => navigation.replace('Transactions')}
+        secondaryLabel="Xem chi tiết đơn"
+        onSecondary={() => navigation.replace('PaymentResult', { depositId })}
+      />
     </SafeAreaView>
   );
 };

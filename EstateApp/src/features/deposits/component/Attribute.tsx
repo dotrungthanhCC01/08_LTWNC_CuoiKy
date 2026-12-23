@@ -7,7 +7,6 @@ interface AttributeProps {
     value : string  
     labelStyle?: StyleProp<TextStyle>
     valueStyle?: StyleProp<TextStyle>;
-    // Dòng thông tin gọn (màn QR, kết quả): chữ 14, không lề ngang, giá trị đậm canh phải
     compact?: boolean
 }
 const Attribute = ({label, value, labelStyle, valueStyle, compact}: AttributeProps) => {
@@ -27,5 +26,4 @@ const styles = StyleSheet.create({
     text2:{paddingHorizontal: 12, fontSize: 16, paddingVertical: 4},
     compactLabel: { fontSize: 14, paddingHorizontal: 0 },
     compactValue: { fontSize: 14, fontWeight: '600', color: COLORS.foreground, paddingHorizontal: 0, flexShrink: 1, textAlign: 'right' },
-
 })

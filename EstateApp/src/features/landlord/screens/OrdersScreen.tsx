@@ -26,6 +26,7 @@ import { COLORS } from '../../../shared/theme/colors';
 import { getTabBarSpace } from '../../../shared/theme/layout';
 import { LandlordNavProp } from '../../../navigation/types';
 import NotificationBellButton from '../../notifications/components/NotificationBellButton';
+import ReloadButton from '../../../shared/components/ReloadButton';
 import DepositRow from '../components/DepositRow';
 import { useLandlordDepositStore } from '../store/useLandlordDepositStore';
 import {
@@ -36,7 +37,6 @@ import {
   ownerShare,
 } from '../utils/depositLabels';
 
-// Ô số nhỏ: số đơn của 1 nhóm, bấm để lọc
 const StatTile = ({ label, count, on, onPress }: { label: string; count: number; on: boolean; onPress: () => void }) => (
   <Pressable
     onPress={onPress}
@@ -55,15 +55,12 @@ const StatTile = ({ label, count, on, onPress }: { label: string; count: number;
   </Pressable>
 );
 
-// Tab "Đơn cọc" (chủ trọ): GET /deposits/mine + /withdrawals/mine.
-// Thẻ "Có thể rút ngay" → tab Ví; 3 ô đếm đơn theo nhóm; lọc Chờ chốt / Đã chốt / Đã chi / Đã hoàn.
 const OrdersScreen = () => {
   const navigation = useNavigation<LandlordNavProp>();
   const insets = useSafeAreaInsets();
   const { deposits, withdrawals, loaded, loading, error, load } = useLandlordDepositStore();
   const [filter, setFilter] = useState<DepositFilter>('ALL');
 
-  // Mở tab (và mỗi lần quay lại) thì tải lại: tiền / trạng thái đơn phải luôn mới
   useFocusEffect(
     useCallback(() => {
       load();
@@ -88,7 +85,10 @@ const OrdersScreen = () => {
             {deposits.length} đơn vào tin của bạn
           </Text>
         </View>
-        <NotificationBellButton />
+        <View className="flex-row items-center gap-2">
+          <ReloadButton onPress={load} loading={loaded && loading} />
+          <NotificationBellButton />
+        </View>
       </View>
 
       {!loaded && loading ? (
@@ -106,14 +106,13 @@ const OrdersScreen = () => {
           }
           ListHeaderComponent={
             <View className="gap-3 pb-4">
-              {/* Có thể rút ngay → tab Ví */}
               <Animated.View entering={FadeInDown.duration(400)}>
                 <View className="p-5 bg-card rounded-[28px]" style={styles.card}>
                   <View className="flex-row items-start justify-between">
                     <Text className="text-base text-foreground font-jakarta">Có thể rút ngay</Text>
                     <CornerLink
-                      label="Mở ví"
-                      onPress={() => navigation.navigate('LandlordTabs', { screen: 'WalletTab' })}
+                      label="Tổng quan"
+                      onPress={() => navigation.navigate('LandlordTabs', { screen: 'DashboardTab' })}
                     />
                   </View>
                   <View className="flex-row items-end justify-between gap-3 mt-3">
@@ -121,7 +120,7 @@ const OrdersScreen = () => {
                       <Money value={readyVnd} className="text-[34px] leading-[40px] text-foreground" />
                       <Text className="mt-1 text-xs text-muted-foreground font-jakarta">
                         {ready.length
-                          ? `Từ ${ready.length} đơn đã chốt hoặc người thuê hủy cọc`
+                          ? `Từ ${ready.length} đơn đã giải ngân hoặc đã hoàn khách`
                           : 'Chưa có đơn nào đủ điều kiện rút'}
                       </Text>
                     </View>
@@ -136,7 +135,6 @@ const OrdersScreen = () => {
                 </View>
               </Animated.View>
 
-              {/* 3 ô đếm: bấm để lọc nhanh */}
               <Animated.View entering={FadeInDown.delay(60).duration(400)}>
                 <View className="flex-row gap-2.5">
                   {(['WAITING', 'CLOSED', 'PAID_OUT'] as const).map(k => (
@@ -151,7 +149,6 @@ const OrdersScreen = () => {
                 </View>
               </Animated.View>
 
-              {/* Bộ lọc: cuộn tràn sát 2 mép màn hình (bù padding 20 của danh sách) */}
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
