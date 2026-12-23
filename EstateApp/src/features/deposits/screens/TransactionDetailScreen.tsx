@@ -9,7 +9,7 @@ import { COLORS } from '../../../shared/theme/colors';
 import { useAsync } from '../../../shared/hooks/useAsync';
 import { formatVndFull } from '../../../shared/utils/formatPrice';
 import { getErrorMessage } from '../../../shared/utils/getErrorMessage';
-import { newIdempotencyKey } from '../../../shared/utils/newIdempotencyKey';
+import { newIdempotencyKey } from '../../../shared/api/apiClient';
 import { ClientRoute } from '../../../navigation/types';
 import { depositsApi } from '../api/deposits.api';
 import Attribute from '../component/Attribute';

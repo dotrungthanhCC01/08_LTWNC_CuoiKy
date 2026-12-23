@@ -27,7 +27,7 @@ type RequestOptions = {
   query?: Query;
   // false = API công khai (đăng nhập, đăng ký...): không gắn token, không tự refresh khi 401
   auth?: boolean;
-  // Header riêng của từng API, vd: { 'Idempotency-Key': key } khi tạo đơn đặt cọc
+  // Header thêm, vd { 'Idempotency-Key': newIdempotencyKey() } cho route BE bắt buộc (tạo lệnh rút, đặt cọc)
   headers?: Record<string, string>;
 };
 
@@ -86,6 +86,10 @@ const sendOnce = async <T>(
     );
   }
 
+  // 204 No Content (vd DELETE /listings/:id): không có khung { data, meta } → trả data rỗng thay vì lỗi null
+  if (json === null) {
+    return { data: undefined as T, meta: {} as ApiSuccess<T>['meta'] };
+  }
   return json as ApiSuccess<T>;
 };
 
@@ -153,6 +157,29 @@ export const apiRequestPaginated = async <T>(
     totalPages: meta.totalPages ?? 1,
   };
 };
+
+// Lấy HẾT các trang của 1 danh sách (BE giới hạn pageSize ≤ 50) — dùng cho danh sách ngắn
+// mà màn hình cần đủ để tính tổng (đơn cọc, lệnh rút, giao dịch của 1 người)
+export const apiRequestAll = async <T>(
+  path: string,
+  options: RequestOptions = {},
+  maxPages = 20,
+): Promise<T[]> => {
+  const all: T[] = [];
+  for (let page = 1; page <= maxPages; page++) {
+    const res = await apiRequestPaginated<T>(path, {
+      ...options,
+      query: { ...options.query, page, pageSize: 50 },
+    });
+    all.push(...res.items);
+    if (page >= res.totalPages) break;
+  }
+  return all;
+};
+
+// Khoá chống gửi trùng cho route BE gắn @Idempotent (gửi lại cùng khoá → BE trả kết quả cũ, không tạo 2 lần)
+export const newIdempotencyKey = () =>
+  `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 
 // Ảnh BE lưu trên S3 có URL dạng http://localhost:9000/... — máy ảo không mở được "localhost"
 // → đổi sang địa chỉ máy tính nhìn từ thiết bị. Dùng: <Image source={{ uri: toDeviceUrl(url) }} />

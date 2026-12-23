@@ -19,7 +19,6 @@ import {
   House,
   Images,
   MapPin,
-  MessageCircle,
   Phone,
   Ruler,
   ShieldCheck,
@@ -30,6 +29,7 @@ import { useAsync } from '../../../shared/hooks/useAsync';
 import { COLORS } from '../../../shared/theme/colors';
 import { ClientNavProp, ClientRoute } from '../../../navigation/types';
 import FavoriteButton from '../../favorites/components/FavoriteButton';
+import ChatWithOwnerButton from '../../chat/components/ChatWithOwnerButton';
 import { listingsApi } from '../api/listings.api';
 import ListingImage from '../components/ListingImage';
 import TypeBadge from '../components/TypeBadge';
@@ -64,8 +64,8 @@ const Feature = ({ icon: Icon, label }: { icon: typeof Ruler; label: string }) =
   </View>
 );
 
-const call = (phone: string, sms = false) =>
-  Linking.openURL(`${sms ? 'sms' : 'tel'}:${phone}`).catch(() =>
+const call = (phone: string) =>
+  Linking.openURL(`tel:${phone}`).catch(() =>
     Alert.alert('Không mở được', `Số điện thoại: ${phone}`),
   );
 
@@ -275,22 +275,29 @@ const PropertyDetailScreen = () => {
                 <Text className="text-xs text-muted-foreground font-jakarta">
                   Chủ nhà · tham gia {new Date(owner.data.createdAt).getFullYear()}
                 </Text>
+                {/* Số điện thoại chủ trọ như trang web; bấm vào để gọi */}
+                {ownerPhone ? (
+                  <Pressable onPress={() => call(ownerPhone)} hitSlop={6} className="flex-row items-center gap-1 mt-1">
+                    <Phone size={12} color={COLORS.foreground} />
+                    <Text className="text-sm text-foreground font-jakarta-semibold">{ownerPhone}</Text>
+                  </Pressable>
+                ) : (
+                  <Text className="mt-1 text-xs text-muted-foreground font-jakarta">Chủ trọ chưa cập nhật SĐT</Text>
+                )}
               </View>
+              {/* Nhắn tin trong app (Thông – chat): mở hội thoại với chủ nhà, kèm thẻ tin này */}
+              <ChatWithOwnerButton
+                ownerId={listing.ownerId}
+                listingId={listing.id}
+                listingTitle={listing.title}
+              />
               {ownerPhone ? (
-                <>
-                  <Pressable
-                    onPress={() => call(ownerPhone, true)}
-                    className="items-center justify-center w-11 h-11 rounded-full bg-foreground"
-                  >
-                    <MessageCircle size={18} color={COLORS.background} />
-                  </Pressable>
-                  <Pressable
-                    onPress={() => call(ownerPhone)}
-                    className="items-center justify-center w-11 h-11 rounded-full bg-foreground"
-                  >
-                    <Phone size={18} color={COLORS.background} />
-                  </Pressable>
-                </>
+                <Pressable
+                  onPress={() => call(ownerPhone)}
+                  className="items-center justify-center w-11 h-11 rounded-full bg-foreground"
+                >
+                  <Phone size={18} color={COLORS.background} />
+                </Pressable>
               ) : null}
             </View>
           ) : null}

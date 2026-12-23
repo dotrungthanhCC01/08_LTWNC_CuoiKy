@@ -16,9 +16,8 @@ import { ErrorView, LoadingView } from '../../../shared/components/StateViews';
 import ListingImage from '../../listings/components/ListingImage';
 import { formatVndFull } from '../../../shared/utils/formatPrice';
 import { depositsApi } from '../api/deposits.api';
-import { ApiError } from '../../../shared/api/apiClient';
+import { ApiError, newIdempotencyKey } from '../../../shared/api/apiClient';
 import { getErrorMessage } from '../../../shared/utils/getErrorMessage';
-import { newIdempotencyKey } from '../../../shared/utils/newIdempotencyKey';
 
 const DepositConfirmationScreen = () => {
   const navigation = useNavigation<ClientNavProp>();
