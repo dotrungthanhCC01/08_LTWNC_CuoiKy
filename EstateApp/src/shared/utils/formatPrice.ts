@@ -10,3 +10,6 @@ export const formatPrice = (price: number) => {
   }
   return price.toLocaleString('vi-VN') + ' ₫';
 };
+
+// Số tiền đầy đủ, không làm tròn: "350.000 đ". Dùng ở chỗ người dùng phải chuyển đúng số (đặt cọc, thanh toán)
+export const formatVndFull = (vnd: number) => `${vnd.toLocaleString('vi-VN')} đ`;

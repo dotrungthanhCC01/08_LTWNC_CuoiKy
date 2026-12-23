@@ -27,6 +27,8 @@ type RequestOptions = {
   query?: Query;
   // false = API công khai (đăng nhập, đăng ký...): không gắn token, không tự refresh khi 401
   auth?: boolean;
+  // Header riêng của từng API, vd: { 'Idempotency-Key': key } khi tạo đơn đặt cọc
+  headers?: Record<string, string>;
 };
 
 const buildUrl = (path: string, query?: Query) => {
@@ -44,7 +46,7 @@ const buildUrl = (path: string, query?: Query) => {
 // Gọi fetch 1 lần, trả về nguyên khung { data, meta } hoặc ném ApiError
 const sendOnce = async <T>(
   path: string,
-  { method = 'GET', body, query, auth = true }: RequestOptions,
+  { method = 'GET', body, query, auth = true, headers }: RequestOptions,
 ): Promise<ApiSuccess<T>> => {
   // Đọc token thẳng từ store (ngoài component nên dùng getState thay cho hook)
   const accessToken = auth
@@ -59,6 +61,7 @@ const sendOnce = async <T>(
         Accept: 'application/json',
         ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        ...headers,
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
