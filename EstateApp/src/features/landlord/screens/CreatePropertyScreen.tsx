@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -24,6 +23,7 @@ import { useAuthStore } from '../../auth/store/useAuthStore';
 import { myListingsApi, uploadImages } from '../api/myListings.api';
 import { LocalImage } from '../components/ImageGrid';
 import ListingForm from '../components/ListingForm';
+import ResultModal from '../../../shared/components/ResultModal';
 import { useMyListingStore } from '../store/useMyListingStore';
 import {
   emptyForm,
@@ -31,9 +31,8 @@ import {
   toInput,
   validateForm,
 } from '../utils/listingForm';
+import { appAlert } from '../../../shared/components/AppDialog';
 
-// Đăng tin (nút "+" giữa thanh tab): POST /listings → tải từng ảnh (upload-url → PUT S3 → xác nhận).
-// Tin mới ở trạng thái Chờ duyệt, chưa hiện ở tìm kiếm cho tới khi admin duyệt.
 const CreatePropertyScreen = () => {
   const navigation = useNavigation<LandlordNavProp>();
   const insets = useSafeAreaInsets();
@@ -43,10 +42,10 @@ const CreatePropertyScreen = () => {
   const [locals, setLocals] = useState<LocalImage[]>([]);
   const [errors, setErrors] = useState<ReturnType<typeof validateForm>>({});
   const [step, setStep] = useState<string | null>(null);
+  const [done, setDone] = useState<{ id: string; failed: number } | null>(null);
 
   const change = (patch: Partial<ListingFormState>) => {
     setForm(f => ({ ...f, ...patch }));
-    // Sửa ô nào thì bỏ lỗi của ô đó
     setErrors(e => {
       const next = { ...e };
       Object.keys(patch).forEach(k => delete next[k as keyof typeof next]);
@@ -59,26 +58,20 @@ const CreatePropertyScreen = () => {
     const e = validateForm(form, locals.length, true);
     setErrors(e);
     if (Object.keys(e).length) {
-      Alert.alert('Chưa đủ thông tin', Object.values(e)[0]);
+      appAlert('Chưa đủ thông tin', Object.values(e)[0]);
       return;
     }
     try {
       setStep('Đang tạo tin…');
       const created = await myListingsApi.create(toInput(form));
       upsert(created);
-      const failed = await uploadImages(created.id, locals, done =>
-        setStep(`Đang tải ảnh ${done}/${locals.length}…`),
+      const failed = await uploadImages(created.id, locals, n =>
+        setStep(`Đang tải ảnh ${n}/${locals.length}…`),
       );
-      await load(); // lấy lại tin kèm ảnh vừa tải
-      Alert.alert(
-        'Đã gửi tin',
-        failed
-          ? `Tin đang chờ admin duyệt. ${failed} ảnh chưa tải lên được, bạn thêm lại ở màn Sửa tin.`
-          : 'Tin đang chờ admin duyệt. Duyệt xong tin sẽ hiện cho người thuê.',
-      );
-      navigation.replace('PropertyManagementDetail', { id: created.id });
+      await load();
+      setDone({ id: created.id, failed });
     } catch (err) {
-      Alert.alert('Chưa đăng được tin', getErrorMessage(err));
+      appAlert('Chưa đăng được tin', getErrorMessage(err));
     } finally {
       setStep(null);
     }
@@ -99,7 +92,6 @@ const CreatePropertyScreen = () => {
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.content}
         >
-          {/* BE bắt buộc hồ sơ có SĐT trước khi đăng tin (để người thuê liên hệ) → báo trước, khỏi điền xong mới lỗi */}
           {!phone ? (
             <Pressable
               onPress={() => navigation.navigate('EditProfile')}
@@ -136,6 +128,21 @@ const CreatePropertyScreen = () => {
           <PrimaryButton title="Đăng tin" loading={!!step} onPress={submit} />
         </View>
       </KeyboardAvoidingView>
+
+      <ResultModal
+        visible={!!done}
+        tone={done?.failed ? 'warning' : 'success'}
+        title="Đã gửi tin"
+        message={
+          done?.failed
+            ? `Tin đang chờ admin duyệt. ${done.failed} ảnh chưa tải lên được, bạn thêm lại ở màn Sửa tin.`
+            : 'Tin đang chờ admin duyệt. Duyệt xong tin sẽ hiện cho người thuê.'
+        }
+        primaryLabel="Về quản lý tin đăng"
+        onPrimary={() => navigation.navigate('LandlordTabs', { screen: 'PropertiesTab' })}
+        secondaryLabel="Xem chi tiết tin"
+        onSecondary={() => done && navigation.replace('PropertyManagementDetail', { id: done.id })}
+      />
     </SafeAreaView>
   );
 };

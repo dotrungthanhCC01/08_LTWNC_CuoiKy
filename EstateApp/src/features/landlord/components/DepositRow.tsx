@@ -7,9 +7,8 @@ import StatusBadge from '../../../shared/components/StatusBadge';
 import { COLORS } from '../../../shared/theme/colors';
 import { useLandlordDepositStore } from '../store/useLandlordDepositStore';
 import { Deposit, DepositWithdrawal } from '../types/landlord.types';
-import { dayMonth, STATUS_META, statusHint } from '../utils/depositLabels';
+import { dayMonth, statusHint, statusMetaOf } from '../utils/depositLabels';
 
-// Ảnh bìa nhỏ của tin (lỗi / chưa có ảnh → khung xám icon toà nhà, giống ListingImage)
 export const ListingThumb = ({
   listingId,
   size = 60,
@@ -50,7 +49,6 @@ export const ListingThumb = ({
   );
 };
 
-// Viên trạng thái + dòng phụ ("còn 2 ngày", "có thể rút"...)
 export const DepositStatus = ({
   deposit,
   withdrawals,
@@ -58,7 +56,7 @@ export const DepositStatus = ({
   deposit: Deposit;
   withdrawals: DepositWithdrawal[];
 }) => {
-  const meta = STATUS_META[deposit.status];
+  const meta = statusMetaOf(deposit, withdrawals);
   const hint = statusHint(deposit, withdrawals);
   return (
     <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
@@ -79,7 +77,6 @@ interface DepositRowProps {
   divider?: boolean;
 }
 
-// 1 dòng đơn cọc: ảnh tin | tên tin, người thuê · ngày, trạng thái | số tiền
 const DepositRow = ({
   deposit,
   withdrawals,
@@ -100,12 +97,18 @@ const DepositRow = ({
       <ListingThumb listingId={deposit.listingId} />
       <View className="flex-1 gap-1.5">
         <View>
-          <Text
-            numberOfLines={1}
-            className="text-[15px] text-foreground font-jakarta-semibold"
-          >
-            {deposit.listingTitle}
-          </Text>
+          <View className="flex-row items-center gap-3">
+            <Text
+              numberOfLines={1}
+              className="flex-1 text-[15px] text-foreground font-jakarta-semibold"
+            >
+              {deposit.listingTitle}
+            </Text>
+            <Money
+              value={deposit.amountVnd}
+              className="text-[15px] text-foreground"
+            />
+          </View>
           <Text
             numberOfLines={1}
             className="mt-0.5 text-xs text-muted-foreground font-jakarta"
@@ -116,10 +119,6 @@ const DepositRow = ({
         </View>
         <DepositStatus deposit={deposit} withdrawals={withdrawals} />
       </View>
-      <Money
-        value={deposit.amountVnd}
-        className="text-[15px] text-foreground"
-      />
     </Pressable>
   );
 };

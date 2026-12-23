@@ -8,18 +8,16 @@ import {
   Withdrawal,
 } from '../types/wallet.types';
 
-// Dữ liệu chung cho Ví / Rút tiền / Lệnh rút: đơn cọc + lệnh rút + tài khoản nhận.
-// Tạo lệnh rút / bấm "Đã nhận tiền" ở 1 màn thì các màn kia đúng ngay.
 interface WalletState {
   deposits: WalletDeposit[];
   withdrawals: Withdrawal[];
-  // undefined = chưa tải, null = chưa khai tài khoản
   bank: BankAccount | null | undefined;
   loaded: boolean;
   loading: boolean;
   error: string | null;
 
   load: () => Promise<void>;
+  loadBank: () => Promise<void>;
   createWithdrawal: (depositId: string) => Promise<Withdrawal>;
   confirmReceived: (id: string) => Promise<void>;
   saveBank: (input: BankAccountInput) => Promise<void>;
@@ -51,6 +49,14 @@ export const useWalletStore = create<WalletState>((set, get) => ({
       set({ error: getErrorMessage(e) });
     } finally {
       set({ loading: false });
+    }
+  },
+
+  loadBank: async () => {
+    try {
+      set({ bank: await walletApi.bankAccount() });
+    } catch (e) {
+      set({ error: getErrorMessage(e) });
     }
   },
 

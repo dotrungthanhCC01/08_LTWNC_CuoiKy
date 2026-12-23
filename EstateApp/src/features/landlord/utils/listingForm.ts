@@ -23,7 +23,6 @@ import {
   PropertyType,
 } from '../types/landlord.types';
 
-// Nhãn tiếng Việt cho mã của BE (cùng bảng với listings/utils/listingLabels.ts và web)
 export const LISTING_TYPE_LABEL: Record<ListingType, string> = {
   RENT: 'Cho thuê',
   SALE: 'Cần bán',
@@ -48,7 +47,6 @@ export const AMENITIES: { code: Amenity; label: string; icon: LucideIcon }[] = [
   { code: 'PET_ALLOWED', label: 'Nuôi thú cưng', icon: PawPrint },
 ];
 
-// Trạng thái tin + trạng thái duyệt (tone theo bộ màu chung)
 export const LISTING_STATUS_META: Record<
   ListingStatus,
   { label: string; tone: Tone }
@@ -68,13 +66,11 @@ export const APPROVAL_META: Record<
   REJECTED: { label: 'Bị từ chối', tone: 'danger' },
 };
 
-// Giống BE (listing-deposit.rules.ts): cọc = 10% giá thuê, làm tròn tới 1.000 đ; giá thuê tối thiểu 500.000 đ
 export const MIN_RENT_PRICE_VND = 500_000;
 export const depositOf = (priceVnd: number) =>
   Math.round(priceVnd / 10_000) * 1_000;
 export const MAX_IMAGES = 10;
 
-// Sửa các trường này ở tin ĐÃ DUYỆT → tin về Chờ duyệt (listing-edit.rules.ts). Thêm ảnh cũng vậy.
 export const REVIEW_FIELDS = [
   'title',
   'description',
@@ -86,7 +82,6 @@ export const REVIEW_FIELDS = [
   'lng',
 ];
 
-// ── Form: giữ số dưới dạng chuỗi để gõ thoải mái, đổi sang số khi gửi ──
 export type ListingFormState = {
   listingType: ListingType;
   title: string;
@@ -142,13 +137,11 @@ const digits = (s: string) => Number(s.replace(/\D/g, ''));
 const decimal = (s: string) => Number(s.replace(',', '.'));
 const optionalInt = (s: string) => (s.trim() === '' ? null : digits(s));
 
-// Hiện số tiền đang gõ: "3500000" → "3.500.000"
 export const groupDigits = (s: string) => {
   const n = s.replace(/\D/g, '');
   return n ? Number(n).toLocaleString('vi-VN') : '';
 };
 
-// Kiểm tra giống DTO của BE → báo lỗi ngay ở ô nhập, khỏi chờ 400
 export const validateForm = (
   f: ListingFormState,
   imageCount: number,
@@ -193,7 +186,6 @@ export const toInput = (f: ListingFormState): ListingInput => ({
   lng: Number(f.lng!.toFixed(6)),
 });
 
-// Chỉ gửi trường đổi (giống web). BE bắt cặp: đổi tỉnh/quận gửi cả hai, đổi toạ độ gửi cả lat + lng
 export const diffForUpdate = (l: MyListing, f: ListingFormState) => {
   const next = toInput(f);
   const patch: Partial<Omit<ListingInput, 'listingType'>> = {};
@@ -223,7 +215,6 @@ export const diffForUpdate = (l: MyListing, f: ListingFormState) => {
   return patch;
 };
 
-// Lưu bản sửa này có làm tin đã duyệt quay về Chờ duyệt không
 export const willResubmit = (
   l: MyListing,
   patch: object,

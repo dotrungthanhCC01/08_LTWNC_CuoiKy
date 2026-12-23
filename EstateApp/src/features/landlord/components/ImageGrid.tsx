@@ -1,14 +1,13 @@
 import React from 'react';
-import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ImagePlus, X } from 'lucide-react-native';
 import { toDeviceUrl } from '../../../shared/api/apiClient';
 import { COLORS } from '../../../shared/theme/colors';
+import { appAlert } from '../../../shared/components/AppDialog';
 
-// Ảnh chọn từ máy, chưa tải lên
 export type LocalImage = { uri: string; type: string };
 
 interface ImageGridProps {
-  // Ảnh đã có trên BE (link xem)
   existing: string[];
   locals: LocalImage[];
   max: number;
@@ -16,11 +15,8 @@ interface ImageGridProps {
   onRemoveLocal: (index: number) => void;
 }
 
-// BE nhận JPEG / PNG / WebP (LISTING_IMAGE_TYPES)
 const ALLOWED = ['image/jpeg', 'image/png', 'image/webp'];
 
-// Lưới ảnh 4 cột: ảnh cũ + ảnh mới chọn (có nút bỏ) + ô "Thêm ảnh" mở thư viện ảnh của máy.
-// BE chưa có API xóa ảnh → ảnh đã tải lên chỉ xem, không bỏ được ở đây (giống web).
 const ImageGrid = ({
   existing,
   locals,
@@ -31,7 +27,6 @@ const ImageGrid = ({
   const room = max - existing.length - locals.length;
 
   const pick = async () => {
-    // Nạp lười: module native, Jest không có
     const { launchImageLibrary } =
       require('react-native-image-picker') as typeof import('react-native-image-picker');
     const res = await launchImageLibrary({
@@ -43,7 +38,7 @@ const ImageGrid = ({
     });
     if (res.didCancel) return;
     if (res.errorCode) {
-      Alert.alert(
+      appAlert(
         'Không mở được thư viện ảnh',
         res.errorMessage ?? res.errorCode,
       );
@@ -54,7 +49,7 @@ const ImageGrid = ({
       .map(a => ({ uri: a.uri!, type: a.type ?? 'image/jpeg' }));
     const ok = picked.filter(a => ALLOWED.includes(a.type));
     if (ok.length < picked.length)
-      Alert.alert('Bỏ qua vài ảnh', 'Chỉ nhận ảnh JPEG, PNG hoặc WebP.');
+      appAlert('Bỏ qua vài ảnh', 'Chỉ nhận ảnh JPEG, PNG hoặc WebP.');
     onAdd(ok.slice(0, room));
   };
 
@@ -109,7 +104,6 @@ const ImageGrid = ({
 
 const styles = StyleSheet.create({
   grid: { gap: 8 },
-  // 4 ô / hàng: (100% - 3 khe 8px) / 4
   cell: { width: '23%', aspectRatio: 1 },
 });
 

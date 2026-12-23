@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -24,6 +23,7 @@ import { LandlordNavProp, LandlordRoute } from '../../../navigation/types';
 import { myListingsApi, uploadImages } from '../api/myListings.api';
 import { LocalImage } from '../components/ImageGrid';
 import ListingForm from '../components/ListingForm';
+import ResultModal from '../../../shared/components/ResultModal';
 import { useMyListingStore } from '../store/useMyListingStore';
 import {
   APPROVAL_META,
@@ -33,9 +33,8 @@ import {
   validateForm,
   willResubmit,
 } from '../utils/listingForm';
+import { appAlert } from '../../../shared/components/AppDialog';
 
-// Sửa tin: PATCH /listings/:id chỉ gửi trường đổi + tải ảnh mới; ẩn / hiện tin (app không có xóa tin).
-// Tin đã duyệt mà sửa tiêu đề, mô tả, loại, địa chỉ, vị trí hoặc thêm ảnh → về Chờ duyệt (hỏi trước khi lưu).
 const EditPropertyScreen = () => {
   const navigation = useNavigation<LandlordNavProp>();
   const { id } = useRoute<LandlordRoute<'EditProperty'>>().params;
@@ -51,7 +50,6 @@ const EditPropertyScreen = () => {
   useEffect(() => {
     if (!loaded) load();
   }, [loaded, load]);
-  // Điền form 1 lần khi có tin (không ghi đè lúc người dùng đang sửa)
   useEffect(() => {
     if (listing && !form) setForm(formOf(listing));
   }, [listing, form]);
@@ -61,6 +59,7 @@ const EditPropertyScreen = () => {
     [listing, form],
   );
   const dirty = Object.keys(patch).length > 0 || locals.length > 0;
+  const [saved, setSaved] = useState<{ failed: number; resubmitted: boolean } | null>(null);
 
   if (!listing || !form) {
     return (
@@ -96,7 +95,7 @@ const EditPropertyScreen = () => {
     const e = validateForm(form, listing.images.length + locals.length, false);
     setErrors(e);
     if (Object.keys(e).length) {
-      Alert.alert('Chưa hợp lệ', Object.values(e)[0]);
+      appAlert('Chưa hợp lệ', Object.values(e)[0]);
       return;
     }
     setStep('Đang lưu…');
@@ -104,21 +103,15 @@ const EditPropertyScreen = () => {
       if (Object.keys(patch).length)
         upsert(await myListingsApi.update(id, patch));
       const failed = locals.length
-        ? await uploadImages(id, locals, done =>
-            setStep(`Đang tải ảnh ${done}/${locals.length}…`),
+        ? await uploadImages(id, locals, n =>
+            setStep(`Đang tải ảnh ${n}/${locals.length}…`),
           )
         : 0;
       if (locals.length) await load();
       setLocals([]);
-      Alert.alert(
-        'Đã lưu',
-        failed
-          ? `${failed} ảnh chưa tải lên được, thử thêm lại.`
-          : 'Tin đã được cập nhật.',
-      );
-      navigation.goBack();
+      setSaved({ failed, resubmitted: listing.approvalStatus === 'REJECTED' });
     } catch (err) {
-      Alert.alert('Chưa lưu được', getErrorMessage(err));
+      appAlert('Chưa lưu được', getErrorMessage(err));
     } finally {
       setStep(null);
     }
@@ -129,7 +122,7 @@ const EditPropertyScreen = () => {
       willResubmit(listing, patch, locals.length > 0) &&
       listing.approvalStatus === 'APPROVED'
     ) {
-      Alert.alert(
+      appAlert(
         'Tin sẽ về Chờ duyệt',
         'Bạn sửa nội dung hiển thị (tiêu đề, mô tả, địa chỉ, vị trí hoặc ảnh). Tin tạm ẩn khỏi tìm kiếm cho tới khi admin duyệt lại.',
         [
@@ -146,7 +139,7 @@ const EditPropertyScreen = () => {
     try {
       upsert(await (hide ? myListingsApi.hide(id) : myListingsApi.unhide(id)));
     } catch (err) {
-      Alert.alert(
+      appAlert(
         hide ? 'Chưa ẩn được tin' : 'Chưa hiện lại được tin',
         getErrorMessage(err),
       );
@@ -197,7 +190,6 @@ const EditPropertyScreen = () => {
             onLocalsChange={setLocals}
           />
 
-          {/* Ẩn / hiện tin (app không có xóa tin) */}
           <View
             className="px-5 py-1 mt-3 bg-card rounded-[28px]"
             style={styles.card}
@@ -233,14 +225,41 @@ const EditPropertyScreen = () => {
               {step}
             </Text>
           ) : null}
+          {listing.approvalStatus === 'REJECTED' && !dirty && !step ? (
+            <Text className="text-xs text-center text-muted-foreground font-jakarta">
+              Sửa ít nhất 1 mục theo lý do từ chối để gửi duyệt lại
+            </Text>
+          ) : null}
           <PrimaryButton
-            title="Lưu thay đổi"
+            title={
+              listing.approvalStatus === 'REJECTED'
+                ? 'Gửi duyệt lại'
+                : 'Lưu thay đổi'
+            }
             disabled={!dirty}
             loading={!!step}
             onPress={confirmSave}
           />
         </View>
       </KeyboardAvoidingView>
+
+      <ResultModal
+        visible={!!saved}
+        tone={saved?.failed ? 'warning' : 'success'}
+        title={saved?.resubmitted ? 'Đã gửi duyệt lại' : 'Đã lưu'}
+        message={
+          saved?.failed
+            ? `${saved.failed} ảnh chưa tải lên được, bạn thử thêm lại.`
+            : saved?.resubmitted
+            ? 'Tin đang chờ admin duyệt lại. Duyệt xong tin sẽ hiện cho người thuê.'
+            : 'Tin đã được cập nhật.'
+        }
+        primaryLabel="Xong"
+        onPrimary={() => {
+          setSaved(null);
+          navigation.goBack();
+        }}
+      />
     </SafeAreaView>
   );
 };

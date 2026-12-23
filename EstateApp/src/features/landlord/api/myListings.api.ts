@@ -1,4 +1,4 @@
-import { apiRequest, apiRequestAll } from '../../../shared/api/apiClient';
+import { ApiError, apiRequest, apiRequestAll } from '../../../shared/api/apiClient';
 import {
   City,
   District,
@@ -6,15 +6,12 @@ import {
   MyListing,
 } from '../types/landlord.types';
 
-// API quản lý tin đăng của chủ trọ — service listing (/api/v1/listings), cần đăng nhập role LANDLORD.
-// Chi tiết tin của mình lấy từ /listings/mine: GET /listings/:id chỉ trả tin ĐÃ DUYỆT (công khai).
 export const myListingsApi = {
   mine: () => apiRequestAll<MyListing>('/listings/mine'),
 
   create: (input: ListingInput) =>
     apiRequest<MyListing>('/listings', { method: 'POST', body: input }),
 
-  // Gửi một phần: chỉ trường đổi. BE bắt đi theo cặp: cityId + districtId, lat + lng
   update: (id: string, patch: Partial<Omit<ListingInput, 'listingType'>>) =>
     apiRequest<MyListing>(`/listings/${id}`, { method: 'PATCH', body: patch }),
 
@@ -22,9 +19,7 @@ export const myListingsApi = {
     apiRequest<MyListing>(`/listings/${id}/hide`, { method: 'POST' }),
   unhide: (id: string) =>
     apiRequest<MyListing>(`/listings/${id}/unhide`, { method: 'POST' }),
-  // App không có xóa tin (chỉ ẩn / hiện), BE vẫn có DELETE /listings/:id cho web
 
-  // Ảnh: xin link PUT ký sẵn → PUT thẳng file lên S3 → báo BE xác nhận key
   uploadUrl: (id: string, contentType: string) =>
     apiRequest<{ uploadUrl: string; key: string; expiresInSeconds: number }>(
       `/listings/${id}/images/upload-url`,
@@ -48,23 +43,29 @@ export const myListingsApi = {
     }),
 };
 
-// PUT file ảnh lên link ký sẵn. KHÔNG đổi host của link (chữ ký S3 gắn với host) — chạy máy ảo với S3 local
-// thì cần `adb reverse tcp:9000 tcp:9000` để "localhost:9000" trong máy ảo trỏ về máy tính.
 export const putImage = async (
   uploadUrl: string,
   fileUri: string,
   contentType: string,
 ) => {
-  const blob = await (await fetch(fileUri)).blob();
-  const res = await fetch(uploadUrl, {
-    method: 'PUT',
-    headers: { 'Content-Type': contentType },
-    body: blob,
-  });
-  if (!res.ok) throw new Error(`Tải ảnh lên thất bại (HTTP ${res.status})`);
+  const fail = (detail: unknown) => {
+    if (__DEV__) console.warn('[upload]', detail);
+    return new ApiError('Tải ảnh lên thất bại, vui lòng thử lại.', 0, 'UPLOAD_FAILED');
+  };
+  let res: Response;
+  try {
+    const blob = await (await fetch(fileUri)).blob();
+    res = await fetch(uploadUrl, {
+      method: 'PUT',
+      headers: { 'Content-Type': contentType },
+      body: blob,
+    });
+  } catch (e) {
+    throw fail(e);
+  }
+  if (!res.ok) throw fail(`HTTP ${res.status}`);
 };
 
-// Tải lần lượt từng ảnh (giữ đúng thứ tự). Ảnh lỗi không chặn ảnh sau → trả số ảnh lỗi để báo người dùng
 export const uploadImages = async (
   listingId: string,
   images: { uri: string; type: string }[],

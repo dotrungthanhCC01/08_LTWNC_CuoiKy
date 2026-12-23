@@ -8,22 +8,18 @@ import {
   PublicUser,
 } from '../types/landlord.types';
 
-// Đơn cọc của chủ trọ + lệnh rút (để biết đơn đã rút chưa) + tên người thuê / ảnh tin đã tải.
-// Màn Đơn cọc và Chi tiết đơn dùng chung → bấm xác nhận ở chi tiết, quay lại danh sách đã đúng ngay.
 interface LandlordDepositState {
   deposits: Deposit[];
   withdrawals: DepositWithdrawal[];
   loaded: boolean;
   loading: boolean;
   error: string | null;
-  // null = đang tải hoặc lỗi
   tenants: Record<string, PublicUser | null>;
   listings: Record<string, ListingBrief | null>;
 
   load: () => Promise<void>;
   loadTenant: (id: string) => void;
   loadListing: (id: string) => void;
-  // Thay 1 đơn sau khi BE trả đơn mới (xác nhận đơn, xác nhận trả phòng)
   replace: (d: Deposit) => void;
   reset: () => void;
 }
@@ -62,7 +58,7 @@ export const useLandlordDepositStore = create<LandlordDepositState>((set, get) =
     landlordApi
       .publicUser(id)
       .then(u => set(s => ({ tenants: { ...s.tenants, [id]: u } })))
-      .catch(() => undefined); // không lấy được tên: thẻ hiện "Người thuê"
+      .catch(() => undefined);
   },
 
   loadListing: id => {
@@ -71,7 +67,7 @@ export const useLandlordDepositStore = create<LandlordDepositState>((set, get) =
     landlordApi
       .listing(id)
       .then(l => set(s => ({ listings: { ...s.listings, [id]: l } })))
-      .catch(() => undefined); // tin đã gỡ: thẻ hiện ảnh trống
+      .catch(() => undefined);
   },
 
   replace: d =>

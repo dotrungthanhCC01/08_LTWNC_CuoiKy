@@ -24,11 +24,9 @@ interface OptionSheetProps {
   onSelect: (o: Option) => void;
 }
 
-// Bỏ dấu để tìm "ha noi" ra "Hà Nội"
 const plain = (s: string) =>
   s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').toLowerCase();
 
-// Hộp chọn 1 mục từ dưới lên, có ô tìm (tỉnh / thành, quận / huyện)
 const OptionSheet = ({
   visible,
   title,

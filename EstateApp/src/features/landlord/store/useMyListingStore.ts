@@ -3,8 +3,6 @@ import { getErrorMessage } from '../../../shared/utils/getErrorMessage';
 import { myListingsApi } from '../api/myListings.api';
 import { MyListing } from '../types/landlord.types';
 
-// Tin đăng của tôi (GET /listings/mine). Màn Chi tiết / Sửa / Đăng tin dùng chung:
-// sửa, ẩn, đăng mới ở 1 màn thì màn kia đúng ngay, không phải tải lại.
 interface MyListingState {
   listings: MyListing[];
   loaded: boolean;
@@ -12,7 +10,6 @@ interface MyListingState {
   error: string | null;
 
   load: () => Promise<void>;
-  // Thêm mới hoặc thay tin vừa được BE trả về
   upsert: (l: MyListing) => void;
   reset: () => void;
 }

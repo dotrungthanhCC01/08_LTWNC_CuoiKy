@@ -1,11 +1,5 @@
 import { COLORS } from '../../../shared/theme/colors';
 
-// Bản đồ chọn vị trí tin (WebView): Leaflet + nền ArcGIS giống bản đồ của Thành (listings/components/mapHtml.ts)
-// và form đăng tin của web. Khoanh vùng quận / tỉnh đã chọn (viền đỏ, ngoài vùng làm mờ, viền tỉnh nét đứt)
-// rồi bấm lên bản đồ để đặt ghim.
-// App → bản đồ:  window.setRegion(regionRings, cityRings)  (vòng [lat, lng], thu phóng vừa khít vùng)
-//                window.setPin(lat, lng)                  (ghim; ra ngoài khung đang xem thì đưa bản đồ tới)
-// Bản đồ → app:  postMessage({ type: 'pick', lat, lng }), { type: 'ready' }
 export const PICKER_MAP_HTML = `<!DOCTYPE html>
 <html>
 <head>
@@ -34,7 +28,6 @@ export const PICKER_MAP_HTML = `<!DOCTYPE html>
   }
   var WORLD = [[-85, -180], [-85, 180], [85, 180], [85, -180]];
   var regionLayer = L.layerGroup().addTo(map);
-  // Khung bản đồ chưa dàn trang xong (0×0) thì thu phóng ra tọa độ NaN → đợi có kích thước rồi mới làm
   function whenSized(fn) {
     map.invalidateSize();
     var s = map.getSize();
@@ -44,8 +37,6 @@ export const PICKER_MAP_HTML = `<!DOCTYPE html>
     whenSized(function () { drawRegion(region, city); });
   };
   function drawRegion(region, city) {
-    // Không dùng hiệu ứng thu phóng: đang chạy hiệu ứng thì getBounds() vẫn là khung cũ,
-    // setPin ngay sau đó sẽ tưởng ghim nằm ngoài và phóng sát vào ghim (mất viền quận)
     regionLayer.clearLayers();
     if (!region || !region.length) return;
     L.polygon([WORLD].concat(region), { stroke: false, fillColor: '#18181b', fillOpacity: 0.18, interactive: false }).addTo(regionLayer);

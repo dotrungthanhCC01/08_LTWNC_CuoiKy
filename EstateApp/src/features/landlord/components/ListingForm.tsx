@@ -8,7 +8,7 @@ import {
   View,
 } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
-import { ChevronDown, MapPin } from 'lucide-react-native';
+import { ChevronDown, Maximize2, MapPin } from 'lucide-react-native';
 import Money from '../../../shared/components/Money';
 import { useAsync } from '../../../shared/hooks/useAsync';
 import { COLORS } from '../../../shared/theme/colors';
@@ -25,6 +25,7 @@ import {
 } from '../utils/listingForm';
 import ImageGrid, { LocalImage } from './ImageGrid';
 import LocationPickerModal from './LocationPickerModal';
+import PickerMap from './PickerMap';
 import { regionCenter } from '../../../shared/geo/adminBoundaries';
 import OptionSheet from './OptionSheet';
 
@@ -34,7 +35,6 @@ interface ListingFormProps {
   form: ListingFormState;
   onChange: (patch: Partial<ListingFormState>) => void;
   errors: Errors;
-  // Có = đang sửa tin này: khóa loại tin, hiện nhãn "Duyệt lại", giá cọc cũ
   listing?: MyListing;
   locals: LocalImage[];
   onLocalsChange: (imgs: LocalImage[]) => void;
@@ -59,7 +59,6 @@ const Section = ({
   </Animated.View>
 );
 
-// Nhãn ô + chữ vàng "Duyệt lại" nếu sửa ô này đưa tin đã duyệt về Chờ duyệt
 const Label = ({
   text,
   review,
@@ -95,7 +94,6 @@ const Input = ({ error, ...p }: TextInputProps & { error?: string }) => (
   />
 );
 
-// Ô bấm mở hộp chọn (tỉnh / quận)
 const SelectBox = ({
   value,
   placeholder,
@@ -149,7 +147,6 @@ const Chip = ({
   </Pressable>
 );
 
-// Form tin đăng dùng chung cho Đăng tin và Sửa tin (trường giống bản thiết kế + DTO của BE)
 const ListingForm = ({
   form,
   onChange,
@@ -168,7 +165,6 @@ const ListingForm = ({
   );
 
   const isEdit = !!listing;
-  // Nhãn "Duyệt lại" chỉ có ý nghĩa khi tin đang Đã duyệt
   const review = (field: string) =>
     isEdit &&
     listing.approvalStatus === 'APPROVED' &&
@@ -192,7 +188,6 @@ const ListingForm = ({
 
   return (
     <View className="gap-3">
-      {/* Loại tin: chỉ chọn lúc đăng (BE không cho đổi sau khi tạo) */}
       <Section title="Loại tin">
         {!isEdit ? (
           <View className="flex-row p-1 rounded-full bg-background">
@@ -384,20 +379,32 @@ const ListingForm = ({
             error={errors.address}
           />
         </View>
-        <Pressable
-          onPress={() => setMapOpen(true)}
-          className={`flex-row items-center gap-3 p-4 rounded-2xl bg-background active:opacity-80 ${
+        <View
+          className={`overflow-hidden rounded-2xl bg-secondary ${
             errors.lat ? 'border border-destructive' : ''
           }`}
+          style={styles.map}
         >
-          <View className="items-center justify-center w-10 h-10 rounded-full bg-card">
+          <PickerMap
+            cityName={cityName}
+            districtName={districtName}
+            pin={
+              form.lat != null && form.lng != null
+                ? { lat: form.lat, lng: form.lng }
+                : null
+            }
+            onPick={p => onChange({ lat: p.lat, lng: p.lng })}
+          />
+        </View>
+        <View className="flex-row items-center gap-3">
+          <View className="items-center justify-center w-10 h-10 rounded-full bg-background">
             <MapPin size={18} color={COLORS.foreground} />
           </View>
           <View className="flex-1">
             <Text className="text-sm text-foreground font-jakarta-semibold">
               {form.lat != null
                 ? 'Đã ghim trên bản đồ'
-                : 'Ghim vị trí trên bản đồ'}
+                : 'Bấm lên bản đồ để ghim vị trí'}
             </Text>
             <Text
               className={`text-xs font-jakarta ${
@@ -414,7 +421,17 @@ const ListingForm = ({
               Duyệt lại
             </Text>
           ) : null}
-        </Pressable>
+          <Pressable
+            onPress={() => setMapOpen(true)}
+            hitSlop={6}
+            className="flex-row items-center gap-1.5 px-3 py-2 rounded-full bg-background active:opacity-70"
+          >
+            <Maximize2 size={14} color={COLORS.foreground} />
+            <Text className="text-xs text-foreground font-jakarta-semibold">
+              Mở rộng
+            </Text>
+          </Pressable>
+        </View>
       </Section>
 
       <Section delay={240}>
@@ -447,7 +464,6 @@ const ListingForm = ({
         onClose={() => setSheet(null)}
         onSelect={c =>
           c.id !== form.cityId &&
-          // Như web: đổi tỉnh → ghim về giữa tỉnh, chọn quận xong thì về giữa quận
           onChange({
             cityId: c.id,
             districtId: '',
@@ -490,6 +506,7 @@ const ListingForm = ({
 const styles = StyleSheet.create({
   card: { boxShadow: '0px 6px 20px rgba(18, 18, 18, 0.06)' },
   textarea: { minHeight: 110 },
+  map: { height: 260 },
 });
 
 export default ListingForm;
