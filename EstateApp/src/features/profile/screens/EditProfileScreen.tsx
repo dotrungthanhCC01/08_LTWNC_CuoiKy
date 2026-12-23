@@ -1,29 +1,27 @@
 import React, { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { Mail, Phone, UserRound } from 'lucide-react-native';
 import { COLORS } from '../../../shared/theme/colors';
 import ScreenHeader from '../../../shared/components/ScreenHeader';
 import PrimaryButton from '../../../shared/components/PrimaryButton';
-import { getErrorMessage } from '../../../shared/utils/getErrorMessage';
+import { formErrorOf } from '../../../shared/utils/getErrorMessage';
 import FormAlert from '../../auth/components/FormAlert';
 import { useAuthStore } from '../../auth/store/useAuthStore';
 import { PHONE_RE, validateFullName } from '../../auth/utils/validation';
 import InfoRow from '../components/InfoRow';
 import { profileApi } from '../api/profile.api';
 import Card from '../../../shared/components/Card';
+import { appAlert } from '../../../shared/components/AppDialog';
 
 type Errors = { fullName?: string; phone?: string };
 
-// Sửa hồ sơ: PATCH /users/me (họ tên, số điện thoại). Email không đổi được.
-// Dùng chung 2 role — Hoàng – Module 2
 const EditProfileScreen = () => {
   const navigation = useNavigation();
   const user = useAuthStore(state => state.user);
   const setUser = useAuthStore(state => state.setUser);
 
-  // Form điền sẵn thông tin hiện tại
   const [fullName, setFullName] = useState(user?.fullName ?? '');
   const [phone, setPhone] = useState(user?.phone ?? '');
   const [errors, setErrors] = useState<Errors>({});
@@ -47,24 +45,22 @@ const EditProfileScreen = () => {
     try {
       const updated = await profileApi.updateMe({
         fullName: fullName.trim(),
-        // Xoá trắng ô số điện thoại → gửi null để BE xoá số
         phone: trimmedPhone || null,
       });
-      // Cập nhật store → màn Profile tự hiện thông tin mới
       setUser(updated);
-      Alert.alert('Đã lưu', 'Thông tin cá nhân đã được cập nhật.', [
+      appAlert('Đã lưu', 'Thông tin cá nhân đã được cập nhật.', [
         { text: 'OK', onPress: () => navigation.goBack() },
       ]);
     } catch (error) {
-      // SĐT đã có người dùng... → BE trả sẵn câu tiếng Việt
-      setFormError(getErrorMessage(error));
+      const { fields, message } = formErrorOf(error, { fullName: 'fullName', phone: 'phone' });
+      setErrors(prev => ({ ...prev, ...fields }));
+      setFormError(message);
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    // Màn không nằm trong tab → để SafeAreaView tự tránh tai thỏ (trên) và vạch vuốt Home (dưới)
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
       <KeyboardAvoidingView
         style={styles.flex}
@@ -79,7 +75,6 @@ const EditProfileScreen = () => {
         >
           <FormAlert message={formError} />
 
-          {/* ── Họ tên, SĐT: sửa được | Email: chỉ xem ── */}
           <View style={styles.section}>
             <Card title="Thông tin cá nhân">
               <InfoRow

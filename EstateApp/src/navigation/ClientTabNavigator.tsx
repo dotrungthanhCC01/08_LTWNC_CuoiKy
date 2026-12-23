@@ -22,8 +22,6 @@ import { TAB_BAR_GAP, TAB_BAR_HEIGHT } from '../shared/theme/layout';
 
 const Tab = createBottomTabNavigator<ClientTabParamList>();
 
-// Hàm vẽ icon đặt NGOÀI component: viết thẳng trong options thì mỗi lần render
-// React coi là component mới → dựng lại icon từ đầu (ESLint: no-unstable-nested-components)
 const renderIcon =
   (Icon: LucideIcon) =>
   ({ focused }: { focused: boolean }) =>
@@ -35,7 +33,6 @@ const renderIcon =
       </TabIcon>
     );
 
-// HOME TAB (NÚT GIỮA: NỀN TRÒN, ICON TO HƠN)
 const renderHomeIcon = ({ focused }: { focused: boolean }) => (
   <TabIcon focused={focused}>
     <View className="bg-[#1E1E1E] w-20 h-20 rounded-full flex items-center justify-center border-[8px] border-[#F8FAFC] -mt-10">
@@ -44,7 +41,6 @@ const renderHomeIcon = ({ focused }: { focused: boolean }) => (
   </TabIcon>
 );
 
-// Thanh tab của Client (người mua / thuê): nền trắng, icon đang chọn nằm trong ô đen
 export const ClientTabNavigator = () => {
   const insets = useSafeAreaInsets();
 
@@ -57,8 +53,6 @@ export const ClientTabNavigator = () => {
         tabBarStyle: {
           position: 'absolute',
           height: TAB_BAR_HEIGHT,
-          // Dùng margin (không dùng padding) để đẩy cả thanh lên khỏi thanh vuốt home,
-          // padding sẽ nằm BÊN TRONG thanh và đẩy lệch icon
           marginBottom: insets.bottom + TAB_BAR_GAP,
           marginHorizontal: 20,
           paddingBottom: 0,
@@ -72,35 +66,30 @@ export const ClientTabNavigator = () => {
         },
       }}
     >
-      {/* 1. Search Tab */}
       <Tab.Screen
         name="SearchTab"
         component={SearchScreen}
         options={{ tabBarIcon: renderIcon(Search) }}
       />
 
-      {/* 2. Favorite Tab */}
       <Tab.Screen
         name="FavoriteTab"
         component={FavoritesScreen}
         options={{ tabBarIcon: renderIcon(Heart) }}
       />
 
-      {/* 3. Home Tab */}
       <Tab.Screen
         name="HomeTab"
         component={HomeScreen}
         options={{ tabBarIcon: renderHomeIcon }}
       />
 
-      {/* 4. Map Tab */}
       <Tab.Screen
         name="MapTab"
         component={MapViewScreen}
         options={{ tabBarIcon: renderIcon(MapPinned) }}
       />
 
-      {/* 5. Profile Tab */}
       <Tab.Screen
         name="ProfileTab"
         component={ProfileScreen}
