@@ -1,8 +1,9 @@
-import React, { useRef, useState } from 'react';
-import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRoute } from '@react-navigation/native';
+import { useNavigation, useRoute } from '@react-navigation/native';
 import ScreenHeader from '../../../shared/components/ScreenHeader';
+import ReloadButton from '../../../shared/components/ReloadButton';
 import Card from '../../../shared/components/Card';
 import { ErrorView, LoadingView } from '../../../shared/components/StateViews';
 import { COLORS } from '../../../shared/theme/colors';
@@ -10,18 +11,21 @@ import { useAsync } from '../../../shared/hooks/useAsync';
 import { formatVndFull } from '../../../shared/utils/formatPrice';
 import { getErrorMessage } from '../../../shared/utils/getErrorMessage';
 import { newIdempotencyKey } from '../../../shared/api/apiClient';
-import { ClientRoute } from '../../../navigation/types';
+import { ClientNavProp, ClientRoute } from '../../../navigation/types';
 import { depositsApi } from '../api/deposits.api';
 import Attribute from '../component/Attribute';
+import RefundCard from '../component/RefundCard';
 import { Deposit } from '../types/deposits.types';
-import { DEPOSIT_STATUS_LABEL } from '../utils/depositStatus';
+import { depositStatusOf, isOverduePending, latestRefundOf, OVERDUE_NOTE } from '../utils/depositStatus';
 import { formatDateTime } from '../utils/formatDateTime';
+import BankAccountSheet from '../../wallet/components/BankAccountSheet';
+import { useWalletStore } from '../../wallet/store/useWalletStore';
+import { appAlert } from '../../../shared/components/AppDialog';
 
-// Người thuê được hoàn 70% tiền cọc (giống BE refundAmountVnd)
 const refundShare = (amountVnd: number) => Math.floor((amountVnd * 70) / 100);
 
-// Câu giải thích ngắn theo trạng thái đơn; không có gì cần nói thì null
 const noteFor = (d: Deposit) => {
+  if (isOverduePending(d)) return OVERDUE_NOTE;
   if (d.status === 'PAID')
     return `Tiền cọc đang giữ ở ví trung gian. Nhận phòng xong, bấm "Đã nhận phòng". Nếu không, tiền tự chuyển cho chủ trọ lúc ${formatDateTime(d.autoReleaseAt)}.`;
   if (d.status === 'REFUND_REQUESTED') return 'Yêu cầu hoàn 70% tiền cọc đang chờ quản trị viên xử lý.';
@@ -31,14 +35,20 @@ const noteFor = (d: Deposit) => {
 
 const TransactionDetailScreen = () => {
   const { id } = useRoute<ClientRoute<'TransactionDetail'>>().params;
+  const navigation = useNavigation<ClientNavProp>();
   const { data: deposit, setData, loading, refreshing, error, reload, refresh } = useAsync(() => depositsApi.detail(id), [id]);
+  const refunds = useAsync(() => depositsApi.myRefunds().catch(() => []), [id]);
+  const refund = latestRefundOf(refunds.data, id);
   const [busy, setBusy] = useState(false);
-  // Yêu cầu hoàn bắt buộc Idempotency-Key: giữ 1 khóa suốt màn để bấm lại sau lỗi mạng không gửi trùng
   const refundKey = useRef(newIdempotencyKey());
+  const bank = useWalletStore(s => s.bank);
+  const [bankOpen, setBankOpen] = useState(false);
+  useEffect(() => {
+    if (bank === undefined) useWalletStore.getState().loadBank();
+  }, [bank]);
 
-  // Hỏi lại người dùng → gọi API → BE trả lại đơn mới → cập nhật màn hình
   const runAction = (title: string, message: string, confirmText: string, call: () => Promise<Deposit>) => {
-    Alert.alert(title, message, [
+    appAlert(title, message, [
       { text: 'Không', style: 'cancel' },
       {
         text: confirmText,
@@ -47,7 +57,7 @@ const TransactionDetailScreen = () => {
           try {
             setData(await call());
           } catch (e) {
-            Alert.alert('Không thực hiện được', getErrorMessage(e));
+            appAlert('Không thực hiện được', getErrorMessage(e));
           } finally {
             setBusy(false);
           }
@@ -56,16 +66,27 @@ const TransactionDetailScreen = () => {
     ]);
   };
 
-  // Nút ở đáy chỉ hiện theo allowedActions BE tính sẵn (BE đã kiểm luật 48 giờ, trạng thái, chủ đơn)
   const can = (action: Deposit['allowedActions'][number]) => !!deposit?.allowedActions.includes(action);
 
-  const status = deposit ? DEPOSIT_STATUS_LABEL[deposit.status] : null;
+  const status = deposit ? depositStatusOf(deposit, refund) : null;
   const note = deposit ? noteFor(deposit) : null;
-  const hasActions = can('CONFIRM_MOVE_IN') || can('REQUEST_REFUND') || can('REQUEST_MOVE_OUT') || can('CANCEL_MOVE_OUT');
+  const rented = can('REQUEST_MOVE_OUT') || can('CANCEL_MOVE_OUT');
+  const hasActions = can('CONFIRM_MOVE_IN') || can('REQUEST_REFUND') || rented;
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
-      <ScreenHeader title="Chi tiết giao dịch" />
+      <ScreenHeader
+        title="Chi tiết giao dịch"
+        right={
+          <ReloadButton
+            onPress={() => {
+              refresh();
+              refunds.refresh();
+            }}
+            loading={refreshing}
+          />
+        }
+      />
       {loading ? (
         <LoadingView />
       ) : !deposit || !status ? (
@@ -74,9 +95,17 @@ const TransactionDetailScreen = () => {
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.content}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={COLORS.foreground} />}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => {
+                refresh();
+                refunds.refresh();
+              }}
+              tintColor={COLORS.foreground}
+            />
+          }
         >
-          {/* Đầu màn: icon + số tiền + tên phòng + nhãn trạng thái */}
           <Card>
             <View style={styles.hero}>
               <View style={[styles.iconCircle, { backgroundColor: status.bg }]}>
@@ -90,7 +119,6 @@ const TransactionDetailScreen = () => {
             </View>
           </Card>
 
-          {/* Các mốc thời gian: chỉ hiện mốc đơn đã đi tới (BE để null khi chưa tới) */}
           <Card title="Thông tin đơn">
             <Attribute compact label="Mã đơn" value={deposit.id.slice(0, 8).toUpperCase()} />
             <Attribute compact label="Đặt cọc lúc" value={formatDateTime(deposit.createdAt)} />
@@ -102,6 +130,8 @@ const TransactionDetailScreen = () => {
             {deposit.movedOutAt && <Attribute compact label="Trả phòng lúc" value={formatDateTime(deposit.movedOutAt)} />}
           </Card>
 
+          {refund ? <RefundCard refund={refund} onChanged={refunds.refresh} /> : null}
+
           {note && (
             <View style={styles.note}>
               <Text style={styles.noteText}>{note}</Text>
@@ -110,7 +140,6 @@ const TransactionDetailScreen = () => {
         </ScrollView>
       )}
 
-      {/* Style nút đặt ở View bên trong: NativeWind bọc Pressable nên style dạng hàm bị bỏ qua */}
       {deposit && hasActions && (
         <View style={styles.footer}>
           {can('CONFIRM_MOVE_IN') && (
@@ -129,27 +158,20 @@ const TransactionDetailScreen = () => {
               )}
             </Pressable>
           )}
-          {can('REQUEST_MOVE_OUT') && (
-            <Pressable
-              disabled={busy}
-              onPress={() =>
-                runAction('Yêu cầu trả phòng?', 'Chủ trọ sẽ kiểm tra phòng rồi xác nhận bạn đã trả phòng.', 'Gửi yêu cầu', () =>
-                  depositsApi.requestMoveOut(deposit.id),
-                )
-              }
-            >
-              {({ pressed }) => (
-                <View style={[styles.primaryButton, (pressed || busy) && styles.pressed]}>
-                  <Text style={styles.primaryText}>Yêu cầu trả phòng</Text>
-                </View>
-              )}
-            </Pressable>
-          )}
           {can('REQUEST_REFUND') && (
             <Pressable
               disabled={busy}
               onPress={() =>
-                runAction(
+                bank === null
+                  ? appAlert(
+                      'Chưa có tài khoản nhận tiền',
+                      'Khai báo tài khoản ngân hàng để quản trị viên chuyển 70% tiền cọc cho bạn.',
+                      [
+                        { text: 'Để sau', style: 'cancel' },
+                        { text: 'Khai báo ngay', onPress: () => setBankOpen(true) },
+                      ],
+                    )
+                  : runAction(
                   'Yêu cầu hoàn cọc?',
                   `Bạn sẽ được hoàn ${formatVndFull(refundShare(deposit.amountVnd))} (70% tiền cọc) sau khi quản trị viên xử lý. Phòng sẽ không còn giữ cho bạn.`,
                   'Yêu cầu hoàn',
@@ -164,22 +186,18 @@ const TransactionDetailScreen = () => {
               )}
             </Pressable>
           )}
-          {can('CANCEL_MOVE_OUT') && (
-            <Pressable
-              disabled={busy}
-              onPress={() =>
-                runAction('Hủy yêu cầu trả phòng?', 'Bạn vẫn tiếp tục thuê phòng này.', 'Hủy yêu cầu', () => depositsApi.cancelMoveOut(deposit.id))
-              }
-            >
+          {rented && (
+            <Pressable onPress={() => navigation.navigate('MyRentals')}>
               {({ pressed }) => (
-                <View style={[styles.textButton, (pressed || busy) && styles.pressed]}>
-                  <Text style={styles.dangerText}>Hủy yêu cầu trả phòng</Text>
+                <View style={[styles.textButton, pressed && styles.pressed]}>
+                  <Text style={styles.linkText}>Trả phòng ở mục Quản lý BĐS ›</Text>
                 </View>
               )}
             </Pressable>
           )}
         </View>
       )}
+      {bankOpen ? <BankAccountSheet visible onClose={() => setBankOpen(false)} /> : null}
     </SafeAreaView>
   );
 };
@@ -199,6 +217,7 @@ const styles = StyleSheet.create({
   primaryButton: { alignItems: 'center', paddingVertical: 14, borderRadius: 999, backgroundColor: COLORS.foreground },
   primaryText: { fontFamily: 'PlusJakartaSans-SemiBold', fontSize: 15, color: COLORS.card },
   textButton: { alignItems: 'center', paddingVertical: 12 },
+  linkText: { fontFamily: 'PlusJakartaSans-SemiBold', fontSize: 15, color: COLORS.foreground },
   dangerText: { fontFamily: 'PlusJakartaSans-SemiBold', fontSize: 15, color: COLORS.destructive },
   pressed: { opacity: 0.6 },
 });

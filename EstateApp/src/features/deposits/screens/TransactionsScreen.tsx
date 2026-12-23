@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useCallback, useRef } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { ReceiptText } from 'lucide-react-native';
 import ScreenHeader from '../../../shared/components/ScreenHeader';
+import ReloadButton from '../../../shared/components/ReloadButton';
 import { EmptyState, ErrorView, LoadingView } from '../../../shared/components/StateViews';
 import { COLORS } from '../../../shared/theme/colors';
 import { useAsync } from '../../../shared/hooks/useAsync';
@@ -11,27 +12,40 @@ import { formatVndFull } from '../../../shared/utils/formatPrice';
 import { ClientNavProp } from '../../../navigation/types';
 import { depositsApi } from '../api/deposits.api';
 import { Deposit } from '../types/deposits.types';
-import { DEPOSIT_STATUS_LABEL } from '../utils/depositStatus';
+import { depositStatusOf, isOverduePending, latestRefundOf } from '../utils/depositStatus';
 import { formatDateTime } from '../utils/formatDateTime';
 
-// Lịch sử giao dịch = các đơn đặt cọc của tôi (GET /deposits/mine), mỗi đơn một thẻ riêng.
-// Chỉ tải 1 trang 50 đơn: người thuê hiếm khi có nhiều hơn
 const TransactionsScreen = () => {
   const navigation = useNavigation<ClientNavProp>();
-  const { data, loading, refreshing, error, reload, refresh } = useAsync(() => depositsApi.mine(), []);
+  const { data, loading, refreshing, error, reload, refresh: refreshDeposits } = useAsync(() => depositsApi.mine(), []);
+  const refunds = useAsync(() => depositsApi.myRefunds().catch(() => []), []);
+  const refresh = useCallback(() => {
+    refreshDeposits();
+    refunds.refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refreshDeposits, refunds.refresh]);
 
-  // Đơn đang chờ thanh toán → mở lại màn QR để trả tiếp; đơn khác → chi tiết đơn
+  const firstFocus = useRef(true);
+  useFocusEffect(
+    useCallback(() => {
+      if (firstFocus.current) {
+        firstFocus.current = false;
+        return;
+      }
+      refresh();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []),
+  );
+
   const openDeposit = (d: Deposit) => {
-    if (d.status === 'PENDING_PAYMENT') navigation.navigate('PaymentQR', { depositId: d.id });
+    if (d.status === 'PENDING_PAYMENT' && !isOverduePending(d)) navigation.navigate('PaymentQR', { depositId: d.id });
     else navigation.navigate('TransactionDetail', { id: d.id });
   };
 
   const renderItem = ({ item }: { item: Deposit }) => {
-    const status = DEPOSIT_STATUS_LABEL[item.status];
+    const status = depositStatusOf(item, latestRefundOf(refunds.data, item.id));
     const Icon = status.icon;
     return (
-      // Style đặt ở View bên trong: NativeWind bọc Pressable nên style dạng hàm bị bỏ qua (xem MenuRow).
-      // Viền thẻ cùng màu với trạng thái: nhìn lướt là phân biệt được từng giao dịch
       <Pressable onPress={() => openDeposit(item)}>
         {({ pressed }) => (
           <View style={[styles.card, { borderColor: status.color }, pressed && styles.pressed]}>
@@ -44,9 +58,9 @@ const TransactionsScreen = () => {
                 <Text style={styles.amount}>{formatVndFull(item.amountVnd)}</Text>
               </View>
               <View style={styles.line}>
-                <Text style={styles.sub}>{formatDateTime(item.createdAt)}</Text>
+                <Text style={styles.sub} numberOfLines={1}>{formatDateTime(item.createdAt)}</Text>
                 <View style={[styles.badge, { backgroundColor: status.bg }]}>
-                  <Text style={[styles.badgeText, { color: status.color }]}>{status.label}</Text>
+                  <Text style={[styles.badgeText, { color: status.color }]} numberOfLines={1}>{status.label}</Text>
                 </View>
               </View>
             </View>
@@ -58,7 +72,10 @@ const TransactionsScreen = () => {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
-      <ScreenHeader title="Lịch sử giao dịch" />
+      <ScreenHeader
+        title="Lịch sử giao dịch"
+        right={<ReloadButton onPress={refresh} loading={refreshing} />}
+      />
       {loading ? (
         <LoadingView />
       ) : !data ? (
@@ -80,7 +97,6 @@ const TransactionsScreen = () => {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.background },
-  // gap 12 giữa các thẻ: mỗi giao dịch tách hẳn ra
   list: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 24, gap: 12 },
   emptyList: { flexGrow: 1 },
   card: {
@@ -99,8 +115,8 @@ const styles = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   title: { flex: 1, fontFamily: 'PlusJakartaSans-SemiBold', fontSize: 15, color: COLORS.foreground },
   amount: { fontFamily: 'PlusJakartaSans-Bold', fontSize: 15, color: COLORS.foreground },
-  sub: { fontFamily: 'PlusJakartaSans-Regular', fontSize: 12, color: COLORS.mutedForeground },
-  badge: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999 },
+  sub: { flexShrink: 1, fontFamily: 'PlusJakartaSans-Regular', fontSize: 12, color: COLORS.mutedForeground },
+  badge: { flexShrink: 0, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999 },
   badgeText: { fontFamily: 'PlusJakartaSans-Medium', fontSize: 12 },
 });
 
