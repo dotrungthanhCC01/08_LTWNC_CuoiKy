@@ -4,9 +4,6 @@ import Animated, { FadeIn, FadeInDown, ZoomIn } from 'react-native-reanimated';
 import AppLogo from '../../../shared/components/AppLogo';
 import { COLORS } from '../../../shared/theme/colors';
 
-// Màn khởi động: hiện trong lúc restoreSession() (features/auth/utils/session.ts) kiểm tra phiên đăng nhập.
-// Không nằm trong navigator nào — RootNavigator render thẳng khi isBooting = true.
-// Phụ trách: Thành (theo phân công Module 2)
 const SplashScreen = () => {
   return (
     <View className="items-center justify-center flex-1 bg-background">
@@ -20,7 +17,6 @@ const SplashScreen = () => {
         </Text>
       </Animated.View>
 
-      {/* Vòng quay nằm sát đáy, báo app đang khởi tạo */}
       <Animated.View
         entering={FadeIn.delay(600).duration(600)}
         className="absolute bottom-16"

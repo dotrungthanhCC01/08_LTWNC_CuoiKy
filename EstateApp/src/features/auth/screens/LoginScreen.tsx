@@ -1,17 +1,15 @@
 import React, { useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import FormField from '../../../shared/components/FormField';
 import PrimaryButton from '../../../shared/components/PrimaryButton';
-import Reveal from '../../../shared/components/Reveal';
-import SocialButton from '../../../shared/components/SocialButton';
-import { GoogleIcon } from '../../../shared/components/icons/BrandIcons';
 import { ApiError } from '../../../shared/api/apiClient';
-import { getErrorMessage } from '../../../shared/utils/getErrorMessage';
+import { formErrorOf } from '../../../shared/utils/getErrorMessage';
 import { AuthNavProp } from '../../../navigation/types';
 import AuthLayout from '../components/AuthLayout';
 import AuthFooterLink from '../components/AuthFooterLink';
 import FormAlert from '../components/FormAlert';
+import GoogleLoginButton from '../components/GoogleLoginButton';
 import OrDivider from '../components/OrDivider';
 import PasswordField from '../components/PasswordField';
 import { authApi } from '../api/auth.api';
@@ -21,7 +19,6 @@ import { validateEmail } from '../utils/validation';
 
 type Errors = { email?: string; password?: string };
 
-// Đăng nhập: POST /auth/login → GET /auth/me → RootNavigator tự vào giao diện theo role
 const LoginScreen = () => {
   const navigation = useNavigation<AuthNavProp>();
   const [email, setEmail] = useState('');
@@ -42,11 +39,9 @@ const LoginScreen = () => {
     setLoading(true);
     try {
       const tokens = await authApi.login(email, password);
-      // Thành công → user được gán vào store, màn này tự bị thay thế
       await startSession(tokens);
     } catch (error) {
       setLoading(false);
-      // Tài khoản đăng ký nhưng chưa nhập OTP → sang màn xác thực, tự gửi lại mã
       if (
         error instanceof ApiError &&
         error.code === AUTH_ERROR.EMAIL_NOT_VERIFIED
@@ -54,7 +49,9 @@ const LoginScreen = () => {
         navigation.navigate('VerifyOtp', { email: email.trim(), resend: true });
         return;
       }
-      setFormError(getErrorMessage(error));
+      const { fields, message } = formErrorOf(error, { email: 'email', password: 'password' });
+      setErrors(prev => ({ ...prev, ...fields }));
+      setFormError(message);
     }
   };
 
@@ -62,6 +59,11 @@ const LoginScreen = () => {
     <AuthLayout
       title="Chào mừng trở lại"
       subtitle="Đăng nhập để tiếp tục tìm và quản lý ngôi nhà của bạn."
+      onBack={() =>
+        navigation.canGoBack()
+          ? navigation.goBack()
+          : navigation.navigate('Onboarding')
+      }
       footer={
         <AuthFooterLink
           text="Chưa có tài khoản?"
@@ -70,7 +72,7 @@ const LoginScreen = () => {
         />
       }
     >
-      <Reveal delay={150} className="gap-4">
+      <View className="animate-fade-up gap-4">
         <FormAlert message={formError} />
         <FormField
           label="Email"
@@ -99,24 +101,15 @@ const LoginScreen = () => {
             Quên mật khẩu?
           </Text>
         </Pressable>
-      </Reveal>
+      </View>
 
-      <Reveal delay={250} className="mt-6">
+      <View className="animate-fade-up mt-6">
         <PrimaryButton title="Đăng nhập" onPress={handleLogin} loading={loading} />
         <OrDivider />
         <View className="gap-3">
-          <SocialButton
-            icon={<GoogleIcon />}
-            label="Tiếp tục với Google"
-            onPress={() =>
-              Alert.alert(
-                'Chưa hỗ trợ',
-                'Đăng nhập Google trên ứng dụng sẽ có ở bản sau. Bạn dùng email nhé!',
-              )
-            }
-          />
+          <GoogleLoginButton />
         </View>
-      </Reveal>
+      </View>
     </AuthLayout>
   );
 };

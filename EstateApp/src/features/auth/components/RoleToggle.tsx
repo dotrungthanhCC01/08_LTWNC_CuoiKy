@@ -14,7 +14,6 @@ interface RoleToggleProps {
   onChange: (role: UserRole) => void;
 }
 
-// Chọn vai trò khi đăng ký — BE bắt buộc trường `role`
 const RoleToggle = ({ value, onChange }: RoleToggleProps) => (
   <View className="gap-2">
     <Text className="ml-1 text-[15px] text-foreground font-jakarta-medium">

@@ -5,7 +5,6 @@ import { useNavigation } from '@react-navigation/native';
 import { MailCheck } from 'lucide-react-native';
 import FormField from '../../../shared/components/FormField';
 import PrimaryButton from '../../../shared/components/PrimaryButton';
-import Reveal from '../../../shared/components/Reveal';
 import { COLORS } from '../../../shared/theme/colors';
 import { getErrorMessage } from '../../../shared/utils/getErrorMessage';
 import { AuthNavProp } from '../../../navigation/types';
@@ -15,7 +14,6 @@ import FormAlert from '../components/FormAlert';
 import { authApi } from '../api/auth.api';
 import { validateEmail } from '../utils/validation';
 
-// Quên mật khẩu: POST /auth/forgot-password → BE gửi email có link đặt lại (hạn 15 phút)
 const ForgotPasswordScreen = () => {
   const navigation = useNavigation<AuthNavProp>();
   const [email, setEmail] = useState('');
@@ -49,7 +47,6 @@ const ForgotPasswordScreen = () => {
     />
   );
 
-  // Đã gửi: BE luôn trả 202 (không cho biết email có tồn tại) → câu báo trung tính
   if (sent) {
     return (
       <AuthLayout
@@ -62,7 +59,7 @@ const ForgotPasswordScreen = () => {
             <MailCheck size={34} color={COLORS.foreground} />
           </View>
         </Animated.View>
-        <Reveal delay={150} className="gap-3">
+        <View className="animate-fade-up gap-3">
           <Text className="text-sm leading-5 text-center text-muted-foreground font-jakarta">
             Mở email, sao chép link (hoặc mã trong link) rồi dán vào bước tiếp theo.
             Link có hiệu lực 15 phút.
@@ -80,7 +77,7 @@ const ForgotPasswordScreen = () => {
             loading={loading}
             onPress={handleSend}
           />
-        </Reveal>
+        </View>
       </AuthLayout>
     );
   }
@@ -91,7 +88,7 @@ const ForgotPasswordScreen = () => {
       subtitle="Nhập email đã đăng ký, chúng tôi sẽ gửi link để bạn đặt mật khẩu mới."
       footer={footer}
     >
-      <Reveal delay={150} className="gap-4">
+      <View className="animate-fade-up gap-4">
         <FormAlert message={formError} />
         <FormField
           label="Email"
@@ -104,14 +101,14 @@ const ForgotPasswordScreen = () => {
           error={error}
           onSubmitEditing={handleSend}
         />
-      </Reveal>
-      <Reveal delay={250} className="mt-6">
+      </View>
+      <View className="animate-fade-up mt-6">
         <PrimaryButton
           title="Gửi link đặt lại"
           onPress={handleSend}
           loading={loading}
         />
-      </Reveal>
+      </View>
     </AuthLayout>
   );
 };

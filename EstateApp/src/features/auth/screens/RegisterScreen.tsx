@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
+import { View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import FormField from '../../../shared/components/FormField';
 import PrimaryButton from '../../../shared/components/PrimaryButton';
-import Reveal from '../../../shared/components/Reveal';
-import { getErrorMessage } from '../../../shared/utils/getErrorMessage';
+import { formErrorOf } from '../../../shared/utils/getErrorMessage';
 import { AuthNavProp } from '../../../navigation/types';
 import AuthLayout from '../components/AuthLayout';
 import AuthFooterLink from '../components/AuthFooterLink';
 import FormAlert from '../components/FormAlert';
+import GoogleLoginButton from '../components/GoogleLoginButton';
+import OrDivider from '../components/OrDivider';
 import PasswordField from '../components/PasswordField';
 import RoleToggle from '../components/RoleToggle';
 import { authApi } from '../api/auth.api';
@@ -23,7 +25,6 @@ import {
 type Field = 'fullName' | 'email' | 'phone' | 'password' | 'confirm';
 type Errors = Partial<Record<Field, string>>;
 
-// Đăng ký: POST /auth/register → BE gửi OTP về email → sang màn VerifyOtp
 const RegisterScreen = () => {
   const navigation = useNavigation<AuthNavProp>();
   const [role, setRole] = useState<UserRole>('TENANT');
@@ -68,8 +69,9 @@ const RegisterScreen = () => {
       });
       navigation.navigate('VerifyOtp', { email: form.email.trim() });
     } catch (error) {
-      // Email/SĐT đã dùng... → BE trả sẵn câu tiếng Việt
-      setFormError(getErrorMessage(error));
+      const { fields, message } = formErrorOf(error, { fullName: 'fullName', email: 'email', phone: 'phone', password: 'password' });
+      setErrors(prev => ({ ...prev, ...fields }));
+      setFormError(message);
     } finally {
       setLoading(false);
     }
@@ -87,7 +89,7 @@ const RegisterScreen = () => {
         />
       }
     >
-      <Reveal delay={150} className="gap-4">
+      <View className="animate-fade-up gap-4">
         <FormAlert message={formError} />
         <RoleToggle value={role} onChange={setRole} />
         <FormField
@@ -133,15 +135,17 @@ const RegisterScreen = () => {
           error={errors.confirm}
           onSubmitEditing={handleRegister}
         />
-      </Reveal>
+      </View>
 
-      <Reveal delay={250} className="mt-6">
+      <View className="animate-fade-up mt-6">
         <PrimaryButton
           title="Đăng ký"
           onPress={handleRegister}
           loading={loading}
         />
-      </Reveal>
+        <OrDivider />
+        <GoogleLoginButton role={role} />
+      </View>
     </AuthLayout>
   );
 };

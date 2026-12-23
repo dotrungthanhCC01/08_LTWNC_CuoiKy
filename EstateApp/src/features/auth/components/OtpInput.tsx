@@ -9,8 +9,6 @@ interface OtpInputProps {
   autoFocus?: boolean;
 }
 
-// 6 ô nhập mã OTP. Thực chất là 1 TextInput ẩn → dán mã / tự điền từ SMS đều chạy;
-// các ô chỉ để hiển thị từng chữ số.
 const OtpInput = ({ value, onChange, error, autoFocus }: OtpInputProps) => {
   const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [focused, setFocused] = useState(false);
@@ -20,7 +18,6 @@ const OtpInput = ({ value, onChange, error, autoFocus }: OtpInputProps) => {
       <View className="flex-row justify-between gap-2">
         {Array.from({ length: OTP_LENGTH }, (_, i) => {
           const digit = value[i];
-          // Ô đang chờ nhập: ô kế tiếp sau chữ số cuối
           const current = focused && i === Math.min(value.length, OTP_LENGTH - 1);
           return (
             <View
@@ -61,7 +58,6 @@ const OtpInput = ({ value, onChange, error, autoFocus }: OtpInputProps) => {
 };
 
 const styles = StyleSheet.create({
-  // Phủ lên các ô, trong suốt: vẫn nhận chạm/dán nhưng không hiện chữ
   hiddenInput: { ...StyleSheet.absoluteFill, opacity: 0.01 },
 });
 

@@ -1,16 +1,16 @@
-// Quy tắc kiểm tra form — khớp ràng buộc của BE (register.dto.ts, verify-otp.dto.ts) và web.
+export const extractResetToken = (input: string) => {
+  const value = input.trim();
+  const match = value.match(/[?&]token=([^&\s#]+)/);
+  return match ? decodeURIComponent(match[1]) : value;
+};
 
 export const PASSWORD_MIN = 8;
 export const PASSWORD_MAX = 128;
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const OTP_LENGTH = 6;
 export const OTP_RE = /^\d{6}$/;
-// Số điện thoại VN: 10 số, bắt đầu bằng 0 (giống BE)
 export const PHONE_RE = /^0\d{9}$/;
-// OTP_RESEND_COOLDOWN_SECONDS mặc định của BE
 export const OTP_RESEND_COOLDOWN = 60;
-
-// Mỗi hàm trả về câu báo lỗi, hoặc undefined nếu hợp lệ
 
 export const validateEmail = (email: string) => {
   if (!email.trim()) return 'Vui lòng nhập email';

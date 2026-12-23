@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
   ImageSourcePropType,
   PanResponder,
@@ -26,19 +27,19 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { useNavigation } from '@react-navigation/native';
 import { ArrowRight } from 'lucide-react-native';
 import AppLogo from '../../../shared/components/AppLogo';
+import PrimaryButton from '../../../shared/components/PrimaryButton';
 import { COLORS } from '../../../shared/theme/colors';
 import { AuthNavProp } from '../../../navigation/types';
 import { useAuthStore } from '../store/useAuthStore';
 import AuthFooterLink from '../components/AuthFooterLink';
 
-// Mỗi slide hiện bao lâu rồi tự chuyển (ms)
 const SLIDE_DURATION = 5000;
 const EASE = Easing.out(Easing.cubic);
 
 type Slide = {
   id: number;
   title: string;
-  highlight: string; // chữ có vệt bút xám phía sau
+  highlight: string;
   desc: string;
   images: [ImageSourcePropType, ImageSourcePropType, ImageSourcePropType];
 };
@@ -79,14 +80,28 @@ const SLIDES: Slide[] = [
   },
 ];
 
-// Thẻ ảnh xếp chồng: sau – giữa – trước, mỗi thẻ nghiêng 1 góc
+const PRELOAD_TIMEOUT = 20000;
+let preloading: Promise<void> | null = null;
+let preloaded = false;
+const preloadSlideImages = () =>
+  (preloading ??= Promise.race([
+    Promise.all(
+      SLIDES.flatMap(s => s.images)
+        .map(img => Image.resolveAssetSource(img)?.uri)
+        .filter((uri): uri is string => !!uri?.startsWith('http'))
+        .map(uri => Image.prefetch(uri).catch(() => false)),
+    ).then(() => undefined),
+    new Promise<void>(resolve => setTimeout(resolve, PRELOAD_TIMEOUT)),
+  ]).then(() => {
+    preloaded = true;
+  }));
+
 const CARDS = [
   { rotate: '-9deg', style: { left: 0, top: 26 } },
   { rotate: '8deg', style: { right: 0, top: 6 } },
   { rotate: '0deg', style: { alignSelf: 'center' as const, top: 40 } },
 ];
 
-// Thẻ ảnh vào: nổi lên nhẹ + rõ dần, trễ lần lượt; ra: mờ đi, hơi phóng to
 const cardEnter = (rotate: string, i: number) =>
   new Keyframe({
     0: {
@@ -112,12 +127,10 @@ const cardExit = (rotate: string) =>
     },
   }).duration(380);
 
-// Chữ: trượt ngang ngắn + mờ dần (giống chuyển trang của app tài chính / ngân hàng)
 const textEnter = (delay = 0) =>
   FadeInRight.duration(550).delay(delay).easing(EASE);
 const textExit = FadeOutLeft.duration(280).easing(Easing.in(Easing.cubic));
 
-// ─── Nút "tiếp" tròn có vòng tiến trình bao quanh ────────────────────────────
 const RING = 76;
 const STROKE = 2;
 const RADIUS = (RING - STROKE) / 2;
@@ -158,7 +171,6 @@ const NextButton = ({
               fill="none"
               strokeDasharray={CIRCUMFERENCE}
               animatedProps={ringProps}
-              // Bắt đầu vẽ từ đỉnh vòng tròn
               rotation={-90}
               origin={`${RING / 2}, ${RING / 2}`}
             />
@@ -176,7 +188,6 @@ const NextButton = ({
   );
 };
 
-// Vạch tiến trình kiểu story: vạch đang chạy dài ra và tô dần theo thời gian
 const ProgressBar = ({
   state,
   timer,
@@ -201,20 +212,26 @@ const ProgressBar = ({
   );
 };
 
-// Landing page: màn đầu tiên khi mở app lần đầu (chưa đăng nhập)
 const OnboardingScreen = () => {
   const navigation = useNavigation<AuthNavProp>();
   const finishOnboarding = useAuthStore(state => state.finishOnboarding);
   const [index, setIndex] = useState(0);
   const slide = SLIDES[index];
-  const isLast = index === SLIDES.length - 1;
 
-  // timer: 0 → 1 trong SLIDE_DURATION của slide hiện tại; ring: tiến trình chung cả 3 slide
   const timer = useSharedValue(0);
   const ring = useSharedValue(1 / SLIDES.length);
 
-  // Đổi slide → chạy lại đồng hồ, hết giờ tự sang slide kế (hết slide cuối quay về đầu)
+  const [ready, setReady] = useState(preloaded);
   useEffect(() => {
+    let alive = true;
+    preloadSlideImages().then(() => alive && setReady(true));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
     cancelAnimation(timer);
     timer.value = 0;
     timer.value = withTiming(1, {
@@ -230,18 +247,15 @@ const OnboardingScreen = () => {
       SLIDE_DURATION,
     );
     return () => clearTimeout(next);
-  }, [index, timer, ring]);
+  }, [ready, index, timer, ring]);
 
-  // Đánh dấu đã xem giới thiệu rồi mới chuyển màn → lần sau mở thẳng Đăng nhập
   const goTo = (screen: 'Login' | 'Register') => {
     finishOnboarding();
     navigation.navigate(screen);
   };
 
-  // Slide cuối → sang Đăng ký (chọn vai trò Người thuê / Chủ trọ ở đó)
-  const handleNext = () => (isLast ? goTo('Register') : setIndex(i => i + 1));
+  const handleNext = () => setIndex(i => (i + 1) % SLIDES.length);
 
-  // Vuốt ngang vùng ảnh để chuyển slide
   const indexRef = useRef(index);
   indexRef.current = index;
   const pan = useMemo(
@@ -258,9 +272,17 @@ const OnboardingScreen = () => {
     [],
   );
 
+  if (!ready) {
+    return (
+      <SafeAreaView className="items-center justify-center flex-1 gap-6 bg-background">
+        <AppLogo size="lg" />
+        <ActivityIndicator size="large" color={COLORS.foreground} />
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView className="flex-1 px-6 bg-background">
-      {/* Thanh trên: logo + bỏ qua */}
       <Animated.View
         entering={FadeIn.duration(500)}
         className="flex-row items-center justify-between pt-2"
@@ -276,7 +298,6 @@ const OnboardingScreen = () => {
         </Pressable>
       </Animated.View>
 
-      {/* Tiêu đề: khung cao cố định, slide cũ và mới chồng lên nhau khi chuyển */}
       <View className="mt-8" style={styles.titleBox}>
         <Animated.View
           key={`t${slide.id}`}
@@ -287,7 +308,6 @@ const OnboardingScreen = () => {
           <Text className="text-[40px] leading-[48px] text-foreground font-jakarta-bold">
             {slide.title}
           </Text>
-          {/* Vệt bút xám sau chữ nổi bật, giống mẫu */}
           <View className="self-start">
             <View style={styles.brush} className="bg-accent" />
             <Text className="px-1 text-[40px] leading-[48px] text-foreground font-jakarta-bold">
@@ -297,7 +317,6 @@ const OnboardingScreen = () => {
         </Animated.View>
       </View>
 
-      {/* Chồng 3 ảnh nghiêng — vuốt ngang để chuyển */}
       <View className="justify-center flex-1" {...pan.panHandlers}>
         <View style={styles.stack}>
           {slide.images.map((img, i) => (
@@ -317,9 +336,7 @@ const OnboardingScreen = () => {
         </View>
       </View>
 
-      {/* Mô tả */}
       <View className="flex-row items-center gap-4">
-        {/* Đường nhịp tim trang trí */}
         <Svg width={56} height={28} viewBox="0 0 56 28">
           <Path
             d="M0 14 H14 L19 4 L26 24 L32 9 L36 14 H56"
@@ -344,7 +361,6 @@ const OnboardingScreen = () => {
         </View>
       </View>
 
-      {/* Thanh tiến trình + nút tiếp */}
       <View className="flex-row items-center justify-between mt-6">
         <View className="flex-row gap-2">
           {SLIDES.map((s, i) => (
@@ -359,7 +375,12 @@ const OnboardingScreen = () => {
         <NextButton progress={ring} onPress={handleNext} />
       </View>
 
-      <View className="py-6">
+      <PrimaryButton
+        title="Tạo tài khoản"
+        onPress={() => goTo('Register')}
+        className="mt-6"
+      />
+      <View className="py-5">
         <AuthFooterLink
           text="Đã có tài khoản?"
           action="Đăng nhập"

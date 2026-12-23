@@ -12,33 +12,29 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { ChevronLeft } from 'lucide-react-native';
 import AppLogo from '../../../shared/components/AppLogo';
-import Reveal from '../../../shared/components/Reveal';
 import { COLORS } from '../../../shared/theme/colors';
 
 interface AuthLayoutProps {
   title: string;
   subtitle?: string;
-  // Ẩn nút quay lại (vd: màn Đăng nhập là gốc của stack)
   hideBack?: boolean;
-  // Nút góc phải (vd: "Bỏ qua")
+  onBack?: () => void;
   headerRight?: React.ReactNode;
-  // Dòng chân trang cố định dưới đáy (vd: "Chưa có tài khoản? Đăng ký")
   footer?: React.ReactNode;
   children: React.ReactNode;
 }
 
-// Khung chung cho mọi màn auth: nền sáng như web, logo giữa, tiêu đề + mô tả,
-// tự đẩy nội dung lên khi bàn phím mở và cuộn được khi màn hình thấp.
 const AuthLayout = ({
   title,
   subtitle,
   hideBack,
+  onBack,
   headerRight,
   footer,
   children,
 }: AuthLayoutProps) => {
   const navigation = useNavigation();
-  const showBack = !hideBack && navigation.canGoBack();
+  const showBack = !hideBack && (!!onBack || navigation.canGoBack());
 
   return (
     <SafeAreaView className="flex-1 bg-background">
@@ -46,11 +42,10 @@ const AuthLayout = ({
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        {/* Thanh trên: nút quay lại bên trái, nút phụ bên phải */}
         <View className="flex-row items-center justify-between h-12 px-5">
           {showBack ? (
             <Pressable
-              onPress={navigation.goBack}
+              onPress={onBack ?? navigation.goBack}
               hitSlop={10}
               className="items-center justify-center w-10 h-10 rounded-full bg-card"
             >
@@ -67,7 +62,7 @@ const AuthLayout = ({
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <Reveal className="items-center gap-3 mb-8">
+          <View className="animate-fade-up items-center gap-3 mb-8">
             <AppLogo size="lg" />
             <Text className="mt-3 text-3xl text-center text-foreground font-jakarta-bold">
               {title}
@@ -77,7 +72,7 @@ const AuthLayout = ({
                 {subtitle}
               </Text>
             ) : null}
-          </Reveal>
+          </View>
 
           {children}
 
