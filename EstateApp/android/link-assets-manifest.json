@@ -2,10 +2,6 @@
   "migIndex": 1,
   "data": [
     {
-      "path": "assets/fonts/MomoSignature-Regular.ttf",
-      "sha1": "5bc8b96c4016e7856d5e57f087a7214dac496697"
-    },
-    {
       "path": "assets/fonts/PlusJakartaSans-Bold.ttf",
       "sha1": "725f9514c93b5356230588f805f771d2c8381487"
     },
