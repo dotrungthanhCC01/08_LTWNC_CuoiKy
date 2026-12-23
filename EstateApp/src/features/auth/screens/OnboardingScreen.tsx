@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
-  ImageSourcePropType,
   PanResponder,
   Pressable,
   StyleSheet,
@@ -28,6 +27,11 @@ import { useNavigation } from '@react-navigation/native';
 import { ArrowRight } from 'lucide-react-native';
 import AppLogo from '../../../shared/components/AppLogo';
 import PrimaryButton from '../../../shared/components/PrimaryButton';
+import {
+  onboardingImagesReady,
+  preloadOnboardingImages,
+  SLIDE_IMAGES,
+} from '../utils/onboardingImages';
 import { COLORS } from '../../../shared/theme/colors';
 import { AuthNavProp } from '../../../navigation/types';
 import { useAuthStore } from '../store/useAuthStore';
@@ -41,7 +45,7 @@ type Slide = {
   title: string;
   highlight: string;
   desc: string;
-  images: [ImageSourcePropType, ImageSourcePropType, ImageSourcePropType];
+  images: (typeof SLIDE_IMAGES)[number];
 };
 
 const SLIDES: Slide[] = [
@@ -50,51 +54,23 @@ const SLIDES: Slide[] = [
     title: 'Tìm ngôi nhà',
     highlight: 'mơ ước',
     desc: 'Mua hoặc thuê nhà dễ dàng, nhận thông báo tin mới và được hỗ trợ bất cứ lúc nào.',
-    images: [
-      require('../../../../assets/property2.jpg'),
-      require('../../../../assets/property5.jpg'),
-      require('../../../../assets/ImageHome5.jpg'),
-    ],
+    images: SLIDE_IMAGES[0],
   },
   {
     id: 2,
     title: 'Không gian sống',
     highlight: 'lý tưởng',
     desc: 'Phòng trọ, căn hộ cho thuê với vị trí thuận tiện, giá minh bạch và đầy đủ tiện nghi.',
-    images: [
-      require('../../../../assets/property3.jpg'),
-      require('../../../../assets/property7.jpg'),
-      require('../../../../assets/ImageHome2.jpg'),
-    ],
+    images: SLIDE_IMAGES[1],
   },
   {
     id: 3,
     title: 'Tổ ấm của bạn',
     highlight: 'bắt đầu',
     desc: 'Đặt lịch xem nhà, đặt cọc an toàn và quản lý mọi giao dịch ngay trên điện thoại.',
-    images: [
-      require('../../../../assets/property4.jpg'),
-      require('../../../../assets/property8.jpg'),
-      require('../../../../assets/ImageHome.jpg'),
-    ],
+    images: SLIDE_IMAGES[2],
   },
 ];
-
-const PRELOAD_TIMEOUT = 20000;
-let preloading: Promise<void> | null = null;
-let preloaded = false;
-const preloadSlideImages = () =>
-  (preloading ??= Promise.race([
-    Promise.all(
-      SLIDES.flatMap(s => s.images)
-        .map(img => Image.resolveAssetSource(img)?.uri)
-        .filter((uri): uri is string => !!uri?.startsWith('http'))
-        .map(uri => Image.prefetch(uri).catch(() => false)),
-    ).then(() => undefined),
-    new Promise<void>(resolve => setTimeout(resolve, PRELOAD_TIMEOUT)),
-  ]).then(() => {
-    preloaded = true;
-  }));
 
 const CARDS = [
   { rotate: '-9deg', style: { left: 0, top: 26 } },
@@ -221,10 +197,10 @@ const OnboardingScreen = () => {
   const timer = useSharedValue(0);
   const ring = useSharedValue(1 / SLIDES.length);
 
-  const [ready, setReady] = useState(preloaded);
+  const [ready, setReady] = useState(onboardingImagesReady());
   useEffect(() => {
     let alive = true;
-    preloadSlideImages().then(() => alive && setReady(true));
+    preloadOnboardingImages().then(() => alive && setReady(true));
     return () => {
       alive = false;
     };

@@ -7,6 +7,8 @@ interface AppLogoProps {
   hideText?: boolean;
 }
 
+export const LOGO_SOURCE = require('../../../assets/brand/logo.png');
+
 const SIZES = {
   sm: { image: 'w-8 h-8', text: 'text-base' },
   md: { image: 'w-10 h-10', text: 'text-xl' },
@@ -20,7 +22,7 @@ const AppLogo = ({ size = 'md', hideText }: AppLogoProps) => {
       className={`items-center ${size === 'lg' ? 'gap-3' : 'flex-row gap-2'}`}
     >
       <Image
-        source={require('../../../assets/brand/logo.png')}
+        source={LOGO_SOURCE}
         resizeMode="contain"
         className={s.image}
       />
