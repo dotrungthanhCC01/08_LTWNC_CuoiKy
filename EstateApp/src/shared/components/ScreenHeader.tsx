@@ -7,13 +7,10 @@ import { COLORS } from '../theme/colors';
 interface ScreenHeaderProps {
   title: string;
   subtitle?: string;
-  // Nút bên phải (icon chuông, nút lưu...)
   right?: React.ReactNode;
-  // Mặc định: có màn trước thì hiện nút quay lại. Màn trong tab thì tự ẩn.
   showBack?: boolean;
 }
 
-// Thanh tiêu đề dùng chung cho các màn con: nút tròn quay lại + tiêu đề + nút phải
 const ScreenHeader = ({
   title,
   subtitle,
@@ -35,7 +32,6 @@ const ScreenHeader = ({
         </Pressable>
       ) : null}
 
-      {/* flex-1: tiêu đề chiếm phần giữa, dài thì "…" thay vì đẩy nút phải ra ngoài */}
       <View className="flex-1">
         <Text
           numberOfLines={1}

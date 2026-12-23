@@ -13,7 +13,6 @@ interface PressScaleProps {
   children: React.ReactNode;
 }
 
-// Nút co lại khi nhấn, nhả ra thì bật về
 const PressScale = ({
   className,
   onPress,

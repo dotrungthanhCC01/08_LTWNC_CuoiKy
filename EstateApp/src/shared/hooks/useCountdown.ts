@@ -1,8 +1,5 @@
 import { useEffect, useState } from 'react';
 
-// Số giây còn lại tới mốc `until` (chuỗi ISO), cập nhật mỗi giây, không âm.
-// Tính lại từ mốc mỗi lần (không trừ dần) → app chạy nền rồi quay lại vẫn đúng giờ.
-//   const left = useCountdown(deposit.expiresAt);
 export const useCountdown = (until?: string | null) => {
   const [now, setNow] = useState(() => Date.now());
 

@@ -7,17 +7,39 @@ import {
   PaginatedResult,
 } from './api.types';
 
-// Lỗi gom về 1 dạng: màn hình chỉ cần hiện error.message, cần xử lý riêng thì xét error.code
+export const NETWORK_MESSAGE = 'Không kết nối được máy chủ. Vui lòng kiểm tra mạng và thử lại.';
+export const SERVER_MESSAGE = 'Hệ thống đang gặp sự cố, vui lòng thử lại sau ít phút.';
+export const TIMEOUT_MESSAGE = 'Máy chủ phản hồi quá lâu. Vui lòng thử lại.';
+const TIMEOUT_MS = 15000;
+
+const devLog = (...args: unknown[]) => {
+  if (__DEV__) console.warn('[api]', ...args);
+};
+
+export type ApiErrorDetail = { field: string; errors: string[] };
+
 export class ApiError extends Error {
   status: number;
   code: string;
+  details: ApiErrorDetail[];
 
-  constructor(message: string, status: number, code: string) {
+  constructor(message: string, status: number, code: string, details: ApiErrorDetail[] = []) {
     super(message);
     this.status = status;
     this.code = code;
+    this.details = details;
   }
 }
+
+const parseDetails = (raw: unknown): ApiErrorDetail[] =>
+  Array.isArray(raw)
+    ? raw
+        .filter(d => d && typeof d.field === 'string')
+        .map(d => ({
+          field: d.field as string,
+          errors: Array.isArray(d.errors) ? d.errors.filter((x: unknown) => typeof x === 'string') : [],
+        }))
+    : [];
 
 type Query = Record<string, string | number | boolean | undefined | null>;
 
@@ -25,15 +47,12 @@ type RequestOptions = {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   query?: Query;
-  // false = API công khai (đăng nhập, đăng ký...): không gắn token, không tự refresh khi 401
   auth?: boolean;
-  // Header thêm, vd { 'Idempotency-Key': newIdempotencyKey() } cho route BE bắt buộc (tạo lệnh rút, đặt cọc)
   headers?: Record<string, string>;
 };
 
 const buildUrl = (path: string, query?: Query) => {
   const params = Object.entries(query ?? {})
-    // Bỏ tham số rỗng để không gửi "?keyword=" lên BE
     .filter(([, value]) => value !== undefined && value !== null && value !== '')
     .map(
       ([key, value]) =>
@@ -43,19 +62,26 @@ const buildUrl = (path: string, query?: Query) => {
   return `${API_BASE_URL}${path}${params ? `?${params}` : ''}`;
 };
 
-// Gọi fetch 1 lần, trả về nguyên khung { data, meta } hoặc ném ApiError
 const sendOnce = async <T>(
   path: string,
   { method = 'GET', body, query, auth = true, headers }: RequestOptions,
 ): Promise<ApiSuccess<T>> => {
-  // Đọc token thẳng từ store (ngoài component nên dùng getState thay cho hook)
   const accessToken = auth
     ? useAuthStore.getState().tokens?.accessToken
     : undefined;
 
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, TIMEOUT_MS);
+
   let response: Response;
+  let json: unknown;
   try {
     response = await fetch(buildUrl(path, query), {
+      signal: controller.signal,
       method,
       headers: {
         Accept: 'application/json',
@@ -65,35 +91,37 @@ const sendOnce = async <T>(
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
-  } catch {
-    // fetch chỉ ném lỗi khi KHÔNG tới được máy chủ (BE chưa chạy, sai IP, mất mạng)
-    throw new ApiError(
-      'Không kết nối được máy chủ. Kiểm tra BE (Docker) đã chạy chưa.',
-      0,
-      'NETWORK_ERROR',
-    );
+    json = await response.json().catch(() => null);
+  } catch (e) {
+    if (timedOut) {
+      devLog(`${method} ${path}: quá ${TIMEOUT_MS / 1000} giây không phản hồi`);
+      throw new ApiError(TIMEOUT_MESSAGE, 0, 'TIMEOUT');
+    }
+    devLog(`${method} ${path}: không tới được ${API_BASE_URL} — BE (Docker) đã chạy chưa?`, e);
+    throw new ApiError(NETWORK_MESSAGE, 0, 'NETWORK_ERROR');
+  } finally {
+    clearTimeout(timer);
   }
-
-  // 204 hoặc body rỗng → không có JSON
-  const json = await response.json().catch(() => null);
 
   if (!response.ok) {
     const error = (json as ApiErrorBody | null)?.error;
+    if (response.status >= 500 || !error?.message) {
+      devLog(`${method} ${path} → HTTP ${response.status}`, json);
+    }
     throw new ApiError(
-      error?.message ?? `Có lỗi xảy ra (HTTP ${response.status})`,
+      response.status >= 500 ? SERVER_MESSAGE : error?.message ?? 'Có lỗi xảy ra, vui lòng thử lại.',
       response.status,
       error?.code ?? 'UNKNOWN_ERROR',
+      parseDetails(error?.details),
     );
   }
 
-  // 204 No Content (vd DELETE /listings/:id): không có khung { data, meta } → trả data rỗng thay vì lỗi null
   if (json === null) {
     return { data: undefined as T, meta: {} as ApiSuccess<T>['meta'] };
   }
   return json as ApiSuccess<T>;
 };
 
-// Nhiều request cùng gặp 401 → chỉ gọi /auth/refresh MỘT lần, các request khác chờ chung
 let refreshing: Promise<boolean> | null = null;
 
 const refreshTokens = () => {
@@ -109,7 +137,6 @@ const refreshTokens = () => {
       setTokens(res.data);
       return true;
     } catch (error) {
-      // BE từ chối refreshToken → hết phiên, RootNavigator tự về màn Đăng nhập
       if (error instanceof ApiError && error.status !== 0) signOut();
       return false;
     } finally {
@@ -119,7 +146,6 @@ const refreshTokens = () => {
   return refreshing;
 };
 
-// accessToken sống 15 phút: gặp 401 thì refresh rồi gọi lại đúng 1 lần
 const send = async <T>(
   path: string,
   options: RequestOptions = {},
@@ -137,13 +163,11 @@ const send = async <T>(
   }
 };
 
-// Dùng cho hầu hết API: trả thẳng phần data
 export const apiRequest = async <T>(
   path: string,
   options?: RequestOptions,
 ): Promise<T> => (await send<T>(path, options)).data;
 
-// Dùng cho API danh sách có phân trang (vd GET /listings?page=1&pageSize=10)
 export const apiRequestPaginated = async <T>(
   path: string,
   options?: RequestOptions,
@@ -158,8 +182,6 @@ export const apiRequestPaginated = async <T>(
   };
 };
 
-// Lấy HẾT các trang của 1 danh sách (BE giới hạn pageSize ≤ 50) — dùng cho danh sách ngắn
-// mà màn hình cần đủ để tính tổng (đơn cọc, lệnh rút, giao dịch của 1 người)
 export const apiRequestAll = async <T>(
   path: string,
   options: RequestOptions = {},
@@ -177,11 +199,8 @@ export const apiRequestAll = async <T>(
   return all;
 };
 
-// Khoá chống gửi trùng cho route BE gắn @Idempotent (gửi lại cùng khoá → BE trả kết quả cũ, không tạo 2 lần)
 export const newIdempotencyKey = () =>
   `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 
-// Ảnh BE lưu trên S3 có URL dạng http://localhost:9000/... — máy ảo không mở được "localhost"
-// → đổi sang địa chỉ máy tính nhìn từ thiết bị. Dùng: <Image source={{ uri: toDeviceUrl(url) }} />
 export const toDeviceUrl = (url?: string | null) =>
   url ? url.replace(/\/\/(localhost|127\.0\.0\.1)(?=[:/])/, `//${API_HOST}`) : '';

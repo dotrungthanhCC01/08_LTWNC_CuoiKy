@@ -33,7 +33,18 @@ module.exports = {
         'jakarta-medium': 'PlusJakartaSans-Medium',
         'jakarta-semibold': 'PlusJakartaSans-SemiBold',
         'jakarta-bold': 'PlusJakartaSans-Bold',
-        momo: 'MomoSignature-Regular',
+      },
+      // Hiệu ứng vào màn (các màn đăng nhập/đăng ký): className="animate-fade-up"
+      // Khối hiện dần (mờ → rõ) và trượt lên 24px trong 0.6s, chậm dần cuối (ease-out).
+      // NativeWind tự đổi sang animation trên app. Sửa file này phải chạy Metro --reset-cache.
+      keyframes: {
+        'fade-up': {
+          '0%': { opacity: '0', transform: 'translateY(24px)' },
+          '100%': { opacity: '1', transform: 'translateY(0px)' },
+        },
+      },
+      animation: {
+        'fade-up': 'fade-up 0.6s ease-out',
       },
     },
   },

@@ -12,13 +12,11 @@ import { COLORS } from '../theme/colors';
 
 type FormFieldProps = TextInputProps & {
   label: string;
-  // Icon bên trái, không bắt buộc (form đăng nhập/đăng ký theo mẫu không có icon)
   icon?: LucideIcon;
   right?: React.ReactNode;
   error?: string;
 };
 
-// Ô nhập: viền chuyển màu mượt khi focus, viền đỏ + dòng báo lỗi khi có error
 const FormField = ({
   label,
   icon: Icon,

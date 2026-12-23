@@ -4,9 +4,6 @@ import { CircleAlert, Inbox, LucideIcon } from 'lucide-react-native';
 import { COLORS } from '../theme/colors';
 import PrimaryButton from './PrimaryButton';
 
-// 3 trạng thái mọi màn gọi API đều phải có: đang tải / lỗi / không có dữ liệu.
-// Dùng chung để cả nhóm hiển thị giống nhau.
-
 export const LoadingView = ({ text = 'Đang tải...' }: { text?: string }) => (
   <View className="items-center justify-center flex-1 gap-3 py-16">
     <ActivityIndicator size="large" color={COLORS.dark} />

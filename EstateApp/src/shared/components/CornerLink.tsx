@@ -5,12 +5,10 @@ import { COLORS } from '../theme/colors';
 
 interface CornerLinkProps {
   onPress: () => void;
-  // Nhãn đọc màn hình, vd "Xem lệnh rút"
   label: string;
   icon?: LucideIcon;
 }
 
-// Nút tròn nhỏ ở góc thẻ để đi tới màn chi tiết (giống CornerLink ở trang Tổng quan chủ trọ của web)
 const CornerLink = ({ onPress, label, icon: Icon = ArrowUpRight }: CornerLinkProps) => (
   <Pressable
     onPress={onPress}

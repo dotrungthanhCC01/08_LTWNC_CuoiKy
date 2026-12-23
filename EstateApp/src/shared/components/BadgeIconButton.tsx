@@ -6,13 +6,10 @@ import { COLORS } from '../theme/colors';
 interface BadgeIconButtonProps {
   icon: LucideIcon;
   onPress: () => void;
-  // Số hiện trên chấm đỏ; 0 thì ẩn, quá 99 hiện "99+"
   count?: number;
-  // Nhãn đọc màn hình, vd "Tin nhắn"
   label: string;
 }
 
-// Nút tròn trắng trên header (chuông, tin nhắn) kèm số chưa đọc ở góc
 const BadgeIconButton = ({ icon: Icon, onPress, count = 0, label }: BadgeIconButtonProps) => (
   <Pressable
     onPress={onPress}
