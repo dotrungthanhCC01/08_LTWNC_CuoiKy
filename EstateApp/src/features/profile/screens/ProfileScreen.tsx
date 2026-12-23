@@ -6,12 +6,13 @@ import { useNavigation } from '@react-navigation/native';
 import {Bell,Headset,History,KeyRound,LogOut,Receipt,UserPen,
 } from 'lucide-react-native';
 import ScreenHeader from '../../../shared/components/ScreenHeader';
-import ProfileCard from '../components/ProfileCard';
 import MenuRow, { MenuItem } from '../components/MenuRow';
 import { COLORS } from '../../../shared/theme/colors';
 import { useAuthStore } from '../../auth/store/useAuthStore';
 import { endSession } from '../../auth/utils/session';
 import { ClientNavProp, LandlordNavProp } from '../../../navigation/types';
+import Card from '../../../shared/components/Card';
+import MediaHeader from '../../../shared/components/MediaHeader';
 
 // Dùng chung 2 role — Hoàng – Module 2
 // Client: tab "Hồ sơ" | Landlord: mở từ Dashboard
@@ -68,23 +69,16 @@ const ProfileScreen = () => {
         contentContainerStyle={styles.content}
       >
         {/* ── Phần đầu: avatar bên trái, tên + vai trò bên phải ── */}
-        <View style={styles.top}>
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{initial}</Text>
-          </View>
-          <View style={styles.topInfo}>
-            <Text style={styles.name} numberOfLines={1}>
-              {user?.fullName}
-            </Text>
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>
-                {isLandlord ? 'Chủ nhà' : 'Người thuê'}
-              </Text>
-            </View>
-          </View>
-        </View>
+        <Card>
+                  <MediaHeader
+  title={user?.fullName ?? ''}
+  media={<View style={styles.avatar}><Text style={styles.avatarText}>{initial}</Text></View>}
+>
+  <View style={styles.badge}><Text style={styles.badgeText}>{isLandlord ? 'Chủ nhà' : 'Người thuê'}</Text></View>
+</MediaHeader>
+          </Card>
 
-        <ProfileCard title="Tài khoản">
+        <Card title="Tài khoản">
           {accountMenu.map((item, index) => (
             <MenuRow
               key={item.label}
@@ -92,14 +86,14 @@ const ProfileScreen = () => {
               last={index === accountMenu.length - 1}
             />
           ))}
-        </ProfileCard>
+        </Card>
 
-        <ProfileCard title="Về ứng dụng">
+        <Card title="Về ứng dụng">
           <MenuRow
             item={{ label: 'Hỗ trợ', icon: Headset, onPress: openSupport }}
             last
           />
-        </ProfileCard>
+        </Card>
 
         {/* ── Đăng xuất → RootNavigator tự quay về màn Đăng nhập ── */}
         <Pressable onPress={endSession}>
