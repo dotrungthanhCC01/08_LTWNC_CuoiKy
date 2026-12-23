@@ -5,7 +5,6 @@ import { COLORS } from '../../../shared/theme/colors';
 import { PopularCity } from '../hooks/usePopularCities';
 import ListingImage from './ListingImage';
 
-// Thẻ "Khu vực nổi bật": ảnh trái, tên tỉnh + số tin, nút mũi tên
 const LocationCard = ({
   city,
   onPress,

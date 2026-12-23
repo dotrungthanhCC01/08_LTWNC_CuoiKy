@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -26,15 +25,15 @@ import { ClientNavProp } from '../../../navigation/types';
 import MasonryGrid from '../../listings/components/MasonryGrid';
 import { favoritesApi } from '../api/favorites.api';
 import { useFavoriteStore } from '../store/useFavoriteStore';
+import { appAlert } from '../../../shared/components/AppDialog';
 
-// Tab "Yêu thích": GET /favorites (mới lưu đứng trước)
 const FavoritesScreen = () => {
   const navigation = useNavigation<ClientNavProp>();
   const insets = useSafeAreaInsets();
   const { items, loaded, loading, error, load, reset } = useFavoriteStore();
 
   const clearAll = () =>
-    Alert.alert('Xoá tất cả?', 'Bỏ toàn bộ tin khỏi danh sách yêu thích.', [
+    appAlert('Xoá tất cả?', 'Bỏ toàn bộ tin khỏi danh sách yêu thích.', [
       { text: 'Huỷ', style: 'cancel' },
       {
         text: 'Xoá',
@@ -45,7 +44,7 @@ const FavoritesScreen = () => {
             reset();
             load();
           } catch (e) {
-            Alert.alert('Không xoá được', getErrorMessage(e));
+            appAlert('Không xoá được', getErrorMessage(e));
           }
         },
       },

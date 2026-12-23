@@ -21,8 +21,6 @@ import {
   SearchSort,
 } from '../types/listing.types';
 
-// Nhãn tiếng Việt cho các mã của BE — giống web (smart-estate-web/features/listings/api)
-
 export const LISTING_TYPE_LABEL: Record<ListingType, string> = {
   RENT: 'Cho thuê',
   SALE: 'Đang bán',
@@ -62,7 +60,6 @@ export const AMENITIES: { code: Amenity; label: string; icon: LucideIcon }[] = [
   { code: 'PET_ALLOWED', label: 'Nuôi thú cưng', icon: PawPrint },
 ];
 
-// "3,5 triệu" · "2,1 tỷ" · "850 nghìn"
 export const formatVnd = (vnd: number) => {
   const fmt = (n: number) =>
     n.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
@@ -72,13 +69,16 @@ export const formatVnd = (vnd: number) => {
   return `${fmt(vnd)} đ`;
 };
 
-// Giá kèm đơn vị theo loại tin: thuê tính theo tháng
+export const formatPriceShort = (vnd: number) => {
+  const fmt = (n: number, digits: number) =>
+    n.toLocaleString('vi-VN', { maximumFractionDigits: digits });
+  if (vnd >= 1_000_000_000) return `${fmt(vnd / 1_000_000_000, 2)} tỷ`;
+  if (vnd >= 1_000_000) return `${fmt(vnd / 1_000_000, 1)} tr`;
+  return `${vnd.toLocaleString('vi-VN')} đ`;
+};
+
 export const formatListingPrice = (l: Pick<ListingSummary, 'priceVnd' | 'listingType'>) =>
   `${formatVnd(l.priceVnd)}${l.listingType === 'RENT' ? '/tháng' : ''}`;
-
-// "Ba Đình, Hà Nội"
-export const formatLocation = (l: Pick<ListingSummary, 'district' | 'city'>) =>
-  [l.district, l.city].filter(Boolean).join(', ');
 
 export const formatArea = (m2: number) =>
   `${m2.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} m²`;

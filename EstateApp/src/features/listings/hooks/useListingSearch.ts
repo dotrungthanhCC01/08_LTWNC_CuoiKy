@@ -3,7 +3,6 @@ import { getErrorMessage } from '../../../shared/utils/getErrorMessage';
 import { listingsApi } from '../api/listings.api';
 import { ListingFilters, ListingSummary } from '../types/listing.types';
 
-// Bỏ dấu + chữ thường để tìm "ha noi" vẫn ra "Hà Nội"
 const normalize = (s: string) =>
   s
     .normalize('NFD')
@@ -12,7 +11,6 @@ const normalize = (s: string) =>
     .replace(/Đ/g, 'D')
     .toLowerCase();
 
-// BE chưa có tham số loại BĐS và từ khoá → lọc tại app trên kết quả BE trả (giống web)
 const matchLocal = (l: ListingSummary, f: ListingFilters) => {
   if (f.propertyType && l.propertyType !== f.propertyType) return false;
   const keyword = f.keyword?.trim();
@@ -27,7 +25,6 @@ const matchLocal = (l: ListingSummary, f: ListingFilters) => {
   return true;
 };
 
-// Tìm kiếm có phân trang: kéo xuống cuối thì loadMore, kéo từ trên xuống thì refresh
 export const useListingSearch = (filters: ListingFilters, pageSize = 20) => {
   const [items, setItems] = useState<ListingSummary[]>([]);
   const [page, setPage] = useState(1);
@@ -39,7 +36,6 @@ export const useListingSearch = (filters: ListingFilters, pageSize = 20) => {
   const [error, setError] = useState<string | null>(null);
   const callId = useRef(0);
 
-  // Chỉ gửi lên BE các bộ lọc BE hiểu; đổi keyword/propertyType không cần gọi lại API
   const { keyword, propertyType, ...serverFilters } = filters;
   const serverKey = JSON.stringify(serverFilters);
 
@@ -88,7 +84,6 @@ export const useListingSearch = (filters: ListingFilters, pageSize = 20) => {
 
   return {
     items: visible,
-    // Tổng số tin BE tìm được (chưa tính lọc tại app)
     total,
     loading,
     refreshing,

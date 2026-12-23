@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
-  ScrollView,
   StyleProp,
   Text,
   View,
@@ -15,21 +14,25 @@ import {
 import { useNavigation } from '@react-navigation/native';
 import type { WebView, WebViewMessageEvent } from 'react-native-webview';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
-import { MapPinOff, RotateCw } from 'lucide-react-native';
+import {
+  MapPinOff,
+  Minus,
+  Plus,
+  RotateCw,
+} from 'lucide-react-native';
 import { EmptyState } from '../../../shared/components/StateViews';
 import { useAsync } from '../../../shared/hooks/useAsync';
+import { FilterButton } from '../components/FilterButton';
 import { COLORS } from '../../../shared/theme/colors';
 import { getTabBarSpace } from '../../../shared/theme/layout';
 import { ClientNavProp } from '../../../navigation/types';
 import { listingsApi } from '../api/listings.api';
-import Chip from '../components/Chip';
+import FilterSheet, { countActiveFilters } from '../components/FilterSheet';
 import ListingCard from '../components/ListingCard';
 import { MAP_HTML } from '../components/mapHtml';
-import { ListingSummary, ListingType, PropertyType } from '../types/listing.types';
-import { LISTING_TYPE_LABEL, PROPERTY_TYPE_LABEL } from '../utils/listingLabels';
+import { regionOf } from '../../../shared/geo/adminBoundaries';
+import { ListingFilters, ListingSummary } from '../types/listing.types';
 
-// Kiểu props của react-native-webview lệch với React Native 0.87 (TS suy ra never)
-// → khai báo lại đúng các props đang dùng
 type MapWebViewProps = {
   ref?: React.Ref<WebView>;
   source: { html: string };
@@ -37,8 +40,6 @@ type MapWebViewProps = {
   onMessage: (e: WebViewMessageEvent) => void;
   style?: StyleProp<ViewStyle>;
 };
-// Nạp thư viện bản đồ an toàn: app chưa build lại sau khi cài react-native-webview
-// thì thiếu phần native → hiện thông báo thay vì làm lỗi cả tab
 const MapWebView: React.ComponentType<MapWebViewProps> | null = (() => {
   try {
     return require('react-native-webview').WebView;
@@ -47,10 +48,8 @@ const MapWebView: React.ComponentType<MapWebViewProps> | null = (() => {
   }
 })();
 
-// BE trả tối đa 50 tin/trang → gom vài trang để bản đồ đủ dày
 const MAX_PAGES = 4;
 
-// Nhãn giá ngắn trên ghim: "3,5tr" · "2,1 tỷ"
 const shortPrice = (vnd: number) => {
   const f = (n: number) => n.toLocaleString('vi-VN', { maximumFractionDigits: 1 });
   if (vnd >= 1_000_000_000) return `${f(vnd / 1_000_000_000)} tỷ`;
@@ -58,27 +57,50 @@ const shortPrice = (vnd: number) => {
   return `${f(vnd / 1_000)}k`;
 };
 
-// Tab "Bản đồ": ghim giá các tin trên bản đồ, bấm ghim hiện thẻ tin ở dưới
 const MapViewScreen = () => {
   const navigation = useNavigation<ClientNavProp>();
   const insets = useSafeAreaInsets();
   const webRef = useRef<WebView>(null);
   const [ready, setReady] = useState(false);
-  const [listingType, setListingType] = useState<ListingType | undefined>();
-  const [propertyType, setPropertyType] = useState<PropertyType | undefined>();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [filters, setFilters] = useState<ListingFilters>({});
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const activeCount = countActiveFilters(filters);
+  const { propertyType } = filters;
+  const serverKey = JSON.stringify({
+    ...filters,
+    keyword: undefined,
+    propertyType: undefined,
+  });
+
+  const cities = useAsync(() => listingsApi.cities(), []);
+  const districts = useAsync(
+    () =>
+      filters.cityId ? listingsApi.districts(filters.cityId) : Promise.resolve([]),
+    [filters.cityId],
+  );
+  const cityName = cities.data?.find(c => c.id === filters.cityId)?.name;
+  const districtName = districts.data?.find(d => d.id === filters.districtId)?.name;
 
   const data = useAsync(async () => {
+    const serverFilters = JSON.parse(serverKey) as ListingFilters;
     const all: ListingSummary[] = [];
     for (let page = 1; page <= MAX_PAGES; page++) {
-      const res = await listingsApi.search({ listingType, page, pageSize: 50 });
+      const res = await listingsApi.search({ ...serverFilters, page, pageSize: 50 });
       all.push(...res.items);
       if (page >= res.totalPages) break;
     }
     return all;
-  }, [listingType]);
+  }, [serverKey]);
 
-  // Loại BĐS lọc tại app (BE chưa có tham số)
+  useEffect(() => {
+    if (!ready) return;
+    const { region, city } = regionOf(cityName, districtName);
+    webRef.current?.injectJavaScript(
+      `window.setRegion(${JSON.stringify(region)}, ${JSON.stringify(city)}); true;`,
+    );
+  }, [ready, cityName, districtName]);
+
   const items = useMemo(
     () =>
       (data.data ?? []).filter(l => !propertyType || l.propertyType === propertyType),
@@ -86,7 +108,6 @@ const MapViewScreen = () => {
   );
   const selected = items.find(l => l.id === selectedId);
 
-  // Gửi danh sách ghim sang bản đồ mỗi khi dữ liệu đổi
   useEffect(() => {
     if (!ready) return;
     const pins = items.map(l => ({
@@ -106,6 +127,9 @@ const MapViewScreen = () => {
   };
 
   const tabSpace = getTabBarSpace(insets.bottom);
+
+  const zoom = (dir: 'In' | 'Out') =>
+    webRef.current?.injectJavaScript(`map.zoom${dir}(); true;`);
 
   if (!MapWebView) {
     return (
@@ -129,54 +153,55 @@ const MapViewScreen = () => {
         style={{ backgroundColor: COLORS.background }}
       />
 
-      {/* Bộ lọc nổi trên bản đồ */}
       <SafeAreaView edges={['top']} className="absolute top-0 left-0 right-0">
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerClassName="gap-2 px-5 pt-2"
-        >
-          <Chip
-            label="Tất cả"
-            active={!listingType && !propertyType}
-            onPress={() => {
-              setListingType(undefined);
-              setPropertyType(undefined);
-            }}
+        <View className="flex-row items-center gap-2 px-5 pt-2">
+          <FilterButton
+            label="Bộ lọc"
+            onPress={() => setSheetOpen(true)}
+            count={activeCount}
           />
-          {(['RENT', 'SALE'] as const).map(t => (
-            <Chip
-              key={t}
-              label={LISTING_TYPE_LABEL[t]}
-              active={listingType === t}
-              onPress={() => setListingType(listingType === t ? undefined : t)}
-            />
-          ))}
-          {(['ROOM', 'APARTMENT', 'HOUSE'] as const).map(t => (
-            <Chip
-              key={t}
-              label={PROPERTY_TYPE_LABEL[t]}
-              active={propertyType === t}
-              onPress={() => setPropertyType(propertyType === t ? undefined : t)}
-            />
-          ))}
-        </ScrollView>
-        <View className="flex-row items-center self-start gap-2 px-4 py-2 mt-3 ml-5 rounded-full bg-card">
-          {data.loading ? (
-            <ActivityIndicator size="small" color={COLORS.foreground} />
-          ) : null}
-          <Text className="text-xs text-foreground font-jakarta-semibold">
-            {data.error ? data.error : `${items.length} tin trên bản đồ`}
-          </Text>
-          {data.error ? (
-            <Pressable onPress={data.reload} hitSlop={8}>
-              <RotateCw size={14} color={COLORS.foreground} />
-            </Pressable>
-          ) : null}
+          <View className="flex-row items-center gap-2 px-4 py-2.5 rounded-full bg-card">
+            {data.loading ? (
+              <ActivityIndicator size="small" color={COLORS.foreground} />
+            ) : null}
+            <Text className="text-xs text-foreground font-jakarta-semibold">
+              {data.error ? data.error : `${items.length} tin`}
+            </Text>
+            {data.error ? (
+              <Pressable onPress={data.reload} hitSlop={8}>
+                <RotateCw size={14} color={COLORS.foreground} />
+              </Pressable>
+            ) : null}
+          </View>
         </View>
       </SafeAreaView>
 
-      {/* Thẻ tin đang chọn */}
+      <FilterSheet
+        visible={sheetOpen}
+        value={filters}
+        onClose={() => setSheetOpen(false)}
+        onApply={next => {
+          setFilters(next);
+          setSheetOpen(false);
+        }}
+      />
+
+      <View className="absolute right-5 top-1/2 -mt-12 overflow-hidden rounded-full bg-card border border-border">
+        <Pressable
+          onPress={() => zoom('In')}
+          className="items-center justify-center w-12 h-12 active:bg-secondary"
+        >
+          <Plus size={20} color={COLORS.foreground} />
+        </Pressable>
+        <View className="h-px mx-2 bg-border" />
+        <Pressable
+          onPress={() => zoom('Out')}
+          className="items-center justify-center w-12 h-12 active:bg-secondary"
+        >
+          <Minus size={20} color={COLORS.foreground} />
+        </Pressable>
+      </View>
+
       {selected ? (
         <Animated.View
           key={selected.id}

@@ -13,20 +13,19 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
-import { ChevronLeft, Search, SearchX, SlidersHorizontal, X } from 'lucide-react-native';
+import { ChevronLeft, Search, SearchX, X } from 'lucide-react-native';
 import {
   EmptyState,
   ErrorView,
   LoadingView,
 } from '../../../shared/components/StateViews';
+import { FilterButton } from './FilterButton';
 import { COLORS } from '../../../shared/theme/colors';
 import { getTabBarSpace } from '../../../shared/theme/layout';
 import { ClientNavProp } from '../../../navigation/types';
 import { useListingSearch } from '../hooks/useListingSearch';
 import { ListingFilters, SearchSort } from '../types/listing.types';
 import {
-  LISTING_TYPE_LABEL,
-  PROPERTY_TYPE_LABEL,
   SORT_LABEL,
 } from '../utils/listingLabels';
 import Chip from './Chip';
@@ -36,7 +35,6 @@ import MasonryGrid from './MasonryGrid';
 interface ListingSearchViewProps {
   title?: string;
   initialFilters?: ListingFilters;
-  // true: màn nằm trong tab (chừa chỗ thanh tab, không có nút quay lại)
   inTab?: boolean;
   autoFocus?: boolean;
   openFilter?: boolean;
@@ -44,7 +42,6 @@ interface ListingSearchViewProps {
 
 const SORTS = Object.keys(SORT_LABEL) as Exclude<SearchSort, 'distance'>[];
 
-// Màn tìm kiếm dùng chung cho tab "Tìm kiếm" và màn "Danh sách" (mở từ trang chủ)
 const ListingSearchView = ({
   title = 'Bất động sản',
   initialFilters,
@@ -61,7 +58,6 @@ const ListingSearchView = ({
   const [sheetOpen, setSheetOpen] = useState(!!openFilter);
   const debounce = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  // Gõ xong 300ms mới lọc, tránh giật khi gõ nhanh
   useEffect(() => {
     clearTimeout(debounce.current);
     debounce.current = setTimeout(
@@ -80,7 +76,6 @@ const ListingSearchView = ({
     set({ sort: SORTS[(SORTS.indexOf(sort) + 1) % SORTS.length] });
   const activeCount = countActiveFilters(filters);
 
-  // Gần chạm đáy → tải trang kế
   const onScroll = ({ nativeEvent: e }: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (e.layoutMeasurement.height + e.contentOffset.y > e.contentSize.height - 400) {
       search.loadMore();
@@ -92,7 +87,6 @@ const ListingSearchView = ({
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
-      {/* Thanh tiêu đề */}
       <View className="flex-row items-center justify-between px-5 py-2">
         {inTab ? (
           <View className="w-11" />
@@ -106,23 +100,9 @@ const ListingSearchView = ({
           </Pressable>
         )}
         <Text className="text-lg text-foreground font-jakarta-bold">{title}</Text>
-        <Pressable
-          onPress={() => setSheetOpen(true)}
-          hitSlop={8}
-          className="items-center justify-center rounded-full w-11 h-11 bg-card"
-        >
-          <SlidersHorizontal size={20} color={COLORS.foreground} />
-          {activeCount > 0 ? (
-            <View className="absolute items-center justify-center w-5 h-5 rounded-full -top-1 -right-1 bg-foreground">
-              <Text className="text-[10px] text-primary-foreground font-jakarta-bold">
-                {activeCount}
-              </Text>
-            </View>
-          ) : null}
-        </Pressable>
+        <FilterButton onPress={() => setSheetOpen(true)} count={activeCount} />
       </View>
 
-      {/* Ô tìm kiếm */}
       <View className="flex-row items-center gap-2 px-5 mx-5 mt-2 rounded-full bg-card">
         <Search size={20} color={COLORS.mutedForeground} />
         <TextInput
@@ -140,45 +120,6 @@ const ListingSearchView = ({
           </Pressable>
         ) : null}
       </View>
-
-      {/* Chip nhanh: nhu cầu, loại BĐS, sắp xếp */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        className="flex-grow-0 mt-4"
-        contentContainerClassName="gap-2 px-5"
-      >
-        <Chip
-          label="Tất cả"
-          active={!filters.listingType && !filters.propertyType}
-          onPress={() => set({ listingType: undefined, propertyType: undefined })}
-        />
-        {(['RENT', 'SALE'] as const).map(t => (
-          <Chip
-            key={t}
-            label={LISTING_TYPE_LABEL[t]}
-            active={filters.listingType === t}
-            onPress={() =>
-              set({
-                listingType: filters.listingType === t ? undefined : t,
-                minPrice: undefined,
-                maxPrice: undefined,
-              })
-            }
-          />
-        ))}
-        {(['ROOM', 'APARTMENT', 'HOUSE'] as const).map(t => (
-          <Chip
-            key={t}
-            label={PROPERTY_TYPE_LABEL[t]}
-            active={filters.propertyType === t}
-            onPress={() =>
-              set({ propertyType: filters.propertyType === t ? undefined : t })
-            }
-          />
-        ))}
-        <Chip label={SORT_LABEL[sort]} dropdown onPress={nextSort} />
-      </ScrollView>
 
       {search.loading ? (
         <LoadingView text="Đang tìm..." />
@@ -207,11 +148,14 @@ const ListingSearchView = ({
             />
           }
         >
-          <Text className="mb-3 text-sm text-muted-foreground font-jakarta">
-            {filters.keyword || filters.propertyType
-              ? `${search.items.length} kết quả phù hợp`
-              : `${search.total} tin đăng`}
-          </Text>
+          <View className="flex-row items-center justify-between mb-3">
+            <Text className="text-sm text-muted-foreground font-jakarta">
+              {filters.keyword || filters.propertyType
+                ? `${search.items.length} kết quả phù hợp`
+                : `${search.total} tin đăng`}
+            </Text>
+            <Chip label={SORT_LABEL[sort]} dropdown onPress={nextSort} />
+          </View>
           {search.items.length === 0 ? (
             <EmptyState
               icon={SearchX}

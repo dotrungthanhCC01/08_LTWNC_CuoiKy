@@ -17,8 +17,6 @@ interface FavoriteButtonProps {
   className?: string;
 }
 
-// Nút trái tim dùng ở mọi thẻ tin — các feature khác import component này,
-// không tự gọi API yêu thích
 const FavoriteButton = ({
   listing,
   size = 18,

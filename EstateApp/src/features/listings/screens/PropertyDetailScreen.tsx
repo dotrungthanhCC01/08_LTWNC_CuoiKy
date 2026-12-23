@@ -1,6 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
-  Alert,
   FlatList,
   Linking,
   Pressable,
@@ -10,7 +9,9 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useNavigation, useRoute } from '@react-navigation/native';
+import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
+import { depositsApi } from '../../deposits/api/deposits.api';
+import { isOverduePending } from '../../deposits/utils/depositStatus';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import {
   Bath,
@@ -30,6 +31,8 @@ import { COLORS } from '../../../shared/theme/colors';
 import { ClientNavProp, ClientRoute } from '../../../navigation/types';
 import FavoriteButton from '../../favorites/components/FavoriteButton';
 import ChatWithOwnerButton from '../../chat/components/ChatWithOwnerButton';
+import BookViewingButton, { ViewingClosedNote } from '../../viewings/components/BookViewingButton';
+import MiniMap from '../components/MiniMap';
 import { listingsApi } from '../api/listings.api';
 import ListingImage from '../components/ListingImage';
 import TypeBadge from '../components/TypeBadge';
@@ -37,14 +40,16 @@ import { ListingDetail, ListingSummary } from '../types/listing.types';
 import {
   AMENITIES,
   formatArea,
-  formatVnd,
+  formatPriceShort,
   PROPERTY_TYPE_LABEL,
   STATUS_LABEL,
 } from '../utils/listingLabels';
+import { formatVndFull } from '../../../shared/utils/formatPrice';
+import { appAlert } from '../../../shared/components/AppDialog';
 
 const HERO_HEIGHT = 380;
+const DESC_LINES = 4;
 
-// Chi tiết → dạng tóm tắt để dùng chung nút yêu thích
 const toSummary = (d: ListingDetail): ListingSummary => ({
   ...d,
   coverImageUrl: d.images[0]?.url ?? null,
@@ -66,10 +71,9 @@ const Feature = ({ icon: Icon, label }: { icon: typeof Ruler; label: string }) =
 
 const call = (phone: string) =>
   Linking.openURL(`tel:${phone}`).catch(() =>
-    Alert.alert('Không mở được', `Số điện thoại: ${phone}`),
+    appAlert('Không mở được', `Số điện thoại: ${phone}`),
   );
 
-// Chi tiết tin: GET /listings/:id + người đăng GET /users/:ownerId/public
 const PropertyDetailScreen = () => {
   const navigation = useNavigation<ClientNavProp>();
   const { id } = useRoute<ClientRoute<'PropertyDetail'>>().params;
@@ -77,8 +81,29 @@ const PropertyDetailScreen = () => {
   const { width } = useWindowDimensions();
   const [imageIndex, setImageIndex] = useState(0);
   const [expanded, setExpanded] = useState(false);
+  const [descLong, setDescLong] = useState(false);
 
   const detail = useAsync(() => listingsApi.detail(id), [id]);
+  const myHold = useAsync(
+    () =>
+      depositsApi
+        .mine()
+        .then(r => r.items.find(d => d.listingId === id && d.status === 'PENDING_PAYMENT' && !isOverduePending(d)) ?? null)
+        .catch(() => null),
+    [id],
+  );
+  const firstFocus = useRef(true);
+  useFocusEffect(
+    useCallback(() => {
+      if (firstFocus.current) {
+        firstFocus.current = false;
+        return;
+      }
+      detail.refresh();
+      myHold.refresh();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []),
+  );
   const listing = detail.data;
   const owner = useAsync(
     () => (listing ? listingsApi.owner(listing.ownerId) : Promise.resolve(null)),
@@ -111,9 +136,9 @@ const PropertyDetailScreen = () => {
     <View className="flex-1 bg-background">
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 120 + insets.bottom }}
+        className="bg-card"
+        contentContainerClassName="bg-background"
       >
-        {/* Ảnh: vuốt ngang, bấm để xem toàn màn */}
         <View style={{ height: HERO_HEIGHT }}>
           {images.length ? (
             <FlatList
@@ -163,9 +188,9 @@ const PropertyDetailScreen = () => {
           </View>
         </View>
 
-        {/* Nội dung */}
         <Animated.View
           entering={FadeInDown.duration(450)}
+          style={{ paddingBottom: 190 + insets.bottom }}
           className="gap-6 px-5 pt-6 -mt-6 bg-card rounded-t-[32px]"
         >
           <View className="gap-3">
@@ -191,7 +216,6 @@ const PropertyDetailScreen = () => {
             </View>
           </View>
 
-          {/* Thông tin chính */}
           <View className="gap-3">
             <Text className="text-lg text-foreground font-jakarta-bold">Thông tin</Text>
             <View className="flex-row gap-3">
@@ -207,7 +231,6 @@ const PropertyDetailScreen = () => {
             </View>
           </View>
 
-          {/* Tiện ích */}
           <View className="gap-3">
             <Text className="text-lg text-foreground font-jakarta-bold">Tiện ích</Text>
             {amenities.length ? (
@@ -215,10 +238,10 @@ const PropertyDetailScreen = () => {
                 {amenities.map(({ code, label, icon: Icon }) => (
                   <View
                     key={code}
-                    className="flex-row items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-background"
+                    className="flex-row items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-foreground"
                   >
-                    <Icon size={16} color={COLORS.foreground} />
-                    <Text className="text-sm text-foreground font-jakarta-medium">
+                    <Icon size={16} color={COLORS.background} />
+                    <Text className="text-sm text-primary-foreground font-jakarta-medium">
                       {label}
                     </Text>
                   </View>
@@ -231,21 +254,31 @@ const PropertyDetailScreen = () => {
             )}
           </View>
 
-          {/* Mô tả */}
           {listing.description ? (
             <View className="gap-2">
               <Text className="text-lg text-foreground font-jakarta-bold">Mô tả</Text>
-              <Text
-                numberOfLines={expanded ? undefined : 4}
-                className="text-sm leading-6 text-muted-foreground font-jakarta"
-              >
-                {listing.description}
-              </Text>
-              <Pressable onPress={() => setExpanded(v => !v)} hitSlop={6}>
-                <Text className="text-sm text-foreground font-jakarta-semibold">
-                  {expanded ? 'Thu gọn' : 'Xem thêm'}
+              <View>
+                <Text
+                  onTextLayout={e => setDescLong(e.nativeEvent.lines.length > DESC_LINES)}
+                  className="absolute left-0 right-0 text-sm leading-6 opacity-0 font-jakarta"
+                  aria-hidden
+                >
+                  {listing.description}
                 </Text>
-              </Pressable>
+                <Text
+                  numberOfLines={expanded ? undefined : DESC_LINES}
+                  className="text-sm leading-6 text-muted-foreground font-jakarta"
+                >
+                  {listing.description}
+                </Text>
+              </View>
+              {descLong ? (
+                <Pressable onPress={() => setExpanded(v => !v)} hitSlop={6}>
+                  <Text className="text-sm text-foreground font-jakarta-semibold">
+                    {expanded ? 'Thu gọn' : 'Xem thêm'}
+                  </Text>
+                </Pressable>
+              ) : null}
             </View>
           ) : null}
 
@@ -255,12 +288,17 @@ const PropertyDetailScreen = () => {
                 Tiền đặt cọc
               </Text>
               <Text className="text-base text-foreground font-jakarta-bold">
-                {formatVnd(listing.depositAmountVnd)}
+                {formatVndFull(listing.depositAmountVnd)}
               </Text>
             </View>
           ) : null}
 
-          {/* Người đăng */}
+          <MiniMap
+            lat={listing.lat}
+            lng={listing.lng}
+            address={[listing.address, listing.district, listing.city].filter(Boolean).join(', ')}
+          />
+
           {owner.data ? (
             <View className="flex-row items-center gap-3 p-3 rounded-3xl bg-background">
               <View className="items-center justify-center w-12 h-12 rounded-full bg-foreground">
@@ -275,7 +313,6 @@ const PropertyDetailScreen = () => {
                 <Text className="text-xs text-muted-foreground font-jakarta">
                   Chủ nhà · tham gia {new Date(owner.data.createdAt).getFullYear()}
                 </Text>
-                {/* Số điện thoại chủ trọ như trang web; bấm vào để gọi */}
                 {ownerPhone ? (
                   <Pressable onPress={() => call(ownerPhone)} hitSlop={6} className="flex-row items-center gap-1 mt-1">
                     <Phone size={12} color={COLORS.foreground} />
@@ -285,7 +322,6 @@ const PropertyDetailScreen = () => {
                   <Text className="mt-1 text-xs text-muted-foreground font-jakarta">Chủ trọ chưa cập nhật SĐT</Text>
                 )}
               </View>
-              {/* Nhắn tin trong app (Thông – chat): mở hội thoại với chủ nhà, kèm thẻ tin này */}
               <ChatWithOwnerButton
                 ownerId={listing.ownerId}
                 listingId={listing.id}
@@ -304,39 +340,53 @@ const PropertyDetailScreen = () => {
         </Animated.View>
       </ScrollView>
 
-      {/* Thanh dưới: giá + hành động chính */}
       <View
         style={{ paddingBottom: insets.bottom + 12 }}
-        className="absolute bottom-0 left-0 right-0 flex-row items-center gap-4 px-5 pt-4 border-t bg-card border-border rounded-t-3xl"
+        className="absolute bottom-0 left-0 right-0 gap-3 px-5 pt-4 border-t bg-card border-border rounded-t-3xl"
       >
-        <View className="flex-1">
+        <View className="flex-row items-baseline justify-between">
           <Text className="text-xs text-muted-foreground font-jakarta">
             {isRent ? 'Giá thuê' : 'Giá bán'}
           </Text>
           <Text numberOfLines={1} className="text-2xl text-foreground font-jakarta-bold">
-            {formatVnd(listing.priceVnd)}
+            {formatPriceShort(listing.priceVnd)}
             {isRent ? (
               <Text className="text-sm text-muted-foreground font-jakarta">/tháng</Text>
             ) : null}
           </Text>
         </View>
-        <View className="flex-1">
-          {isRent ? (
-            <PrimaryButton
-              title={canDeposit ? 'Đặt cọc' : STATUS_LABEL[listing.status]}
-              disabled={!canDeposit}
-              onPress={() =>
-                navigation.navigate('DepositConfirmation', { propertyId: listing.id })
-              }
-            />
-          ) : (
-            <PrimaryButton
-              title="Gọi chủ nhà"
-              disabled={!ownerPhone}
-              onPress={() => ownerPhone && call(ownerPhone)}
-            />
-          )}
+        <View className="flex-row gap-3">
+          <BookViewingButton
+            listingId={listing.id}
+            listingStatus={listing.status}
+            onListingChanged={detail.setData}
+          />
+          <View className="flex-1">
+            {isRent && myHold.data ? (
+              <PrimaryButton
+                title="Tiếp tục thanh toán"
+                onPress={() =>
+                  myHold.data && navigation.navigate('PaymentQR', { depositId: myHold.data.id })
+                }
+              />
+            ) : isRent ? (
+              <PrimaryButton
+                title={canDeposit ? 'Đặt cọc' : STATUS_LABEL[listing.status]}
+                disabled={!canDeposit}
+                onPress={() =>
+                  navigation.navigate('DepositConfirmation', { propertyId: listing.id })
+                }
+              />
+            ) : (
+              <PrimaryButton
+                title="Gọi chủ nhà"
+                disabled={!ownerPhone}
+                onPress={() => ownerPhone && call(ownerPhone)}
+              />
+            )}
+          </View>
         </View>
+        <ViewingClosedNote listingStatus={listing.status} />
       </View>
     </View>
   );

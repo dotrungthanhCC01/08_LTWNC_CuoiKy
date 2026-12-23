@@ -7,7 +7,6 @@ interface SectionHeaderProps {
   onAction?: () => void;
 }
 
-// Tiêu đề mục + "Xem tất cả"
 const SectionHeader = ({
   title,
   action = 'Xem tất cả',

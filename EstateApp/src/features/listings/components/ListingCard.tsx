@@ -1,14 +1,17 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Bath, BedDouble, MapPin, Ruler } from 'lucide-react-native';
-import FavoriteButton from '../../favorites/components/FavoriteButton';
-import { ListingSummary } from '../types/listing.types';
 import {
-  formatArea,
-  formatListingPrice,
-  PROPERTY_TYPE_LABEL,
-} from '../utils/listingLabels';
-import InfoPill from './InfoPill';
+  Bath,
+  BedDouble,
+  Building2,
+  LucideIcon,
+  MapPin,
+  Ruler,
+} from 'lucide-react-native';
+import FavoriteButton from '../../favorites/components/FavoriteButton';
+import { COLORS } from '../../../shared/theme/colors';
+import { ListingSummary, PropertyType } from '../types/listing.types';
+import { formatArea, formatListingPrice } from '../utils/listingLabels';
 import ListingImage from './ListingImage';
 import TypeBadge from './TypeBadge';
 
@@ -18,7 +21,24 @@ interface ListingCardProps {
   width?: number;
 }
 
-// Thẻ tin lớn (trượt ngang ở trang chủ): ảnh + nhãn + tim, tên + giá, các viên thông tin
+const TYPE_SHORT: Record<PropertyType, string> = {
+  ROOM: 'Phòng trọ',
+  APARTMENT: 'Căn hộ',
+  HOUSE: 'Nhà riêng',
+};
+
+const Stat = ({ icon: Icon, label }: { icon: LucideIcon; label: string }) => (
+  <View className="items-center flex-1 gap-1 py-2.5">
+    <Icon size={16} color={COLORS.mutedForeground} />
+    <Text
+      numberOfLines={1}
+      className="text-xs text-foreground font-jakarta-medium"
+    >
+      {label}
+    </Text>
+  </View>
+);
+
 const ListingCard = ({ listing, onPress, width = 300 }: ListingCardProps) => (
   <Pressable
     onPress={onPress}
@@ -36,29 +56,50 @@ const ListingCard = ({ listing, onPress, width = 300 }: ListingCardProps) => (
       </View>
     </View>
 
-    <View className="gap-1 px-2 pt-3">
-      <Text
-        numberOfLines={1}
-        className="text-lg text-foreground font-jakarta-semibold"
-      >
-        {listing.title}
-      </Text>
-      <Text className="text-base text-foreground font-jakarta-bold">
-        {formatListingPrice(listing)}
-      </Text>
+    <View className="flex-row items-center gap-3 px-2 pt-3">
+      <View className="flex-1 gap-1">
+        <Text
+          numberOfLines={1}
+          className="text-lg text-foreground font-jakarta-semibold"
+        >
+          {listing.title}
+        </Text>
+        <View className="self-start px-3 py-1 rounded-full bg-secondary">
+          <Text className="text-sm text-foreground font-jakarta-bold">
+            {formatListingPrice(listing)}
+          </Text>
+        </View>
+      </View>
+      <View className="items-end max-w-[40%] gap-0.5">
+        <View className="flex-row items-center gap-1">
+          <MapPin size={13} color={COLORS.mutedForeground} />
+          <Text
+            numberOfLines={1}
+            className="shrink text-xs text-foreground font-jakarta-semibold"
+          >
+            {listing.district}
+          </Text>
+        </View>
+        <Text
+          numberOfLines={1}
+          className="text-xs text-muted-foreground font-jakarta"
+        >
+          {listing.city}
+        </Text>
+      </View>
     </View>
 
-    <View className="flex-row flex-wrap gap-1.5 px-2 pt-3 pb-2">
-      <InfoPill icon={MapPin} label={listing.district} />
-      <InfoPill icon={Ruler} label={formatArea(listing.areaM2)} />
-      {listing.bedrooms != null ? (
-        <InfoPill icon={BedDouble} label={`${listing.bedrooms} PN`} />
-      ) : (
-        <InfoPill icon={BedDouble} label={PROPERTY_TYPE_LABEL[listing.propertyType]} />
-      )}
-      {listing.bathrooms != null ? (
-        <InfoPill icon={Bath} label={`${listing.bathrooms} WC`} />
-      ) : null}
+    <View className="flex-row mx-2 mt-3 mb-2 rounded-2xl bg-background">
+      <Stat icon={Ruler} label={formatArea(listing.areaM2)} />
+      <Stat
+        icon={BedDouble}
+        label={listing.bedrooms != null ? `${listing.bedrooms} PN` : '— PN'}
+      />
+      <Stat
+        icon={Bath}
+        label={listing.bathrooms != null ? `${listing.bathrooms} WC` : '— WC'}
+      />
+      <Stat icon={Building2} label={TYPE_SHORT[listing.propertyType]} />
     </View>
   </Pressable>
 );

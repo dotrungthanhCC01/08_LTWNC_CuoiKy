@@ -12,11 +12,11 @@ import {
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
-import { Search, SlidersHorizontal } from 'lucide-react-native';
+import { Search } from 'lucide-react-native';
+import { FilterButton } from '../components/FilterButton';
 import { COLORS } from '../../../shared/theme/colors';
 import { getTabBarSpace } from '../../../shared/theme/layout';
-import { ClientNavProp } from '../../../navigation/types';
+import { ClientNavProp, ClientTabParamList } from '../../../navigation/types';
 import { useAuthStore } from '../../auth/store/useAuthStore';
 import ChatHeaderButton from '../../chat/components/ChatHeaderButton';
 import NotificationBellButton from '../../notifications/components/NotificationBellButton';
@@ -29,7 +29,6 @@ import { usePopularCities } from '../hooks/usePopularCities';
 import { ListingType, PropertyType } from '../types/listing.types';
 import { PROPERTY_TYPE_LABEL } from '../utils/listingLabels';
 
-// Lời chào theo giờ trong ngày
 const greeting = () => {
   const h = new Date().getHours();
   if (h < 11) return 'Chào buổi sáng';
@@ -38,7 +37,6 @@ const greeting = () => {
   return 'Chào buổi tối';
 };
 
-// Chữ cái đầu của tên làm avatar (BE chưa có ảnh đại diện)
 const initials = (name = '') =>
   name
     .trim()
@@ -47,7 +45,6 @@ const initials = (name = '') =>
     .map(w => w[0]?.toUpperCase())
     .join('');
 
-// Tab "Trang chủ": gợi ý tin mới + khu vực nổi bật, đều lấy từ BE
 export const HomeScreen = () => {
   const navigation = useNavigation<ClientNavProp>();
   const insets = useSafeAreaInsets();
@@ -61,8 +58,16 @@ export const HomeScreen = () => {
   );
   const cities = usePopularCities(listingType);
 
+  const openSearch = (
+    params: Omit<NonNullable<ClientTabParamList['SearchTab']>, 'nonce'>,
+  ) =>
+    navigation.navigate('ClientTabs', {
+      screen: 'SearchTab',
+      params: { ...params, nonce: Date.now() },
+    });
+
   const openList = (title: string, extra = {}) =>
-    navigation.navigate('PropertyList', {
+    openSearch({
       title,
       filters: { listingType, propertyType, sort: 'newest', ...extra },
     });
@@ -83,7 +88,6 @@ export const HomeScreen = () => {
           />
         }
       >
-        {/* Lời chào + chuông thông báo */}
         <View className="flex-row items-center justify-between px-5 pt-2">
           <View className="flex-row items-center flex-1 gap-3">
             <View className="items-center justify-center w-12 h-12 rounded-full bg-foreground">
@@ -103,18 +107,16 @@ export const HomeScreen = () => {
               </Text>
             </View>
           </View>
-          {/* Tin nhắn + thông báo (Thông): có số chưa đọc */}
           <View className="flex-row items-center gap-2">
             <ChatHeaderButton />
             <NotificationBellButton />
           </View>
         </View>
 
-        {/* Ô tìm kiếm (bấm vào mở màn tìm kiếm) + nút lọc */}
         <View className="flex-row items-center gap-3 px-5 mt-6">
           <Pressable
             onPress={() =>
-              navigation.navigate('PropertyList', { title: 'Tìm kiếm', autoFocus: true })
+              openSearch({ title: 'Tìm kiếm', autoFocus: true })
             }
             className="flex-row items-center flex-1 gap-3 px-5 py-4 rounded-full bg-card"
           >
@@ -123,17 +125,12 @@ export const HomeScreen = () => {
               Tìm phòng, căn hộ, nhà...
             </Text>
           </Pressable>
-          <Pressable
-            onPress={() =>
-              navigation.navigate('PropertyList', { title: 'Tìm kiếm', openFilter: true })
-            }
-            className="items-center justify-center rounded-full w-14 h-14 bg-foreground"
-          >
-            <SlidersHorizontal size={20} color={COLORS.background} />
-          </Pressable>
+          <FilterButton
+            size="lg"
+            onPress={() => openSearch({ title: 'Tìm kiếm', openFilter: true })}
+          />
         </View>
 
-        {/* Thuê / Mua */}
         <View className="flex-row p-1 mx-5 mt-5 rounded-full bg-secondary">
           {(
             [
@@ -161,7 +158,6 @@ export const HomeScreen = () => {
           ))}
         </View>
 
-        {/* Loại BĐS */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -183,7 +179,6 @@ export const HomeScreen = () => {
           ))}
         </ScrollView>
 
-        {/* Gợi ý cho bạn */}
         <View className="px-5 mt-7">
           <SectionHeader
             title="Gợi ý cho bạn"
@@ -208,11 +203,8 @@ export const HomeScreen = () => {
             decelerationRate="fast"
             contentContainerClassName="gap-3 px-5 py-4"
           >
-            {recommended.items.slice(0, 10).map((item, i) => (
-              <Animated.View
-                key={item.id}
-                entering={FadeInDown.delay(i * 60).duration(400)}
-              >
+            {recommended.items.slice(0, 10).map(item => (
+              <View key={item.id}>
                 <ListingCard
                   listing={item}
                   onPress={() =>
@@ -222,12 +214,11 @@ export const HomeScreen = () => {
                     })
                   }
                 />
-              </Animated.View>
+              </View>
             ))}
           </ScrollView>
         )}
 
-        {/* Khu vực nổi bật */}
         <View className="gap-3 px-5 mt-3">
           <SectionHeader title="Khu vực nổi bật" />
           {cities.loading ? (

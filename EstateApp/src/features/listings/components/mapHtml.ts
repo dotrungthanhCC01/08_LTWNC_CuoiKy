@@ -1,8 +1,5 @@
 import { COLORS } from '../../../shared/theme/colors';
 
-// Trang HTML chạy trong WebView: bản đồ Leaflet + nền ArcGIS (giống web, không cần API key).
-// App → bản đồ:  window.setListings([{ id, lat, lng, label }]), window.selectListing(id)
-// Bản đồ → app:  postMessage(JSON.stringify({ type: 'select', id }))
 export const MAP_HTML = `<!DOCTYPE html>
 <html>
 <head>
@@ -31,6 +28,26 @@ export const MAP_HTML = `<!DOCTYPE html>
   }).addTo(map);
   var markers = {};
   var selected = null;
+
+  var WORLD = [[-85, -180], [-85, 180], [85, 180], [85, -180]];
+  var regionLayer = L.layerGroup().addTo(map);
+  var hasRegion = false;
+  function whenSized(fn) {
+    map.invalidateSize();
+    var s = map.getSize();
+    if (s.x > 0 && s.y > 0) fn(); else setTimeout(function () { whenSized(fn); }, 50);
+  }
+  window.setRegion = function (region, city) {
+    regionLayer.clearLayers();
+    hasRegion = !!(region && region.length);
+    if (!hasRegion) return;
+    L.polygon([WORLD].concat(region), { stroke: false, fillColor: '#18181b', fillOpacity: 0.16, interactive: false }).addTo(regionLayer);
+    if (city) L.polygon(city, { color: '#18181b', weight: 1.2, opacity: 0.45, dashArray: '4, 6', fill: false, interactive: false }).addTo(regionLayer);
+    L.polygon(region, { color: '#18181b', weight: 2.5, opacity: 0.9, fill: false, lineJoin: 'round', interactive: false }).addTo(regionLayer);
+    whenSized(function () {
+      map.fitBounds(L.latLngBounds([].concat.apply([], region)), { padding: [24, 24], maxZoom: 15 });
+    });
+  };
   function send(msg) { window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify(msg)); }
   function icon(label, active) {
     return L.divIcon({ className: '', html: '<div class="price' + (active ? ' active' : '') + '">' + label + '</div>', iconSize: [0, 0] });
@@ -55,7 +72,7 @@ export const MAP_HTML = `<!DOCTYPE html>
       markers[it.id] = m;
       bounds.push([it.lat, it.lng]);
     });
-    if (bounds.length) map.fitBounds(bounds, { padding: [60, 60], maxZoom: 15 });
+    if (bounds.length && !hasRegion) map.fitBounds(bounds, { padding: [60, 60], maxZoom: 15 });
   };
   map.on('click', function () { window.selectListing(null); send({ type: 'select', id: null }); });
   send({ type: 'ready' });
