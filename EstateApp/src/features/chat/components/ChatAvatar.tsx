@@ -6,13 +6,11 @@ import { initials } from '../utils/chatFormat';
 
 interface ChatAvatarProps {
   name: string;
-  // Kênh hỗ trợ: nền đen, icon tai nghe
   support?: boolean;
   online?: boolean;
   size?: number;
 }
 
-// Avatar chữ cái đầu + chấm xanh khi đang online
 const ChatAvatar = ({ name, support, online, size = 48 }: ChatAvatarProps) => (
   <View
     style={{ width: size, height: size }}

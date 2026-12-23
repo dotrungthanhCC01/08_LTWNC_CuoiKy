@@ -9,8 +9,6 @@ interface NotificationItemProps {
   onPress: (n: AppNotification) => void;
 }
 
-// 1 thẻ thông báo: icon theo loại, tiêu đề + giờ, nội dung, chấm cam = chưa đọc.
-// Chưa đọc: thẻ có bóng, chữ đậm. Đã đọc: thẻ phẳng viền mảnh, chữ nhạt hơn.
 const NotificationItem = ({ item, onPress }: NotificationItemProps) => {
   const { icon: Icon, bg, color } = metaOf(item.type);
   const unread = !item.readAt;

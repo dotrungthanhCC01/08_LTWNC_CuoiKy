@@ -10,8 +10,6 @@ interface MessageBubbleProps {
   onPressListing?: (listingId: string) => void;
 }
 
-// Bong bóng tin nhắn: của mình nền đen bên phải, của người kia nền trắng bên trái.
-// Dòng link "/properties/<id>" trong tin được vẽ thành thẻ tin đăng.
 const MessageBubble = ({ message, mine, onPressListing }: MessageBubbleProps) => {
   const { body, listingIds } = splitListingLinks(message.text);
 

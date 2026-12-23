@@ -9,19 +9,12 @@ import {
   TypingEvent,
 } from '../types/chat.types';
 
-// Nghe sự kiện chat trên socket dùng chung (RE.CHAT v1.3). Trả về hàm gỡ listener.
-// Gọi ở navigation/useRealtime.ts khi đăng nhập.
-//   message  → ghép tin vào khung chat + danh sách hội thoại
-//   typing   → ai đang nhập ở hội thoại nào
-//   read     → mốc đã đọc ("Đã xem"), của mình thì hết chưa đọc
-//   presence → chấm online
 export const attachChatRealtime = (socket: Socket, meId: string) => {
   const store = useChatStore.getState;
   let everConnected = false;
 
   const onConnect = () => {
     store().setConnected(true);
-    // Nối lại sau khi rớt: BE không gửi bù tin qua socket → tải lại danh sách + khung đang mở
     if (everConnected) {
       store().loadConversations();
       const active = store().activeId;
@@ -42,7 +35,6 @@ export const attachChatRealtime = (socket: Socket, meId: string) => {
   socket.on('read', onRead);
   socket.on('presence', onPresence);
 
-  // Dọn "đang nhập" quá hạn mỗi giây
   const timer = setInterval(() => store().expireTyping(), 1000);
 
   return () => {
@@ -56,8 +48,6 @@ export const attachChatRealtime = (socket: Socket, meId: string) => {
   };
 };
 
-// Bên gõ: báo "đang nhập" khi gõ, nhắc lại mỗi 2 giây, tự báo dừng sau 3 giây không gõ
-// (BE chỉ chuyển tiếp cho người còn lại, không lưu)
 const HEARTBEAT_MS = 2_000;
 const IDLE_MS = 3_000;
 
@@ -83,7 +73,6 @@ export const useTypingSender = (conversationId: string) => {
     s.lastSent = 0;
   }, [emit]);
 
-  // Gọi mỗi khi nội dung ô nhập đổi
   const onInput = useCallback(
     (text: string) => {
       const s = state.current;
@@ -100,7 +89,6 @@ export const useTypingSender = (conversationId: string) => {
     [emit, stop],
   );
 
-  // Rời màn: báo dừng
   useEffect(() => stop, [stop]);
 
   return { onInput, stop };

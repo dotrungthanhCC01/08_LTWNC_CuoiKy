@@ -7,13 +7,11 @@ import { useChatStore } from '../store/useChatStore';
 
 interface ListingRefCardProps {
   listingId: string;
-  // Bấm thẻ (người thuê: mở chi tiết tin). Không truyền = thẻ chỉ để xem
   onPress?: (listingId: string) => void;
 }
 
 const formatVnd = (v: number) => `${v.toLocaleString('vi-VN')} đ`;
 
-// Thẻ tin đăng nhỏ trong khung chat: ảnh bìa, tiêu đề, giá (GET /listings/:id, nhớ trong store)
 const ListingRefCard = ({ listingId, onPress }: ListingRefCardProps) => {
   const value = useChatStore(s => s.listingRefs[listingId]);
   const ref = value || null;

@@ -10,7 +10,6 @@ import Animated, {
 } from 'react-native-reanimated';
 import { COLORS } from '../../../shared/theme/colors';
 
-// 1 chấm nhảy lên xuống, lệch pha theo thứ tự
 const Dot = ({ index }: { index: number }) => {
   const y = useSharedValue(0);
   useEffect(() => {
@@ -27,7 +26,6 @@ const Dot = ({ index }: { index: number }) => {
   );
 };
 
-// Bong bóng "đang nhập…" của người kia
 const TypingBubble = ({ name }: { name: string }) => (
   <View className="self-start gap-1">
     <View className="flex-row items-center gap-1.5 px-4 py-4 bg-card rounded-3xl rounded-bl-md">

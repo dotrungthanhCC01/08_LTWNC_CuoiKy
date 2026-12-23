@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -41,10 +40,8 @@ import {
   listingRefMessage,
   titleOf,
 } from '../utils/chatFormat';
+import { appAlert } from '../../../shared/components/AppDialog';
 
-// Khung chat 1 hội thoại (dùng chung 2 role):
-//   GET /conversations/:id/messages (cuộn lên tải tin cũ), POST .../messages, POST .../read
-//   socket: tin mới, "đang nhập", "Đã xem", online
 const ChatRoomScreen = () => {
   const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
   const { conversationId: id, askingListingId, askingTitle } =
@@ -55,7 +52,6 @@ const ChatRoomScreen = () => {
 
   const conversation = useChatStore(s => s.conversations.find(c => c.id === id));
   const thread = useChatStore(s => s.threads[id]);
-  // Lấy nguyên object (giữ tham chiếu ổn định), không tạo mảng mới trong selector
   const typingMap = useChatStore(s => s.typing[id]);
   const { loadConversations, loadMessages, loadOlder, send, markRead, setActive } =
     useChatStore.getState();
@@ -65,21 +61,18 @@ const ChatRoomScreen = () => {
   const [askingDismissed, setAskingDismissed] = useState(false);
   const typist = useTypingSender(id);
 
-  // Mở màn: đánh dấu đang xem (tin tới không tính chưa đọc) + tải tin
   useEffect(() => {
     setActive(id);
     loadMessages(id);
     return () => setActive(null);
   }, [id, setActive, loadMessages]);
 
-  // Vào thẳng từ nơi khác mà danh sách chưa có hội thoại này
   useEffect(() => {
     if (!conversation) loadConversations();
   }, [conversation, loadConversations]);
 
   const items = useMemo(() => thread?.items ?? [], [thread?.items]);
 
-  // "Đã xem": đánh dấu đã đọc lúc mở và mỗi khi có tin mới của người kia
   const lastOtherId = items.find(m => m.senderId !== meId)?.id;
   useEffect(() => {
     if (meId) markRead(id, meId);
@@ -89,7 +82,6 @@ const ChatRoomScreen = () => {
   const title = conversation ? titleOf(conversation, meId) : 'Tin nhắn';
   const online = !!conversation && !isSupport && isPartnerOnline(conversation, meId);
 
-  // Tin cuối của mình: người kia đã đọc tới đó chưa
   const myLast = items.find(m => m.senderId === meId);
   const seen =
     !!myLast &&
@@ -101,7 +93,6 @@ const ChatRoomScreen = () => {
     .map(uid => conversation?.participants.find(p => p.userId === uid)?.fullName)
     .filter(Boolean)[0];
 
-  // Thẻ tin đang hỏi: chỉ gửi kèm khi tin được nhắc gần nhất trong hội thoại là phòng khác
   const lastRefId = items.flatMap(m => listingIdsIn(m.text))[0];
   const asking = askingListingId?.toLowerCase();
   const pendingRef =
@@ -125,7 +116,7 @@ const ChatRoomScreen = () => {
       setText('');
       setAskingDismissed(true);
     } catch (e) {
-      Alert.alert('Chưa gửi được', getErrorMessage(e));
+      appAlert('Chưa gửi được', getErrorMessage(e));
     } finally {
       setSending(false);
     }
@@ -135,7 +126,6 @@ const ChatRoomScreen = () => {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
-      {/* Header: quay lại + avatar + tên + trạng thái */}
       <View className="flex-row items-center gap-3 px-5 py-2">
         <Pressable
           onPress={navigation.goBack}
@@ -161,7 +151,6 @@ const ChatRoomScreen = () => {
         </View>
       </View>
 
-      {/* Hội thoại cũ tạo theo từng tin (có listingId): ghim thẻ tin đó ở đầu */}
       {conversation?.listingId ? (
         <View className="px-5 pb-2">
           <ListingRefCard listingId={conversation.listingId} onPress={openListing} />
@@ -177,7 +166,6 @@ const ChatRoomScreen = () => {
         ) : !thread?.loaded ? (
           <LoadingView />
         ) : (
-          // inverted: tin mới nhất ở dưới cùng, cuộn lên để tải tin cũ
           <FlatList
             inverted
             data={items}
@@ -188,7 +176,6 @@ const ChatRoomScreen = () => {
             onEndReached={() => loadOlder(id)}
             onEndReachedThreshold={0.3}
             renderItem={({ item, index }) => {
-              // Dải ngày ở TRÊN tin đầu tiên của mỗi ngày (tin cũ hơn nằm ở index + 1)
               const older = items[index + 1];
               const showDay = !older || dayLabel(older.createdAt) !== dayLabel(item.createdAt);
               const mine = item.senderId === meId;
@@ -210,7 +197,6 @@ const ChatRoomScreen = () => {
                 </View>
               );
             }}
-            // inverted → Header nằm ở đáy (ngay trên ô nhập), Footer nằm ở đỉnh
             ListHeaderComponent={typingName ? <TypingBubble name={typingName} /> : undefined}
             ListFooterComponent={
               thread.loadingMore ? (
@@ -227,7 +213,6 @@ const ChatRoomScreen = () => {
           />
         )}
 
-        {/* Thẻ tin đang hỏi: gửi kèm tin nhắn đầu tiên */}
         {pendingRef ? (
           <View className="flex-row items-center gap-2 px-5 pt-2">
             <View className="flex-1 gap-1">
@@ -247,7 +232,6 @@ const ChatRoomScreen = () => {
           </View>
         ) : null}
 
-        {/* Ô nhập + nút gửi */}
         <View
           className="flex-row items-end gap-2 px-5 pt-3"
           style={{ paddingBottom: insets.bottom + 12 }}
@@ -291,6 +275,5 @@ export default ChatRoomScreen;
 const styles = StyleSheet.create({
   list: { flexGrow: 1, paddingHorizontal: 20, paddingVertical: 12, gap: 8 },
   input: { maxHeight: 120 },
-  // ListEmptyComponent của FlatList inverted bị lật ngược → lật lại
   flip: { transform: [{ scaleY: -1 }] },
 });

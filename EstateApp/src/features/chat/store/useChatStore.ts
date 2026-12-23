@@ -11,7 +11,6 @@ import {
   TypingEvent,
 } from '../types/chat.types';
 
-// Tin của 1 hội thoại. items xếp MỚI → CŨ (khớp FlatList inverted và trang 1 = mới nhất của BE)
 export type Thread = {
   items: ChatMessage[];
   page: number;
@@ -32,7 +31,6 @@ const emptyThread: Thread = {
   error: null,
 };
 
-// Phòng hờ mất tín hiệu "ngừng gõ" (bên kia rớt mạng): quá 5 giây không nhận thêm thì tự tắt
 const TYPING_EXPIRE_MS = 5_000;
 
 interface ChatState {
@@ -42,11 +40,8 @@ interface ChatState {
   error: string | null;
   connected: boolean;
   threads: Record<string, Thread>;
-  // conversationId → (userId → hết hạn lúc nào, ms)
   typing: Record<string, Record<string, number>>;
-  // Hội thoại đang mở trên màn hình: tin tới đây không tính "chưa đọc"
   activeId: string | null;
-  // Thẻ tin đăng: null = đang tải, false = lỗi / tin đã gỡ
   listingRefs: Record<string, ListingRef | null | false>;
 
   loadConversations: () => Promise<void>;
@@ -58,7 +53,6 @@ interface ChatState {
   setActive: (conversationId: string | null) => void;
   loadListingRef: (listingId: string) => void;
 
-  // Sự kiện socket
   setConnected: (connected: boolean) => void;
   receiveMessage: (msg: ChatMessage, meId: string) => void;
   applyRead: (e: ReadEvent, meId: string) => void;
@@ -81,7 +75,6 @@ const initial = {
   listingRefs: {} as Record<string, ListingRef | null | false>,
 };
 
-// Ghép tin mới vào đầu (bỏ trùng id: tin mình gửi về cả qua REST lẫn socket)
 const prepend = (items: ChatMessage[], msg: ChatMessage) =>
   items.some(m => m.id === msg.id) ? items : [msg, ...items];
 
@@ -125,7 +118,6 @@ export const useChatStore = create<ChatState>((set, get) => {
       patchThread(id, { loading: true, error: null });
       try {
         const res = await chatApi.listMessages(id, 1);
-        // Giữ tin tới qua socket trong lúc đang tải (mới hơn trang 1)
         const fresh = res.items;
         const extra = (get().threads[id]?.items ?? []).filter(
           m => !fresh.some(f => f.id === m.id) && m.createdAt > (fresh[0]?.createdAt ?? ''),
@@ -149,7 +141,6 @@ export const useChatStore = create<ChatState>((set, get) => {
       patchThread(id, { loadingMore: true });
       try {
         const res = await chatApi.listMessages(id, t.page + 1);
-        // Có tin mới trong lúc xem → trang sau lặp lại vài tin: lọc trùng theo id
         const seen = new Set(get().threads[id].items.map(m => m.id));
         patchThread(id, {
           items: [...get().threads[id].items, ...res.items.filter(m => !seen.has(m.id))],
@@ -157,7 +148,6 @@ export const useChatStore = create<ChatState>((set, get) => {
           totalPages: res.totalPages,
         });
       } catch {
-        // Cuộn lên lần nữa sẽ thử lại
       } finally {
         patchThread(id, { loadingMore: false });
       }
@@ -165,7 +155,6 @@ export const useChatStore = create<ChatState>((set, get) => {
 
     send: async (id, text) => {
       const msg = await chatApi.send(id, text);
-      // Tin của mình: ghép ngay, không chờ socket (socket tới sau sẽ bị bỏ trùng)
       const meId = msg.senderId;
       get().receiveMessage(msg, meId);
       return msg;
@@ -177,7 +166,6 @@ export const useChatStore = create<ChatState>((set, get) => {
       try {
         get().applyRead(await chatApi.markRead(id), meId);
       } catch {
-        // Lần mở sau sẽ đánh dấu lại
       }
     },
 
@@ -189,7 +177,6 @@ export const useChatStore = create<ChatState>((set, get) => {
       chatApi
         .listingRef(listingId)
         .then(ref => set(s => ({ listingRefs: { ...s.listingRefs, [listingId]: ref } })))
-        // Tin đã gỡ / lỗi: false → thẻ hiện "Tin đăng không còn"
         .catch(() => set(s => ({ listingRefs: { ...s.listingRefs, [listingId]: false } })));
     },
 
@@ -205,7 +192,6 @@ export const useChatStore = create<ChatState>((set, get) => {
 
       const idx = conversations.findIndex(c => c.id === msg.conversationId);
       if (idx === -1) {
-        // Hội thoại mới (người khác vừa nhắn lần đầu): tải lại danh sách
         get().loadConversations();
       } else {
         const c = conversations[idx];
@@ -217,17 +203,13 @@ export const useChatStore = create<ChatState>((set, get) => {
           unreadCount:
             fromOther && activeId !== msg.conversationId ? c.unreadCount + 1 : c.unreadCount,
         };
-        // Đưa hội thoại vừa có tin lên đầu
         set({
           conversations: [updated, ...conversations.slice(0, idx), ...conversations.slice(idx + 1)],
         });
       }
-      // Người gửi đã gửi xong → tắt "đang nhập" của họ
       set({ typing: withoutTyping(msg.conversationId, msg.senderId) });
     },
 
-    // Ghi mốc đã đọc của người đó; là mình thì hết tin chưa đọc.
-    // lastReadAt = null (admin chưa vào kênh hỗ trợ: BE không lưu) thì không đổi gì
     applyRead: (e, meId) =>
       set(s => ({
         conversations: s.conversations.map(c =>
@@ -290,12 +272,9 @@ export const useChatStore = create<ChatState>((set, get) => {
   };
 });
 
-// Hội thoại hiện ở danh sách: ẩn hội thoại chưa có tin nào (bấm "Nhắn tin" rồi không gửi),
-// giống web / Messenger: tin đầu tiên gửi đi thì mới hiện ở cả 2 bên
 export const visibleConversations = (list: Conversation[]) =>
   list.filter(c => c.lastMessageAt !== null);
 
-// Tổng tin chưa đọc cho chấm đỏ trên nút chat ở header
 export const useUnreadChatCount = () =>
   useChatStore(s =>
     visibleConversations(s.conversations).reduce((sum, c) => sum + c.unreadCount, 0),
