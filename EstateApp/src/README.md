@@ -5,14 +5,16 @@ Chia theo **feature**: mỗi chức năng nằm gọn trong một thư mục, m�
 ```text
 src/
 ├── shared/                 # Dùng chung cho cả app. KHÔNG chứa logic của riêng feature nào
-│   ├── api/                # apiClient (fetch, gắn token, tự refresh khi 401), kiểu khung response của BE
-│   ├── components/         # UI dùng chung: FormField, PrimaryButton, AppLogo, Reveal...
+│   ├── api/                # apiClient (fetch, gắn token, tự refresh khi 401, chờ tối đa 15 giây), kiểu response của BE
+│   ├── components/         # UI dùng chung: FormField, PrimaryButton, AppDialog (appAlert), InfoSheet, StatusBadge...
 │   ├── config/             # API_BASE_URL, hằng số app
+│   ├── geo/                # Ranh giới tỉnh/quận cho bản đồ
+│   ├── hooks/              # useAsync (gọi API khi mở màn), useCountdown
 │   ├── realtime/           # socket.ts: MỘT kết nối Socket.IO (/ws) dùng chung cho chat + thông báo
 │   ├── theme/              # COLORS: bảng màu giống web (smart-estate-web/globals.css)
-│   └── utils/              # Hàm tiện ích chung (formatPrice, getErrorMessage...)
+│   └── utils/              # Hàm tiện ích chung (formatPrice, getErrorMessage, formErrorOf)
 ├── features/
-│   └── <feature>/          # auth, listings, favorites, deposits, profile, notifications, landlord, wallet
+│   └── <feature>/          # auth, listings, favorites, viewings, deposits, landlord, wallet, chat, notifications, profile
 │       ├── api/            # <feature>.api.ts: các hàm gọi BE của feature
 │       ├── types/          # <feature>.types.ts: kiểu dữ liệu, chép theo DTO bên BE
 │       ├── screens/        # Màn hình (đăng ký trong navigation/)
@@ -28,7 +30,9 @@ src/
 
 1. **Gọi BE chỉ qua `features/<x>/api/*.api.ts`**, dùng `apiRequest` hoặc `apiRequestPaginated`. Không gọi `fetch` trong màn hình.
    - Token tự gắn vào header, gặp 401 thì tự refresh.
-   - Lỗi luôn là `ApiError { message, status, code }`: hiển thị `getErrorMessage(error)`, cần xử lý riêng thì so `error.code`.
+   - Lỗi luôn là `ApiError { message, status, code, details }`: hiển thị `getErrorMessage(error)`, cần xử lý riêng thì so `error.code`.
+   - Trong form, dùng `formErrorOf(error, { <trường BE>: <ô nhập> })` để đưa lỗi từng trường của BE xuống đúng ô.
+   - Hộp thoại xác nhận / thông báo dùng `appAlert` (`shared/components/AppDialog`), không dùng `Alert.alert`.
 2. **Kiểu dữ liệu đặt trong `types/` của feature**, khớp với DTO bên BE.
 3. **Feature không import chéo feature khác.** Thứ gì hai feature cùng cần thì chuyển lên `shared/`.
    - Ngoại lệ: được đọc phiên đăng nhập qua `features/auth/store/useAuthStore` và gọi `endSession` trong `features/auth/utils/session`.
