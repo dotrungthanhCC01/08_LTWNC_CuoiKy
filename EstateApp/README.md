@@ -35,7 +35,7 @@ npm run build:apk             # APK release, đọc .env.production
 | Biến `.env` | Ý nghĩa |
 | --- | --- |
 | `API_URL` | Địa chỉ API Gateway có `/api/v1`. Máy ảo Android: `http://10.0.2.2:8080/api/v1` |
-| `GOOGLE_WEB_CLIENT_ID` | Client ID loại *Web application*, trùng `GOOGLE_CLIENT_ID` của BE. Trống thì nút Google báo chưa cấu hình |
+| `GOOGLE_WEB_CLIENT_ID` | Client ID loại *Web application*, phải nằm trong `GOOGLE_CLIENT_ID` của BE (BE nhận nhiều ID cách nhau dấu phẩy). Trống thì nút Google báo chưa cấu hình |
 
 Lưu ý:
 
