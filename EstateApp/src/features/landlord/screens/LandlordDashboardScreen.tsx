@@ -52,7 +52,9 @@ const LandlordDashboardScreen = () => {
 
   const live = listings.listings.filter(l => l.approvalStatus === 'APPROVED' && l.status === 'AVAILABLE').length;
   const pending = listings.listings.filter(l => l.approvalStatus === 'PENDING_REVIEW').length;
-  const rented = listings.listings.filter(l => l.status === 'RENTED' || l.status === 'DEPOSITED').length;
+  const rented = listings.listings.filter(
+    l => l.status === 'HELD' || l.status === 'DEPOSITED' || l.status === 'RENTED',
+  ).length;
 
   const depositTodo = deposits.deposits.filter(d => d.allowedActions.includes('CONFIRM_MOVE_OUT')).length;
   const viewingTodo = (viewings.data ?? []).filter(
